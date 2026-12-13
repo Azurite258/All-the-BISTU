@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,6 +52,7 @@ import com.bistu.allthebistu.data.ai.AiClient
 import com.bistu.allthebistu.data.ai.AiConfig
 import com.bistu.allthebistu.data.ai.AiProviders
 import com.bistu.allthebistu.data.ai.AiResult
+import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import kotlinx.coroutines.launch
@@ -96,7 +98,7 @@ fun ApiKeySheet(
         containerColor = opaqueSurface(colors.surface),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetHandle() },
-        modifier = Modifier.imePadding()
+        modifier = Modifier.widthIn(max = SheetMaxWidth).imePadding()
     ) {
         Column(
             modifier = Modifier

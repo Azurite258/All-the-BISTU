@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.event.EventTag
 import com.bistu.allthebistu.data.event.Repeat
 import com.bistu.allthebistu.data.event.UserEvent
+import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import java.text.SimpleDateFormat
@@ -116,7 +118,7 @@ fun EventEditorSheet(
         containerColor = opaqueSurface(colors.surface),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetHandle() },
-        modifier = Modifier.imePadding()
+        modifier = Modifier.widthIn(max = SheetMaxWidth).imePadding()
     ) {
         Column(
             modifier = Modifier

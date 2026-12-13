@@ -78,6 +78,25 @@ private const val ROOM_LINE_HEIGHT_RATIO = 1.25f
 /** 网格总宽度：时间列 + 7 天 */
 private val GridTotalWidth = TimeColumnWidth + DayColumnWidth * 7
 
+/**
+ * 单日列宽上限（平板端）。
+ *
+ * 手机上 7 天是「总宽 - 时间列」平分，本来就窄；平板上按同一公式算
+ * 会得到 150dp 以上的列，课表被横向摊平 —— 看着不像课表，像七张大卡片。
+ * 封顶到 108dp 后网格整体变窄、居中留白，课程块比例还是手机上的样子。
+ *
+ * 字号不用跟着调：CourseTypography.titleSizeSp 自身有 16sp 上限，
+ * 列宽超过约 110dp 之后字号早已顶格，封列宽不会再让字变大。
+ */
+private val MaxDayColumnWidth = 108.dp
+
+/** 按可用宽度算单日列宽：平分 7 天，但不超过 [MaxDayColumnWidth] */
+private fun dayWidthOf(available: Dp): Dp =
+    ((available - TimeColumnWidth) / 7).coerceIn(24.dp, MaxDayColumnWidth)
+
+/** 网格实际占用的宽度（列宽封顶后可能小于可用宽度，多出来的留白居中） */
+private fun gridWidthOf(dayWidth: Dp): Dp = TimeColumnWidth + dayWidth * 7
+
 private val DayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
 
 /**
@@ -162,19 +181,19 @@ fun ScheduleGridHeader(
     CompositionLocalProvider(
         LocalDensity provides Density(density = base.density, fontScale = 1f)
     ) {
-        BoxWithConstraints(modifier = modifier) {
+        BoxWithConstraints(
+            modifier = modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
             val isBounded = constraints.maxWidth != androidx.compose.ui.unit.Constraints.Infinity
-            val totalWidth = if (isBounded) maxWidth else GridTotalWidth
-            val dayWidth = if (isBounded) {
-                ((totalWidth - TimeColumnWidth) / 7).coerceAtLeast(24.dp)
-            } else {
-                DayColumnWidth
-            }
+            val available = if (isBounded) maxWidth else GridTotalWidth
+            val dayWidth = if (isBounded) dayWidthOf(available) else DayColumnWidth
+            val gridWidth = if (isBounded) gridWidthOf(dayWidth) else GridTotalWidth
             val weekDates = remember(weekNumber, termStartDate, data.termWeeks) {
                 weekDatesOf(data, weekNumber, termStartDate)
             }
             GridHeaderRow(
-                totalWidth = totalWidth,
+                totalWidth = gridWidth,
                 dayWidth = dayWidth,
                 weekDates = weekDates,
                 todayDayOfWeek = todayDayOfWeek
@@ -247,7 +266,10 @@ private fun ScheduleGridBody(
     }
 
     // 自适应宽度：父容器有确定宽度时按比例分配，否则用固定宽度
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter
+    ) {
         val isBounded = constraints.maxWidth != androidx.compose.ui.unit.Constraints.Infinity
 
         // 行数：**全部画满**，不再按可视高度截断。
@@ -257,13 +279,10 @@ private fun ScheduleGridBody(
         // maxSection（至少 14 节），超出的部分靠外层 Box(verticalScroll) 滚出来；
         // 卡片照旧用圆角裁切，滑到底能看到最后一节。
         val periods = 1..maxSection
-        val totalWidth = if (isBounded) maxWidth else GridTotalWidth
-        // 7 天平分「总宽 - 时间列」
-        val dayWidth = if (isBounded) {
-            ((totalWidth - TimeColumnWidth) / 7).coerceAtLeast(24.dp)
-        } else {
-            DayColumnWidth
-        }
+        val available = if (isBounded) maxWidth else GridTotalWidth
+        // 7 天平分「可用宽 - 时间列」；平板上列宽封顶，多出来的宽度留给两侧留白
+        val dayWidth = if (isBounded) dayWidthOf(available) else DayColumnWidth
+        val totalWidth = if (isBounded) gridWidthOf(dayWidth) else GridTotalWidth
 
         // 课程块字号：按真实列宽反算，保证这个挡位下一行正好放得下目标字数
         val charsPerLine = CourseTypography.charsPerLine(fontLevel)

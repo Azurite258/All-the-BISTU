@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,6 +57,7 @@ import com.bistu.allthebistu.data.patch.CoursePatchLogic
 import com.bistu.allthebistu.data.patch.CoursePatches
 import com.bistu.allthebistu.data.patch.PatchScope
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
+import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.WheelPicker
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
@@ -165,7 +167,7 @@ fun CourseDetailSheet(
         containerColor = opaqueSurface(colors.surfaceVariant),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetHandle() },
-        modifier = Modifier.imePadding()
+        modifier = Modifier.widthIn(max = SheetMaxWidth).imePadding()
     ) {
         Column(
             modifier = Modifier
@@ -586,7 +588,7 @@ private fun CourseEditSheet(
         containerColor = opaqueSurface(colors.surfaceVariant),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetHandle() },
-        modifier = Modifier.imePadding()
+        modifier = Modifier.widthIn(max = SheetMaxWidth).imePadding()
     ) {
         Column(
             modifier = Modifier
@@ -701,7 +703,8 @@ private fun CourseCloneSheet(
         sheetState = sheetState,
         containerColor = opaqueSurface(colors.surfaceVariant),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { SheetHandle() }
+        dragHandle = { SheetHandle() },
+        modifier = Modifier.widthIn(max = SheetMaxWidth)
     ) {
         Column(
             modifier = Modifier

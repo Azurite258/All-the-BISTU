@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,7 @@ import androidx.core.content.ContextCompat
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.data.reminder.CourseCalendarSync
 import com.bistu.allthebistu.data.reminder.ReminderPlanner
+import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.WheelColumn
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.theme.opaqueSurface
@@ -174,7 +176,8 @@ fun ReminderSettingsSheet(
         // 必须是**不透明**底色。iOS 液态玻璃风格里 surface 是半透明白，
         // 直接拿它当底色会让整个弹窗透出下面的课表，字压在课程块上完全没法看。
         // opaqueSurface 会把它和页面底色合成成实色。
-        containerColor = opaqueSurface(MaterialTheme.colorScheme.surface)
+        containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),
+        modifier = Modifier.widthIn(max = SheetMaxWidth)
     ) {
         Column(
             modifier = Modifier

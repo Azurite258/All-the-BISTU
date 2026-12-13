@@ -75,8 +75,10 @@ import com.bistu.allthebistu.ui.textbook.TextbookLibraryScreen
 import com.bistu.allthebistu.ui.textbook.TextbookReaderScreen
 import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.login.NativeLoginActivity
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.navigation.FloatingBottomBar
 import com.bistu.allthebistu.ui.navigation.MainTab
+import com.bistu.allthebistu.ui.navigation.SideNavRail
 import com.bistu.allthebistu.ui.schedule.CourseActions
 import com.bistu.allthebistu.ui.schedule.DateUtils
 import com.bistu.allthebistu.ui.schedule.ScheduleScreen
@@ -586,13 +588,38 @@ private fun AppRoot(
         }
     }
 
+    // ── 平板：底部悬浮栏换左侧竖栏（见 ui/adaptive/WindowSize.kt 的尺寸表）──
+    // 卡片半径、描边、选中块颜色都还是同一份 UiMetrics，所以切换档位时导航只是「换了个位置」。
+    val widthClass = currentWindowWidthClass()
+    // 侧栏在 Row 里自己占宽，内容区就不该再为底栏让出底部空间了；
+    // 未登录引导条那份 extraBottom 得留着，它仍然浮在底部。
+    val contentMetricsForLayout = if (widthClass.usesNavRail) {
+        contentMetrics.copy(dockHeight = 0.dp, dockMarginBottom = 0.dp)
+    } else {
+        contentMetrics
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize()) {
+
+            if (widthClass.usesNavRail) {
+                SideNavRail(
+                    currentTab = currentTab,
+                    onTabSelected = { currentTab = it },
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        // 平板横屏时手势导航条在侧边/底部都有可能，这里统一让一块
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                )
+            }
+
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
 
         // AI 计划二级页 / 教材库 / 阅读器 / 超星清单打开时**不渲染**底下这套：玻璃风格的页面背景是透明的
         // （靠根部的 StyleGlow 铺色），留着底下那层就会两层糊在一起
         if (!showAiPlan && !showTextbooks && !showWorks && readingTextbook == null) {
 
-        CompositionLocalProvider(LocalUiMetrics provides contentMetrics) {
+        CompositionLocalProvider(LocalUiMetrics provides contentMetricsForLayout) {
             when (currentTab) {
                 MainTab.SCHEDULE -> ScheduleScreen(
                     uiState = uiState,
@@ -738,7 +765,9 @@ private fun AppRoot(
         }
 
         // 未登录 → 每次启动在底部提示一次（不记忆、不打扰已登录用户）
-        AnimatedVisibility(
+        // 这里写全限定名：外层多了个 Row 之后，`AnimatedVisibility` 会优先解析成
+        // RowScope 的那个扩展（把子项当行内元素排），我们要的是普通的浮层版本
+        androidx.compose.animation.AnimatedVisibility(
             visible = showLoginPrompt,
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
@@ -757,13 +786,16 @@ private fun AppRoot(
         }
 
         // 悬浮导航栏（底部加 insets，避开手势导航条/虚拟按键）
-        FloatingBottomBar(
-            currentTab = currentTab,
-            onTabSelected = { currentTab = it },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-        )
+        // 平板上不画：导航已经在左侧竖栏里了
+        if (!widthClass.usesNavRail) {
+            FloatingBottomBar(
+                currentTab = currentTab,
+                onTabSelected = { currentTab = it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+            )
+        }
 
         }
 
@@ -873,6 +905,8 @@ private fun AppRoot(
                     scope.launch { textbookStore.updateProgress(book.id, page) }
                 }
             )
+        }
+            }
         }
     }
 
