@@ -265,70 +265,16 @@ fun LifeScreen(modifier: Modifier = Modifier) {
     }
 
     if (wide) {
-        // ── 宽屏：三张卡并排 ──
-        // 手机上是竖着往下翻的三段，每段都占满宽；平板上照抄会让每张卡
-        // 横着摊到 1200dp，图表和列表都被拉成一条。改成三列各吃一份宽度。
-        Column(
+        com.bistu.allthebistu.ui.wide.WideLifeScreen(
+            isLoggedIn = AuthHolder.isLoggedIn,
+            overview = overview,
+            loading = loading,
+            onLogin = { context.startActivity(Intent(context, NativeLoginActivity::class.java)) },
+            onRefresh = { load() },
+            onOpenDetail = { if (overview != null) showDetail = true },
+            onShowRaw = { showRaw = true },
             modifier = modifier
-                .fillMaxSize()
-                .background(pageBackgroundColor())
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(
-                    start = LocalUiMetrics.current.pagePadding,
-                    end = LocalUiMetrics.current.pagePadding,
-                    top = 14.dp
-                )
-        ) {
-            LifeHeader(
-                isLoggedIn = AuthHolder.isLoggedIn,
-                loading = loading,
-                wide = true,
-                onRefresh = { load() }
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(LocalUiMetrics.current.cardGap)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CampusSection(
-                        isLoggedIn = AuthHolder.isLoggedIn,
-                        overview = overview,
-                        loading = loading,
-                        onLogin = {
-                            context.startActivity(Intent(context, NativeLoginActivity::class.java))
-                        },
-                        onOpenDetail = { if (overview != null) showDetail = true }
-                    )
-                    RawDataButton(
-                        visible = AuthHolder.isLoggedIn && overview != null,
-                        onShowRaw = { showRaw = true }
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    LibrarySeatCard()
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    EmptyRoomCard()
-                }
-            }
-        }
+        )
     } else {
     Column(
         modifier = modifier

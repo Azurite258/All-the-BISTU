@@ -62,6 +62,7 @@ fun StudyScreen(
     events: List<UserEvent> = emptyList(),
     /** 点某条日程 → 打开编辑面板 */
     onEventClick: (UserEvent) -> Unit = {},
+    onAddEvent: () -> Unit = {},
     /** 点「AI 学习计划」小卡片 → 进二级页 */
     onOpenAiPlan: () -> Unit = {},
     /** 点「电子课本」小卡片 → 进教材库 */
@@ -153,6 +154,7 @@ fun StudyScreen(
             onOpenNotices = onOpenNotices,
             onSync = onOpenChaoxing,
             onEventClick = onEventClick,
+            onAddEvent = onAddEvent,
             modifier = modifier
         )
         return

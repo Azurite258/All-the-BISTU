@@ -166,25 +166,38 @@ fun CourseDetailSheet(
     }
 
     val content: @Composable () -> Unit = {
+        if (inline) {
+            com.bistu.allthebistu.ui.wide.WideInlineCourseDetail(
+                course = course,
+                currentWeek = currentWeek,
+                hasPatch = patch != null,
+                noteText = noteText,
+                onNoteChange = { noteText = it },
+                noteScope = noteScope,
+                onNoteScopeChange = { noteScope = it },
+                onClose = { closeWithFlush() },
+                onEdit = { editOpen = true },
+                onClone = { cloneOpen = true },
+                onDelete = {
+                    if (course.weeks.size > 1) {
+                        deleteOpen = true
+                    } else {
+                        if (course.isClone) onRemoveClone() else onHide(PatchScope.ALL, currentWeek)
+                        onDismiss()
+                    }
+                },
+                onReset = {
+                    onReset()
+                    onDismiss()
+                }
+            )
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = metrics.pagePadding)
                 .padding(top = 4.dp, bottom = 24.dp)
         ) {
-            // 宽屏原地详情没有抽屉的「下滑 / 点外部关闭」，得给一个明确的返回入口
-            if (inline) {
-                Text(
-                    text = "‹ 本周概览",
-                    fontSize = 12.sp,
-                    color = colors.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { closeWithFlush() }
-                        .padding(vertical = 6.dp, horizontal = 4.dp)
-                )
-                Spacer(Modifier.height(4.dp))
-            }
             // ── 标题：色条 + 课程名 +（改过的话）恢复原样 ──
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -321,6 +334,7 @@ fun CourseDetailSheet(
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(start = 2.dp)
             )
+        }
         }
     }
 

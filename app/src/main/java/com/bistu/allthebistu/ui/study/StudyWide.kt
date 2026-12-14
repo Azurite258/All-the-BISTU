@@ -1,6 +1,8 @@
 package com.bistu.allthebistu.ui.study
 
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +20,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,9 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,27 +45,29 @@ import com.bistu.allthebistu.data.ExamArrangement
 import com.bistu.allthebistu.data.StudyReport
 import com.bistu.allthebistu.data.chaoxing.ChaoxingWork
 import com.bistu.allthebistu.data.chaoxing.SyncReport
+import com.bistu.allthebistu.data.event.EventTag
+import com.bistu.allthebistu.data.event.Repeat
 import com.bistu.allthebistu.data.event.UserEvent
-import com.bistu.allthebistu.ui.ai.AiPlanEntryCard
 import com.bistu.allthebistu.ui.schedule.daysLeftText
 import com.bistu.allthebistu.ui.schedule.dueText
-import com.bistu.allthebistu.ui.theme.cardPadding
-import com.bistu.allthebistu.ui.theme.pageBackgroundColor
-import com.bistu.allthebistu.ui.theme.styleCard
+import com.bistu.allthebistu.ui.schedule.sectionLabel
+import com.bistu.allthebistu.ui.wide.rememberWideTokens
+import com.bistu.allthebistu.ui.wide.wideCard
+import com.bistu.allthebistu.ui.wide.WideChip
+import com.bistu.allthebistu.ui.wide.WideFilterPill
+import com.bistu.allthebistu.ui.wide.WideHairline
+import com.bistu.allthebistu.ui.wide.WideTagChip
+import com.bistu.allthebistu.ui.wide.WideTagKind
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val DAY_MILLIS = 24L * 60 * 60 * 1000
+
 /**
- * 学习页的宽屏版本（窗口宽度 >= 840dp）。
- *
- * 为什么单独一个文件、而不是把 [StudyScreen] 改出一堆 if：
- * 手机版是一根竖着滚的长棍，宽屏是「左待办 60% / 右时间线 40%」两块并排，
- * 两者的层次关系不一样。塞在一个函数里会变成十几处 `if (wide)`，
- * 以后加东西容易漏改一边。这里共用 [AgendaSlot] 与时间线行，
- * 数据来源完全一致，只是排法不同。
- *
- * 手机档根本不会调到这里（见 StudyScreen 开头的分支），所以不存在回归风险。
+ * 宽屏（≥840dp）学习页，版式按 v3 设计稿：
+ * 顶栏 + 行内 KPI 胶囊；左侧待办任务大卡；右侧今日时间线 + AI 计划建议同一张卡。
+ * 手机档不会进入这里。
  */
 @Composable
 internal fun StudyWideScreen(
@@ -81,466 +88,540 @@ internal fun StudyWideScreen(
     onOpenNotices: () -> Unit = {},
     onSync: () -> Unit = {},
     onEventClick: (UserEvent) -> Unit = {},
+    onAddEvent: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val padding = com.bistu.allthebistu.ui.theme.LocalUiMetrics.current.pagePadding
+    val t = rememberWideTokens()
+    val context = LocalContext.current
+    val unread = chaoxing?.unreadNotices
+    val creditsText = report?.let {
+        "${trimNumber(it.creditsEarned)}/${trimNumber(it.creditsRequired)}"
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(pageBackgroundColor())
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = padding, end = padding, top = 14.dp)
+            .padding(horizontal = 18.dp)
+            .padding(top = 12.dp, bottom = 16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "学习",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+        // ── 顶栏：标题 + 周次 + 行内 KPI 胶囊 ──
+        Row(
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("学习", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "第 $week / $totalWeeks 周",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                "第 $week / $totalWeeks 周",
+                fontSize = 11.5.sp,
+                color = t.textMuted,
+                modifier = Modifier.align(Alignment.Bottom) .padding(bottom = 4.dp)
             )
             Spacer(Modifier.weight(1f))
-            StudyKpiBar(
-                report = report,
-                unread = chaoxing?.unreadNotices,
-                onOpenNotices = onOpenNotices,
-                onSync = onSync
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Row(Modifier.fillMaxSize()) {
-            TodoCard(
-                works = chaoxing?.pendingWorks.orEmpty(),
-                exams = exams,
-                hasReport = chaoxing != null,
-                onOpenWorks = onOpenWorks,
-                onOpenExams = onOpenExams,
-                modifier = Modifier.weight(1.45f).fillMaxHeight()
-            )
-
-            Spacer(Modifier.width(12.dp))
-
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                TodayTimelineCard(
-                    agenda = agenda,
-                    todayCourses = todayCourses,
-                    nowMinutes = nowMinutes,
-                    paletteIndex = paletteIndex,
-                    colorScheme = colorScheme,
-                    isDark = isDark,
-                    onEventClick = onEventClick,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
+            Row(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(t.cardSolid)
+                    .border(1.dp, t.cardBorder, RoundedCornerShape(99.dp))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 设计稿这里是「GPA」，但教务没有 GPA 字段，不能编 → 用真实的已修学分
+                Text("已修", fontSize = 12.sp, color = t.textSecondary)
+                Text(
+                    creditsText ?: "—",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = t.textPrimary
                 )
-                Spacer(Modifier.height(12.dp))
-                AiPlanEntryCard(onClick = onOpenAiPlan)
-                Spacer(Modifier.height(12.dp))
-            }
-        }
-    }
-}
-
-/** 顶部右侧那条「已修学分 / 未读通知 / 同步」的横向信息条 */
-@Composable
-private fun StudyKpiBar(
-    report: StudyReport?,
-    unread: Int?,
-    onOpenNotices: () -> Unit,
-    onSync: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surface.copy(alpha = 0.72f))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        KpiItem(
-            label = "已修学分",
-            // 拿不到学业报告时不要写 0：那是「不知道」，不是「零学分」
-            value = if (report == null) "—" else "${trimNumber(report.creditsEarned)}/${trimNumber(report.creditsRequired)}"
-        )
-        KpiDivider()
-        KpiItem(
-            label = "未读通知",
-            value = unread?.toString() ?: "—",
-            modifier = Modifier.clickable(onClick = onOpenNotices)
-        )
-        KpiDivider()
-        Text(
-            text = "↻ 同步",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.primary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onSync)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun KpiItem(label: String, value: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-    }
-}
-
-@Composable
-private fun KpiDivider() {
-    Box(
-        Modifier
-            .width(1.dp)
-            .height(14.dp)
-            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-    )
-}
-
-/** 118.5 这种，小数点后是 0 就不显示 */
-private fun trimNumber(value: Double): String =
-    if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
-
-/**
- * 左栏「待办任务」。
- *
- * 只读两种来源：超星的待交作业（[SyncReport.pendingWorks]）和教务/超星的考试。
- * 没同步过超星时（[hasReport] = false）不显示 0 门作业，而是提示去同步。
- */
-@Composable
-private fun TodoCard(
-    works: List<ChaoxingWork>,
-    exams: List<ExamArrangement>,
-    hasReport: Boolean,
-    onOpenWorks: () -> Unit,
-    onOpenExams: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    // 0 = 全部, 1 = 只要作业, 2 = 只要考试
-    var filter by remember { mutableIntStateOf(0) }
-    val now = remember { System.currentTimeMillis() }
-    val upcomingExams = remember(exams) { exams.filter { it.hasTime && it.startAt > System.currentTimeMillis() }.sortedBy { it.startAt } }
-
-    Column(
-        modifier = modifier
-            .styleCard()
-            .cardPadding()
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "待办任务",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground
-            )
-            Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterPill("全部 ${works.size + upcomingExams.size}", filter == 0) { filter = 0 }
-                FilterPill("超星作业 ${works.size}", filter == 1) { filter = 1 }
-                FilterPill("考试安排 ${upcomingExams.size}", filter == 2) { filter = 2 }
+                if (creditsText != null) Text("学分", fontSize = 12.sp, color = t.textSecondary)
+                Box(Modifier.width(1.dp).height(14.dp).background(t.divider))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpenNotices() }
+                ) {
+                    Text("未读通知", fontSize = 12.sp, color = t.textSecondary)
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        unread?.toString() ?: "—",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = t.textPrimary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(t.accentSoft)
+                        .clickable {
+                            val msg = report?.let {
+                                "已修 ${trimNumber(it.creditsEarned)} / ${trimNumber(it.creditsRequired)} 学分"
+                            } ?: "学业报告还没同步，点 ↻ 同步 拉取一次"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("学业报告 ›", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.accentText)
+                }
+                WideChip(text = "↻ 同步", onClick = onSync, height = 24.dp)
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(t.cardGap)
+        ) {
+            StudyTodoCard(
+                works = chaoxing?.pendingWorks.orEmpty(),
+                exams = exams,
+                hasReport = chaoxing != null,
+                syncAt = chaoxing?.finishedAt ?: 0L,
+                onOpenWorks = onOpenWorks,
+                onOpenExams = onOpenExams,
+                modifier = Modifier.weight(1.45f).fillMaxHeight()
+            )
+
+            StudyRightCard(
+                agenda = agenda,
+                todayCourses = todayCourses,
+                nowMinutes = nowMinutes,
+                onEventClick = onEventClick,
+                onAddEvent = onAddEvent,
+                onOpenAiPlan = onOpenAiPlan,
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudyTodoCard(
+    works: List<ChaoxingWork>,
+    exams: List<ExamArrangement>,
+    hasReport: Boolean,
+    syncAt: Long,
+    onOpenWorks: () -> Unit,
+    onOpenExams: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val t = rememberWideTokens()
+    var filter by remember { mutableIntStateOf(0) }
+    val now = remember { System.currentTimeMillis() }
+    val upcomingExams = remember(exams) {
+        exams.filter { it.hasTime && it.startAt > System.currentTimeMillis() }.sortedBy { it.startAt }
+    }
+    val urgentWorks = works.filter { (it.dueAt ?: Long.MAX_VALUE) - now < DAY_MILLIS }
+    val laterWorks = works.filter { !((it.dueAt ?: Long.MAX_VALUE) - now < DAY_MILLIS) }
+
+    Column(
+        modifier = modifier
+            .wideCard(t)
+            .padding(horizontal = 20.dp, vertical = 18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("待办任务", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WideFilterPill("全部 ${works.size + upcomingExams.size}", filter == 0, onClick = { filter = 0 })
+                WideFilterPill("超星作业 ${works.size}", filter == 1, onClick = { filter = 1 })
+                WideFilterPill("考试安排 ${upcomingExams.size}", filter == 2, onClick = { filter = 2 })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
             if (filter != 2) {
                 if (!hasReport) {
-                    EmptyHint("还没同步超星学习通", "点右上角「↻ 同步」，作业和通知才会出现在这里")
+                    EmptyHint("还没有超星报告", "去「同步」拉一次作业列表")
                 } else if (works.isEmpty()) {
-                    EmptyHint("没有待交作业", "同步于最近一次打开学习页时")
+                    EmptyHint("没有待交作业", "超星上目前没有未提交的任务")
                 } else {
-                    val urgent = works.filter { (it.dueAt ?: Long.MAX_VALUE) - now < DAY_MILLIS }
-                    val later = works.filter { (it.dueAt ?: Long.MAX_VALUE) - now >= DAY_MILLIS }
-                    if (urgent.isNotEmpty()) {
+                    if (urgentWorks.isNotEmpty()) {
                         GroupTitle("今天 / 紧急")
-                        urgent.forEach { WorkRow(it, now) }
+                        urgentWorks.forEach { WorkRow(it, now, onClick = onOpenWorks) }
                     }
-                    if (later.isNotEmpty()) {
+                    if (laterWorks.isNotEmpty()) {
                         GroupTitle("本周内")
-                        later.forEach { WorkRow(it, now) }
+                        laterWorks.forEach { WorkRow(it, now, onClick = onOpenWorks) }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "查看全部作业 ›",
-                        fontSize = 11.5.sp,
-                        color = colors.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenWorks)
-                            .padding(vertical = 4.dp, horizontal = 2.dp)
-                    )
                 }
             }
-
             if (filter != 1) {
+                Spacer(Modifier.height(6.dp))
                 GroupTitle("教务与超星考试")
                 if (upcomingExams.isEmpty()) {
-                    EmptyHint("近期没有排定的考试", "教务发布考场后会出现在这里")
+                    EmptyHint("暂无考试安排", "教务发布后会出现在这里")
                 } else {
-                    upcomingExams.take(6).forEach { ExamRow(it, now) }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "查看全部考试 ›",
-                        fontSize = 11.5.sp,
-                        color = colors.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenExams)
-                            .padding(vertical = 4.dp, horizontal = 2.dp)
-                    )
+                    upcomingExams.take(8).forEach { ExamRow(it, now, onClick = onOpenExams) }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
-    }
-}
 
-@Composable
-private fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Text(
-        text = text,
-        fontSize = 11.5.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) colors.primary else colors.surfaceVariant.copy(alpha = 0.5f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    )
+        WideHairline(Modifier.padding(top = 10.dp))
+        Spacer(Modifier.height(10.dp))
+        val syncText = if (syncAt > 0) {
+            "超星上次同步 ${clockText(syncAt)}"
+        } else {
+            "超星尚未同步"
+        }
+        Text(
+            "$syncText · 作业截止前 6 小时自动提醒（长按切换账号）",
+            fontSize = 11.sp,
+            color = t.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
 private fun GroupTitle(text: String) {
+    val t = rememberWideTokens()
     Text(
         text = text,
         fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+        fontWeight = FontWeight.SemiBold,
+        color = t.textMuted,
+        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
     )
 }
 
-private const val DAY_MILLIS = 24L * 60 * 60 * 1000
-
-/** 一条待交作业：左侧色条 + 标题/课程 + 右侧剩余时间与「未交」 */
 @Composable
-private fun WorkRow(work: ChaoxingWork, now: Long) {
-    val colors = MaterialTheme.colorScheme
+private fun WorkRow(work: ChaoxingWork, now: Long, onClick: () -> Unit) {
+    val t = rememberWideTokens()
     val urgent = (work.dueAt ?: Long.MAX_VALUE) - now < DAY_MILLIS
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .width(3.dp)
-                .height(30.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(if (urgent) colors.error else colors.primary)
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = work.title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = work.courseName,
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+    val bar = if (urgent) Color(0xFFDC2626) else Color(0xFF3B82F6)
+    Column(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(bar))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    work.title,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = t.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(work.courseName, fontSize = 11.5.sp, color = t.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    dueText(work.dueAt, now),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (urgent) Color(0xFFDC2626) else t.textSecondary
+                )
+                WideTagChip("未交", kind = if (urgent) WideTagKind.Urgent else WideTagKind.Normal)
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = dueText(work.dueAt, now),
-            fontSize = 11.5.sp,
-            fontWeight = if (urgent) FontWeight.Medium else FontWeight.Normal,
-            color = if (urgent) colors.error else colors.onSurfaceVariant
-        )
-        Spacer(Modifier.width(8.dp))
-        TagPill("未交", colors.primary)
-    }
-}
-
-/** 一条考试：课程名 + 类型 / 时间地点 / 剩余天数 + 来源 */
-@Composable
-private fun ExamRow(exam: ExamArrangement, now: Long) {
-    val colors = MaterialTheme.colorScheme
-    val whenText = remember(exam.startAt) { examDateText(exam.startAt) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .width(3.dp)
-                .height(30.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(colors.primary)
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = if (exam.examType.isBlank()) exam.courseName else "${exam.courseName}（${exam.examType}）",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = listOfNotNull(
-                    whenText,
-                    exam.room.takeIf { it.isNotBlank() },
-                    exam.seatNo.takeIf { it.isNotBlank() }?.let { "$it 座" }
-                ).joinToString(" · "),
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = daysLeftText(exam.startAt, now),
-            fontSize = 11.5.sp,
-            color = colors.onSurfaceVariant
-        )
-        Spacer(Modifier.width(8.dp))
-        TagPill(if (exam.examType.isBlank()) "考试" else exam.examType.take(2), colors.primary)
+        WideHairline()
     }
 }
 
 @Composable
-private fun TagPill(text: String, color: Color) {
-    Text(
-        text = text,
-        fontSize = 10.sp,
-        color = color,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    )
+private fun ExamRow(exam: ExamArrangement, now: Long, onClick: () -> Unit) {
+    val t = rememberWideTokens()
+    val sub = listOfNotNull(
+        exam.examType.takeIf { it.isNotBlank() },
+        exam.room.takeIf { it.isNotBlank() },
+        exam.seatNo.takeIf { it.isNotBlank() }?.let { "$it 座" }
+    ).joinToString(" · ")
+    Column(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF6366F1)))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    exam.courseName,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = t.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (sub.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(sub, fontSize = 11.5.sp, color = t.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    daysLeftText(exam.startAt, now),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = t.textPrimary
+                )
+                WideTagChip(exam.examType.take(2).ifBlank { "考试" })
+            }
+        }
+        WideHairline()
+    }
 }
 
 @Composable
 private fun EmptyHint(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(
-            text = title,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Text(
-            text = body,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp)
-        )
+    val t = rememberWideTokens()
+    Column(Modifier.padding(vertical = 16.dp)) {
+        Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+        Spacer(Modifier.height(2.dp))
+        Text(body, fontSize = 11.5.sp, color = t.textMuted)
     }
 }
 
-/** 右栏「今日时间线」：和手机版共用同一批行 */
 @Composable
-private fun TodayTimelineCard(
+private fun StudyRightCard(
     agenda: List<AgendaSlot>,
     todayCourses: List<Course>,
     nowMinutes: Int,
-    paletteIndex: Map<String, Int>,
-    colorScheme: Int,
-    isDark: Boolean,
     onEventClick: (UserEvent) -> Unit,
+    onAddEvent: () -> Unit,
+    onOpenAiPlan: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val t = rememberWideTokens()
     Column(
         modifier = modifier
-            .styleCard()
-            .cardPadding()
+            .wideCard(t)
+            .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "今日时间线",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("今日时间线", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
             Spacer(Modifier.weight(1f))
-            Text(
-                text = "${agenda.size} 项安排",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            WideChip("+ 日程", onClick = onAddEvent)
         }
         Spacer(Modifier.height(10.dp))
 
-        if (agenda.isEmpty()) {
-            EmptyHint("今天没有课", "可以在课表页「+ 日程」里安排点自己的事")
-        } else {
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (agenda.isEmpty()) {
+                EmptyHint("今天没有课", "也没有自定义日程，点右上角「+ 日程」加一条")
+            } else {
                 agenda.forEachIndexed { index, slot ->
-                    val isLast = index == agenda.lastIndex
                     when (slot) {
-                        is AgendaSlot.CourseSlot -> TimelineRow(
-                            course = slot.course,
-                            state = stateOf(slot.course, todayCourses, nowMinutes),
-                            colorHex = slot.course.colorHex,
-                            paletteIndex = paletteIndex[slot.course.name],
-                            colorScheme = colorScheme,
-                            isDark = isDark,
-                            isLast = isLast,
-                            nowMinutes = nowMinutes
-                        )
-
-                        is AgendaSlot.EventSlot -> EventTimelineRow(
-                            event = slot.event,
-                            isLast = isLast,
-                            onClick = { onEventClick(slot.event) }
-                        )
+                        is AgendaSlot.CourseSlot -> {
+                            val c = slot.course
+                            val state = stateOf(c, todayCourses, nowMinutes)
+                            WideTimelineRow(
+                                time = c.beginTime,
+                                title = c.name,
+                                subtitle = listOfNotNull(
+                                    c.room.takeIf { it.isNotBlank() },
+                                    c.teacher.takeIf { it.isNotBlank() },
+                                    "${c.beginTime}–${c.endTime}"
+                                ).joinToString(" · "),
+                                past = state == ClassState.DONE,
+                                active = state == ClassState.RUNNING,
+                                isLast = index == agenda.lastIndex,
+                                onClick = null
+                            )
+                        }
+                        is AgendaSlot.EventSlot -> {
+                            val e = slot.event
+                            val end = e.endMinutes
+                            val past = end != null && nowMinutes > end
+                            val active = e.startMinutes <= nowMinutes && !past
+                            WideTimelineRow(
+                                time = e.startClock,
+                                title = e.title,
+                                subtitle = buildString {
+                                    append("${e.startClock} – ${e.endClock}")
+                                    if (e.repeat != Repeat.NONE) append(" · ${Repeat.nameOf(e.repeat)}")
+                                    if (e.tag != EventTag.CLASS) append(" · ${EventTag.nameOf(e.tag)}")
+                                },
+                                past = past,
+                                active = active,
+                                isLast = index == agenda.lastIndex,
+                                onClick = { onEventClick(e) }
+                            )
+                        }
                     }
                 }
+            }
+        }
+
+        WideHairline(Modifier.padding(top = 4.dp, bottom = 12.dp))
+
+        // ── AI 计划建议区（在同一张右卡内，不再是独立的入口卡） ──
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("AI 计划建议", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
+            Spacer(Modifier.width(6.dp))
+            Text("DeepSeek · 本机生成", fontSize = 11.5.sp, color = t.textMuted)
+            Spacer(Modifier.weight(1f))
+            WideChip("配置", onClick = onOpenAiPlan, height = 24.dp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            AiRow("生成 AI 学习计划", "根据待办任务和考试安排自动排时间", checked = true, t = t)
+            AiRow("写入前先预览", "每一条建议都可以在计划页里勾选", checked = true, t = t)
+            AiRow("密钥只存本机", "不上传到第三方服务器", checked = true, t = t)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(t.accent)
+                    .clickable { onOpenAiPlan() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("打开 AI 计划", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = t.onAccent)
+            }
+            WideChip("重新生成", onClick = onOpenAiPlan, height = 34.dp)
+        }
+    }
+}
+
+@Composable
+private fun AiRow(title: String, subtitle: String, checked: Boolean, t: com.bistu.allthebistu.ui.wide.WideTokens) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(if (checked) t.accent else Color.Transparent)
+                .border(1.5.dp, if (checked) t.accent else t.textMuted, RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) {
+                Text("✓", fontSize = 10.sp, lineHeight = 10.sp, color = t.onAccent, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
+            Text(subtitle, fontSize = 11.sp, color = t.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun WideTimelineRow(
+    time: String,
+    title: String,
+    subtitle: String,
+    past: Boolean,
+    active: Boolean,
+    isLast: Boolean,
+    onClick: (() -> Unit)?
+) {
+    val t = rememberWideTokens()
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .alpha(if (past) 0.52f else 1f)
+        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+    Row(
+        modifier = rowModifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = time,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (active) t.accentText else t.textSecondary,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(42.dp).padding(top = 1.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier.width(14.dp).fillMaxHeight(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            if (!isLast) {
+                Box(
+                    Modifier
+                        .width(1.5.dp)
+                        .fillMaxHeight()
+                        .padding(top = 8.dp)
+                        .background(t.divider)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(top = 5.dp)
+                    .size(if (active) 15.dp else 9.dp)
+                    .clip(CircleShape)
+                    .background(if (active) t.accentSoft else Color.Transparent),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (active) 9.dp else 7.dp)
+                        .clip(CircleShape)
+                        .background(if (active) t.accent else t.textMuted)
+                        .border(if (active) 0.dp else 1.dp, t.cardSolid, CircleShape)
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f).padding(bottom = 2.dp)) {
+            Text(
+                title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = t.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, fontSize = 11.5.sp, color = t.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
+private fun trimNumber(value: Double): String =
+    if (value == value.toLong().toDouble()) value.toLong().toString() else "%.1f".format(value)
+
+private fun clockText(epochMillis: Long): String =
+    if (epochMillis <= 0L) "" else SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(epochMillis))
+
 private fun examDateText(epochMillis: Long): String =
-    if (epochMillis <= 0L) "" else SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(epochMillis))
+    SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(epochMillis))

@@ -233,6 +233,29 @@ private fun ScheduleContent(
         )
     }
 
+    // 宽屏（≥840dp）：整套 v3 布局走 ui/wide/WideSchedule.kt；手机档完全不走这里。
+    if (wideLayout) {
+        com.bistu.allthebistu.ui.wide.WideScheduleScreen(
+            data = data,
+            currentWeek = currentWeek,
+            weekRange = weekRange,
+            onWeekChange = { currentWeek = it },
+            todayDayOfWeek = DateUtils.todayDayOfWeek(),
+            settings = settings,
+            isDark = isDark,
+            paletteIndex = paletteIndex,
+            overviewSummary = overviewSummary,
+            nextClass = nextClass,
+            selectedCourse = selectedCourse,
+            onSelectCourse = { selectedCourse = it },
+            onRefresh = onRefresh,
+            onAddEvent = onAddEvent,
+            renderDetail = { course -> renderCourseDetail(course) },
+            modifier = modifier
+        )
+        return
+    }
+
     Scaffold(
         modifier = modifier,
         // 必须是 pageBackgroundColor()，不能写死 colorScheme.background。

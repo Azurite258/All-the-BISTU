@@ -93,6 +93,7 @@ import com.bistu.allthebistu.ui.theme.Study1Theme
 import com.bistu.allthebistu.ui.theme.StyleGlow
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import com.bistu.allthebistu.ui.theme.WallpaperBackdrop
+import com.bistu.allthebistu.ui.wide.WideBackdrop
 import com.bistu.allthebistu.ui.schedule.TERM_START_DATE as TERM_START_OF_TERM
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -150,17 +151,23 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 CompositionLocalProvider(LocalDensity provides appDensity) {
+                    // 平板 Expanded 档走 v3 宽屏背景（浅蓝底 + 新光晕），手机/中档仍用旧 StyleGlow
+                    val wideBackdrop =
+                        currentWindowWidthClass().isExpanded && !AppWallpaper.enabled
                     Surface(
                         modifier = Modifier.fillMaxSize(),
-                        // 设了壁纸就把底色让出来，交给下面的 WallpaperBackdrop
-                        color = if (AppWallpaper.enabled) Color.Transparent
+                        // 设了壁纸就把底色让出来，交给下面的 WallpaperBackdrop；
+                        // 宽屏背景由 WideBackdrop 自己铺满，Surface 也必须是透明的
+                        color = if (AppWallpaper.enabled || wideBackdrop) Color.Transparent
                         else MaterialTheme.colorScheme.surface
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             WallpaperBackdrop(scrim = settings.wallpaperScrim)
                             // 没设壁纸时，让风格自己的背景层（iOS 的彩色光晕）铺上来。
                             // 壁纸优先：用户既然选了图，就不该再叠一层色晕改它的颜色。
-                            if (!AppWallpaper.enabled) StyleGlow()
+                            if (!AppWallpaper.enabled) {
+                                if (wideBackdrop) WideBackdrop() else StyleGlow()
+                            }
                             AppRoot(
                                 viewModel = scheduleViewModel,
                                 settings = settings,
@@ -615,10 +622,8 @@ private fun AppRoot(
                 SideNavRail(
                     currentTab = currentTab,
                     onTabSelected = { currentTab = it },
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        // 平板横屏时手势导航条在侧边/底部都有可能，这里统一让一块
-                        .windowInsetsPadding(WindowInsets.navigationBars)
+                    // v3 稿：导航栏全高直角栏，不再悬浮居中（背景/边框由 SideNavRail 自己铺）
+                    modifier = Modifier.fillMaxHeight()
                 )
             }
 
@@ -687,6 +692,10 @@ private fun AppRoot(
                         editingEvent = event
                         editorOpen = true
                     },
+                    onAddEvent = {
+                        editingEvent = null
+                        editorOpen = true
+                    },
                     onOpenAiPlan = { showAiPlan = true },
                     onOpenTextbooks = { showTextbooks = true },
                     textbookCount = textbooks.size,
@@ -738,6 +747,7 @@ private fun AppRoot(
                 MainTab.PROFILE -> ProfileScreen(
                     settings = settings,
                     isLoggedIn = uiState.isLoggedIn,
+                    chaoxingLoggedIn = chaoxingLoggedIn,
                     onUiStyleChange = { style -> scope.launch { settingsStore.setUiStyle(style) } },
                     onThemeModeChange = { mode -> scope.launch { settingsStore.setThemeMode(mode) } },
                     onColorSchemeChange = { scheme -> scope.launch { settingsStore.setColorScheme(scheme) } },

@@ -124,6 +124,7 @@ import kotlinx.coroutines.withContext
 fun ProfileScreen(
     settings: AppSettings,
     isLoggedIn: Boolean,
+    chaoxingLoggedIn: Boolean = false,
     onUiStyleChange: (Int) -> Unit,
     onThemeModeChange: (Int) -> Unit,
     onColorSchemeChange: (Int) -> Unit,
@@ -212,6 +213,7 @@ fun ProfileScreen(
         ProfileWideScreen(
             settings = settings,
             isLoggedIn = isLoggedIn,
+            chaoxingLoggedIn = chaoxingLoggedIn,
             avatar = avatar,
             isDark = isDark,
             currentAppIcon = currentAppIcon,

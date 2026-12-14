@@ -98,6 +98,17 @@ fun TextbookReaderScreen(
     // 对话框里确认的页码；真正的滚动放在 listState 所在的作用域里做
     var jumpTarget by remember { mutableStateOf<Int?>(null) }
 
+    // 平板宽屏（Expanded）走 v3 浅色阅读器；手机与 Medium 档保持原实现不动
+    if (com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass().isExpanded && book != null) {
+        com.bistu.allthebistu.ui.wide.WideTextbookReader(
+            textbook = textbook,
+            book = book,
+            onBack = onBack,
+            onProgress = onProgress
+        )
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()

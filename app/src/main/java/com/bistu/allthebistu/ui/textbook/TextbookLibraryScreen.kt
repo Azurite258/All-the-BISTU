@@ -90,6 +90,19 @@ fun TextbookLibraryScreen(
 ) {
     if (showBack) BackHandler(onBack = onBack)
 
+    if (currentWindowWidthClass().isExpanded) {
+        com.bistu.allthebistu.ui.wide.WideTextbookLibrary(
+            textbooks = textbooks,
+            importingName = importingName,
+            importDone = importDone,
+            importTotal = importTotal,
+            onImport = onImport,
+            onOpen = onOpen,
+            onDelete = onDelete
+        )
+        return
+    }
+
     val metrics = LocalUiMetrics.current
     val colors = MaterialTheme.colorScheme
     val wide = currentWindowWidthClass().isExpanded
