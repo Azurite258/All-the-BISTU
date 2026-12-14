@@ -1,5 +1,6 @@
 package com.bistu.allthebistu.ui.life
 
+import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -26,7 +27,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -282,7 +282,7 @@ private fun EmptyRoomSheet(onDismiss: () -> Unit) {
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = onDismiss,
         containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),
         sheetState = sheetState,

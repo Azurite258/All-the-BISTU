@@ -2,6 +2,7 @@ package com.bistu.allthebistu.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,26 +10,35 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bistu.allthebistu.data.prefs.AvatarStore
 import com.bistu.allthebistu.ui.theme.DockPill
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
@@ -109,49 +119,135 @@ fun SideNavRail(
                         .border(0.5.dp, hairline, shape)
                 }
             )
+            .fillMaxHeight()
             .padding(vertical = 8.dp, horizontal = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        MainTab.entries.forEach { tab ->
-            val selected = tab == currentTab
-            val contentColor by animateColorAsState(
-                targetValue = if (selected) pillTextColor else onSurfaceVariant,
-                animationSpec = tween(durationMillis = 160),
-                label = "railContentColor"
-            )
+        // 三个 tab 竖向居中，底部单独一格放头像。
+        // 「我的」不再占一个 tab：头像本身就是入口，两个都指向同一页会让人以为它们是两回事。
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MainTab.entries.filter { it != MainTab.PROFILE }.forEach { tab ->
+                val selected = tab == currentTab
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) pillTextColor else onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 160),
+                    label = "railContentColor"
+                )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(itemHeight)
-                    .clip(RoundedCornerShape(metrics.innerRadius))
-                    .then(
-                        if (selected && metrics.dockPill != DockPill.NONE) {
-                            Modifier.background(pillColor)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .clickable { onTabSelected(tab) },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(itemHeight)
+                        .clip(RoundedCornerShape(metrics.innerRadius))
+                        .then(
+                            if (selected && metrics.dockPill != DockPill.NONE) {
+                                Modifier.background(pillColor)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable { onTabSelected(tab) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = contentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = tab.label,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        RailAvatar(
+            selected = currentTab == MainTab.PROFILE,
+            onClick = { onTabSelected(MainTab.PROFILE) }
+        )
+    }
+}
+
+/**
+ * 竖栏底部的头像入口。
+ *
+ * 为什么放头像而不是「收起侧栏」按钮：平板横屏本来就有 1204dp 可用宽度，
+ * 收掉 76dp 省不出什么，却要多一套状态、动画和一个找回入口；
+ * 而左下角这块空地放用户自己的头像，一眼就是「我的」，比一个箭头有用得多。
+ */
+@Composable
+private fun RailAvatar(
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    // 在「我的」页换过头像后，切回别的 tab 会重新读一次文件（几十 KB，代价可忽略）
+    val bitmap = remember(selected) {
+        runCatching { AvatarStore.load(context)?.asImageBitmap() }.getOrNull()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .then(
+                    if (selected) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = UiStyle.accent(
+                                LocalUiStyle.current,
+                                MaterialTheme.colorScheme.background.luminance() < 0.5f
+                            ),
+                            shape = CircleShape
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "我的",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(34.dp).clip(CircleShape)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.label,
-                        tint = contentColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = tab.label,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentColor
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = "我的",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

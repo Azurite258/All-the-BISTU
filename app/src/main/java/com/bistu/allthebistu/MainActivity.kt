@@ -76,6 +76,7 @@ import com.bistu.allthebistu.ui.textbook.TextbookReaderScreen
 import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.login.NativeLoginActivity
 import com.bistu.allthebistu.ui.adaptive.ContentMaxWidth
+import com.bistu.allthebistu.ui.adaptive.WideContentMaxWidth
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.navigation.FloatingBottomBar
 import com.bistu.allthebistu.ui.navigation.MainTab
@@ -595,10 +596,15 @@ private fun AppRoot(
     // 侧栏在 Row 里自己占宽，内容区就不该再为底栏让出底部空间了；
     // 未登录引导条那份 extraBottom 得留着，它仍然浮在底部。
     val contentMetricsForLayout = if (widthClass.usesNavRail) {
-        contentMetrics.copy(dockHeight = 0.dp, dockMarginBottom = 0.dp)
+        // 侧栏档底栏不在了，高度那部分让出来；边距留着，否则卡片会贴到屏幕底边
+        contentMetrics.copy(dockHeight = 0.dp)
     } else {
         contentMetrics
     }
+
+    // 课表页宽屏要装「798 网格 + 356 概览栏」，840dp 会把两栏一起挤扁；其余页面维持 840dp。
+    val contentMaxWidth =
+        if (currentTab == MainTab.SCHEDULE && widthClass.isExpanded) WideContentMaxWidth else ContentMaxWidth
 
     Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -615,14 +621,26 @@ private fun AppRoot(
             }
 
             Box(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    // 侧栏档没有悬浮底栏挡在下面，内容会一直铺到手势导航条下面，
+                    // 卡片圆角贴着屏幕边、文字压在手势条上。这里让一块系统手势区。
+                    .then(
+                        if (widthClass.usesNavRail) {
+                            Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 // 宽屏限宽：横屏 1280dp 时卡片会被拉成一整条，一行两端隔着大半个屏幕。
-                // 居中摆一块 840dp 的「纸」，两侧留白；手机 / 小平板本来就窄，等于没限制。
+                // 居中摆一块「纸」，两侧留白；手机 / 小平板本来就窄，等于没限制。
+                // 课表页是例外：它要装「798 网格 + 356 概览栏」，840dp 会把两栏一起挤扁。
                 contentAlignment = Alignment.TopCenter
             ) {
             Box(
                 modifier = Modifier
-                    .widthIn(max = ContentMaxWidth)
+                    .widthIn(max = contentMaxWidth)
                     .fillMaxHeight()
             ) {
 
@@ -651,7 +669,11 @@ private fun AppRoot(
                         onClone = viewModel::cloneCourse,
                         onRemoveClone = viewModel::removeClone,
                         onReset = viewModel::resetCourse
-                    )
+                    ),
+                    // 宽屏右栏的概览卡：手机档不渲染这一栏，传 null 省一次重算
+                    report = if (widthClass.isExpanded) chaoxingVisible else null,
+                    exams = uiState.exams,
+                    onOpenWorks = { index -> openWorks(index) }
                 )
 
                 MainTab.STUDY -> StudyScreen(

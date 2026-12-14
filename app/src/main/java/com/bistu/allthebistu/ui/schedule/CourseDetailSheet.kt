@@ -1,5 +1,6 @@
 package com.bistu.allthebistu.ui.schedule
 
+import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -158,7 +158,7 @@ fun CourseDetailSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = { closeWithFlush() },
         sheetState = sheetState,
         // 抽屉底用 surfaceVariant，卡片用 surface：
@@ -582,7 +582,7 @@ private fun CourseEditSheet(
     var room by remember { mutableStateOf(course.room) }
     var teacher by remember { mutableStateOf(course.teacher) }
 
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = opaqueSurface(colors.surfaceVariant),
@@ -698,7 +698,7 @@ private fun CourseCloneSheet(
     }
     val end = (begin + course.sectionCount - 1).coerceAtMost(MAX_SECTION)
 
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = opaqueSurface(colors.surfaceVariant),

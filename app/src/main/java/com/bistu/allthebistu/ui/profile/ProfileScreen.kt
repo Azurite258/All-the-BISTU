@@ -1,5 +1,6 @@
 package com.bistu.allthebistu.ui.profile
 
+import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -48,7 +49,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -567,7 +567,7 @@ private fun AccountSheet(
         if (AvatarStore.save(context, uri)) onPickAvatar() else pickFailed = true
     }
 
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),

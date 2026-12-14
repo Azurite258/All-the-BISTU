@@ -44,12 +44,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.Course
+import com.bistu.allthebistu.data.ExamArrangement
 import com.bistu.allthebistu.data.ScheduleData
 import com.bistu.allthebistu.data.Source
 import com.bistu.allthebistu.data.TermWeek
+import com.bistu.allthebistu.data.chaoxing.SyncReport
 import com.bistu.allthebistu.data.patch.CoursePatches
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.theme.HyperSpacing
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
@@ -89,7 +92,16 @@ fun ScheduleScreen(
     onOpenLogin: () -> Unit,
     modifier: Modifier = Modifier,
     /** 课程详情页的写操作（备注 / 删除 / 编辑 / 复制） */
-    actions: CourseActions = CourseActions()
+    actions: CourseActions = CourseActions(),
+    /**
+     * 超星报告。宽屏右栏的概览卡要用它的作业与未读数；
+     * 手机档不显示右栏，传 null 即可。
+     */
+    report: SyncReport? = null,
+    /** 教务考试安排。宽屏右栏的「最近考试」用它；手机档不读。 */
+    exams: List<ExamArrangement> = emptyList(),
+    /** 右栏概览卡里「全部作业 / 全部考试」的跳转（0 = 作业，1 = 考试） */
+    onOpenWorks: (Int) -> Unit = {},
 ) {
     val result = uiState.loadResult
     when {
@@ -111,6 +123,9 @@ fun ScheduleScreen(
             onAddEvent = onAddEvent,
             onReminderSettings = onReminderSettings,
             onOpenLogin = onOpenLogin,
+            report = report,
+            exams = exams,
+            onOpenWorks = onOpenWorks,
             modifier = modifier
         )
 
@@ -136,6 +151,9 @@ private fun ScheduleContent(
     onAddEvent: () -> Unit,
     onReminderSettings: () -> Unit,
     onOpenLogin: () -> Unit,
+    report: SyncReport? = null,
+    exams: List<ExamArrangement> = emptyList(),
+    onOpenWorks: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // 显示范围：优先用教务系统的教学周，拿不到时退化为课程覆盖范围
@@ -168,6 +186,27 @@ private fun ScheduleContent(
     // 课块和详情弹窗共用这一份，点开时颜色才对得上
     val paletteIndex = remember(data.courses) {
         CourseColors.paletteIndexFor(data.courses.map { it.name })
+    }
+
+    // ── 宽屏右栏 ──
+    // 只有 Expanded 档（>=840dp，平板横屏）才把多出来的横向空间拿来放概览卡。
+    // 手机 / 竖屏平板仍然走原来的单栏结构，一个像素都不变。
+    val wideLayout = currentWindowWidthClass().isExpanded
+    val overviewSummary = remember(report, exams, data, currentWeek) {
+        buildOverviewSummary(
+            pendingWorks = report?.pendingWorks,
+            exams = exams,
+            weekCourseCount = data.coursesInWeek(currentWeek).count { it.isArranged },
+            syncAt = report?.finishedAt ?: 0L
+        )
+    }
+    val nextClass = remember(data.courses, currentWeek) {
+        findNextClass(
+            courses = data.courses,
+            dayOfWeek = DateUtils.todayDayOfWeek(),
+            weekNumber = currentWeek,
+            minuteOfDay = minuteOfDayNow()
+        )
     }
 
     Scaffold(
@@ -308,6 +347,9 @@ private fun ScheduleContent(
                     onWeekChange = { currentWeek = it }
                 )
 
+                // 宽屏时课表只占左边，右边留一栏概览；手机档 Row 里只有课表一个 weight(1f) 子项，
+                // 布局结果与原来的 fillMaxSize 完全一致。
+                Row(modifier = Modifier.fillMaxSize()) {
                 // ── 课表卡片（支持左右滑动切换周次）──
                 // 周次列表：weekRange 可能是 1..20 这样的范围，转成 0-based 索引
                 val weeks = remember(weekRange) { weekRange.toList() }
@@ -344,7 +386,8 @@ private fun ScheduleContent(
                 // 传给网格让它算「能完整放下几行」，比按屏幕高度估算准
                 androidx.compose.foundation.layout.BoxWithConstraints(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxHeight()
                         .padding(
                             start = metrics.pagePadding,
                             end = metrics.pagePadding,
@@ -415,6 +458,20 @@ private fun ScheduleContent(
                             }
                         }
                     }
+                }
+                // ── 宽屏右栏：本周概览 ──
+                // 内容全部来自已有状态（超星报告 + 教务考试 + 当前周课程），没有新接口。
+                if (wideLayout) {
+                    Spacer(Modifier.width(metrics.cardGap))
+                    ScheduleOverviewCard(
+                        summary = overviewSummary,
+                        nextClass = nextClass,
+                        onOpenWorks = onOpenWorks,
+                        modifier = Modifier
+                            .width(OverviewPanelWidth)
+                            .fillMaxHeight()
+                    )
+                }
                 }
             }
 

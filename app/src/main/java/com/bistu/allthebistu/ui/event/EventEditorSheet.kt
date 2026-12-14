@@ -1,5 +1,6 @@
 package com.bistu.allthebistu.ui.event
 
+import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -110,7 +110,7 @@ fun EventEditorSheet(
 
     val canSave = title.isNotBlank()
 
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // 和提醒设置一样用 surface（白），不是 surfaceVariant：

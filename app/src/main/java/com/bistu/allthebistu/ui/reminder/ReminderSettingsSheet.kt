@@ -1,5 +1,6 @@
 package com.bistu.allthebistu.ui.reminder
 
+import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -22,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -170,7 +170,7 @@ fun ReminderSettingsSheet(
         }
     }
 
-    ModalBottomSheet(
+    AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         // 必须是**不透明**底色。iOS 液态玻璃风格里 surface 是半透明白，
