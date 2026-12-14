@@ -29,6 +29,7 @@ import com.bistu.allthebistu.data.chaoxing.SyncReport
 import com.bistu.allthebistu.data.event.EventTag
 import com.bistu.allthebistu.data.event.UserEvent
 import com.bistu.allthebistu.ui.ai.AiPlanEntryCard
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.event.EventTags
 import com.bistu.allthebistu.ui.schedule.CourseColors
 import com.bistu.allthebistu.ui.schedule.DateUtils
@@ -131,6 +132,31 @@ fun StudyScreen(
     }
 
     val nowMinutes = remember { nowMinutes() }
+
+    // 宽屏（>= 840dp）走另一套排版：左待办、右时间线。手机档不会进这里。
+    if (currentWindowWidthClass().isExpanded) {
+        StudyWideScreen(
+            week = week,
+            totalWeeks = totalWeeks,
+            agenda = agenda,
+            todayCourses = todayCourses,
+            nowMinutes = nowMinutes,
+            paletteIndex = paletteIndex,
+            report = uiState.studyReport,
+            chaoxing = chaoxingReport,
+            exams = uiState.exams,
+            colorScheme = colorScheme,
+            isDark = isDark,
+            onOpenAiPlan = onOpenAiPlan,
+            onOpenWorks = onOpenWorks,
+            onOpenExams = onOpenExams,
+            onOpenNotices = onOpenNotices,
+            onSync = onOpenChaoxing,
+            onEventClick = onEventClick,
+            modifier = modifier
+        )
+        return
+    }
 
     Column(
         modifier = modifier
@@ -451,7 +477,7 @@ internal fun distinctCourseCount(courses: List<Course>): Int =
 
 /** 时间线的一行：左边时间，中间圆点与竖线，右边课程 */
 @Composable
-private fun TimelineRow(
+internal fun TimelineRow(
     course: Course,
     state: ClassState,
     colorHex: String,
@@ -710,7 +736,7 @@ private fun todayLabel(): String = DateUtils.todayIso().takeLast(5)
  * [minutes] 只为排序服务——课程是「第几节」，换算出分钟才能和日程混在同一根轴上。
  * 课前那条空档（比如第 5 节到第 6 节之间有午休）不影响排序，因为两边都用开始时刻比。
  */
-private sealed class AgendaSlot(val minutes: Int) {
+internal sealed class AgendaSlot(val minutes: Int) {
     class CourseSlot(val course: Course) : AgendaSlot(minutesOf(course.beginTime) ?: 0)
     class EventSlot(val event: UserEvent) : AgendaSlot(event.startMinutes)
 }
@@ -723,7 +749,7 @@ private sealed class AgendaSlot(val minutes: Int) {
  * 副标题给的是时间区间和标签，且整行可点进编辑。
  */
 @Composable
-private fun EventTimelineRow(
+internal fun EventTimelineRow(
     event: UserEvent,
     isLast: Boolean,
     onClick: () -> Unit

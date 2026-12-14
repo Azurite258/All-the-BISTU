@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.OutlinedTextField
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -72,12 +79,22 @@ fun TextbookLibraryScreen(
     onImport: (List<Uri>) -> Unit,
     onOpen: (Textbook) -> Unit,
     onDelete: (Textbook) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /**
+     * 是否画左上角的返回箭头。
+     *
+     * 手机上是二级页，必须有返回；平板上「课本」是一级入口（左栏第五格），
+     * 没有可返回的上级，画个箭头反而让人以为层级更深。
+     */
+    showBack: Boolean = true
 ) {
-    BackHandler(onBack = onBack)
+    if (showBack) BackHandler(onBack = onBack)
 
     val metrics = LocalUiMetrics.current
     val colors = MaterialTheme.colorScheme
+    val wide = currentWindowWidthClass().isExpanded
+    // 宽屏才有搜索框：手机上一列列表本来就短，加搜索框只是多一行东西
+    var query by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -98,15 +115,25 @@ fun TextbookLibraryScreen(
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "返回", tint = colors.onBackground)
+            if (showBack) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "返回", tint = colors.onBackground)
+                }
             }
             Text(
                 text = "电子课本",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = if (wide) 24.sp else 17.sp,
+                fontWeight = if (wide) FontWeight.Bold else FontWeight.SemiBold,
                 color = colors.onBackground
             )
+            if (wide) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "共 ${textbooks.size} 本 PDF",
+                    fontSize = 12.sp,
+                    color = colors.onSurfaceVariant
+                )
+            }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { picker.launch(arrayOf("application/pdf")) }) {
                 Text("导入", fontSize = 14.sp)
@@ -145,6 +172,17 @@ fun TextbookLibraryScreen(
             EmptyState(
                 onImport = { picker.launch(arrayOf("application/pdf")) },
                 modifier = Modifier.fillMaxSize()
+            )
+        } else if (wide) {
+            TextbookWideBody(
+                textbooks = textbooks,
+                query = query,
+                onQueryChange = { query = it },
+                onOpen = onOpen,
+                onDelete = { book ->
+                    onDelete(book)
+                    Toast.makeText(context, "已删除《${book.title}》", Toast.LENGTH_SHORT).show()
+                }
             )
         } else {
             val grouped = remember(textbooks) { groupByCourse(textbooks) }
@@ -202,6 +240,137 @@ fun TextbookLibraryScreen(
                         color = colors.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.padding(start = 4.dp, top = 8.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 宽屏课本库：顶部搜索框 + 按课程归类的三列卡片。
+ *
+ * 手机上是一列按课程分组的列表，一屏放得下两三本；平板上如果照抄，
+ * 1200dp 宽只有一列，一本书占一整行，横向全是空。所以宽屏改成格子：
+ * 一门课一张卡，卡里列这门课的书，同一屏能看到十来本。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TextbookWideBody(
+    textbooks: List<Textbook>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onOpen: (Textbook) -> Unit,
+    onDelete: (Textbook) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val metrics = LocalUiMetrics.current
+
+    val grouped = remember(textbooks, query) {
+        val q = query.trim()
+        val filtered = if (q.isEmpty()) textbooks
+        else textbooks.filter {
+            it.title.contains(q, ignoreCase = true) || it.courseName.contains(q, ignoreCase = true)
+        }
+        groupByCourse(filtered)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = metrics.pagePadding, vertical = 6.dp),
+            placeholder = { Text("搜索书名或课程…", fontSize = 13.sp) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp)
+        )
+
+        if (grouped.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "没有匹配的课本",
+                    fontSize = 13.sp,
+                    color = colors.onSurfaceVariant
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = metrics.pagePadding,
+                    end = metrics.pagePadding,
+                    top = 6.dp,
+                    bottom = 32.dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(metrics.cardGap),
+                verticalArrangement = Arrangement.spacedBy(metrics.cardGap)
+            ) {
+                items(grouped, key = { it.first }) { (course, books) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .styleCard()
+                            .padding(vertical = 12.dp, horizontal = 14.dp)
+                    ) {
+                        Text(
+                            text = course.ifBlank { "未分类" },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "${books.size} 本",
+                            fontSize = 10.5.sp,
+                            color = colors.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        books.forEach { book ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .combinedClickable(
+                                        onClick = { onOpen(book) },
+                                        onLongClick = { onDelete(book) }
+                                    )
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = book.title,
+                                        fontSize = 12.5.sp,
+                                        color = colors.onSurface,
+                                        maxLines = 2
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "${book.pageLabel} · ${book.sizeLabel}",
+                                        fontSize = 10.5.sp,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (book.lastPage > 0) "${(book.progress * 100).toInt()}%" else "未读",
+                                    fontSize = 10.5.sp,
+                                    color = if (book.lastPage > 0) colors.primary
+                                    else colors.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -25,13 +25,24 @@ import androidx.compose.ui.unit.dp
  */
 enum class MainTab(
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    /**
+     * 是否出现在**手机**的底部悬浮栏里。
+     *
+     * 手机屏幕只有 4 格宽度，课本页一直是从「学习」页进来的二级页；
+     * 平板的左侧栏有 5 格高度，设计稿把「课本」提成了一级入口。
+     * 所以这里用真正的枚举值表达它，再由底部栏过滤掉，两档才能各走各的。
+     */
+    val showInBottomBar: Boolean = true
 ) {
     /** 课表：默认首页，最高频 */
     SCHEDULE("课表", Icons.Default.DateRange),
 
     /** 学习：书（学业场景），取代原来的对勾 */
     STUDY("学习", BookIcon),
+
+    /** 课本：只有平板侧栏有这一格，手机上仍从「学习」页进入 */
+    TEXTBOOK("课本", BookIcon, showInBottomBar = false),
 
     /** 生活：小房子（校园生活服务），取代原来的星星 */
     LIFE("生活", Icons.Default.Home),

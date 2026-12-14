@@ -602,9 +602,11 @@ private fun AppRoot(
         contentMetrics
     }
 
-    // 课表页宽屏要装「798 网格 + 356 概览栏」，840dp 会把两栏一起挤扁；其余页面维持 840dp。
+    // 宽屏下每个 tab 都要吃满 1200dp：课表是「798 网格 + 356 概览栏」，
+    // 学习是「60/40 双栏」，「我的」是「300 索引 + 内容」。840dp 装不下任何一套。
+    // 手机档（Compact）根本不进这个分支，仍然是原来的单列铺满。
     val contentMaxWidth =
-        if (currentTab == MainTab.SCHEDULE && widthClass.isExpanded) WideContentMaxWidth else ContentMaxWidth
+        if (widthClass.isExpanded) WideContentMaxWidth else ContentMaxWidth
 
     Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -717,6 +719,22 @@ private fun AppRoot(
                 )
 
                 MainTab.LIFE -> LifeScreen()
+
+                // 课本：只有平板侧栏会选到这一格（手机底部栏已过滤）。
+                // 手机上的课本仍是「学习」页点进来的二级页，走下面那段覆盖层，
+                // 两边共用同一个页面，只是这里不画返回箭头。
+                MainTab.TEXTBOOK -> TextbookLibraryScreen(
+                    textbooks = textbooks,
+                    importingName = importingName,
+                    importDone = importDone,
+                    importTotal = importTotal,
+                    onImport = { uris -> importTextbooks(uris) },
+                    onOpen = { book -> readingTextbook = book },
+                    onDelete = { book -> scope.launch { textbookStore.delete(book.id) } },
+                    onBack = { currentTab = MainTab.STUDY },
+                    showBack = false
+                )
+
                 MainTab.PROFILE -> ProfileScreen(
                     settings = settings,
                     isLoggedIn = uiState.isLoggedIn,
@@ -792,7 +810,8 @@ private fun AppRoot(
                     },
                     onLogin = { openLogin() },
                     onLogout = { viewModel.logout() },
-                    onOpenAiSettings = { showApiKeySheet = true }
+                    onOpenAiSettings = { showApiKeySheet = true },
+                    onOpenReminders = { showReminderSheet = true }
                 )
             }
         }

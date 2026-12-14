@@ -86,6 +86,7 @@ import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.FontLevel
 import com.bistu.allthebistu.data.prefs.SettingsStore
 import com.bistu.allthebistu.data.prefs.ThemeMode
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.DiscreteSlider
 import com.bistu.allthebistu.ui.schedule.CourseColors
@@ -144,6 +145,8 @@ fun ProfileScreen(
     onLogout: () -> Unit,
     /** 打开 API Key 设置抽屉（学习页那张 AI 卡片的「去设置」也走这里） */
     onOpenAiSettings: () -> Unit = {},
+    /** 打开课程提醒设置：手机端入口在课表顶栏，宽屏「课表与提醒」分类里也要有 */
+    onOpenReminders: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -202,6 +205,37 @@ fun ProfileScreen(
         return
     }
 
+    // ── 宽屏：左分类索引 + 右分类内容 ──
+    // 手机上往下滚一长条就行；1200dp 宽的时候那样铺开会把每行拉得很长、
+    // 右侧全是空白，找一项还得滚半天，所以宽屏改成主从两栏。
+    if (currentWindowWidthClass().isExpanded) {
+        ProfileWideScreen(
+            settings = settings,
+            isLoggedIn = isLoggedIn,
+            avatar = avatar,
+            isDark = isDark,
+            currentAppIcon = currentAppIcon,
+            onAppIconChange = onAppIconChange,
+            customIcons = customIcons,
+            currentCustomId = currentCustomId,
+            onPickCustomIcon = onPickCustomIcon,
+            onUseCustomIcon = onUseCustomIcon,
+            onRemoveCustomIcon = onRemoveCustomIcon,
+            onUiStyleChange = onUiStyleChange,
+            onThemeModeChange = onThemeModeChange,
+            onColorSchemeChange = onColorSchemeChange,
+            onFontLevelChange = onFontLevelChange,
+            onWallpaperScrimChange = onWallpaperScrimChange,
+            onOpenAccount = { showAccountSheet = true },
+            onLogin = onLogin,
+            onLogout = { showLogoutConfirm = true },
+            onOpenAiSettings = onOpenAiSettings,
+            onOpenReminders = onOpenReminders,
+            onExport = { showExportConfirm = true },
+            onAbout = { showAbout = true },
+            modifier = modifier
+        )
+    } else {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -305,6 +339,7 @@ fun ProfileScreen(
         // 未登录时除了悬浮导航栏，还有一条登录引导条压在上面（MainActivity 里那条，
         // 高度约 60dp + contentBottom），只按导航栏留白的话滚到底也还是被它盖住。
         Spacer(Modifier.height(if (isLoggedIn) 104.dp else 200.dp))
+    }
     }
 
     if (showAccountSheet) {
@@ -1140,7 +1175,7 @@ private fun AppearanceScreen(
  * 因为 alias 的图标运行期改不了，详见 [CustomIconStore] / [LauncherShortcut]。
  */
 @Composable
-private fun AppIconSection(
+internal fun AppIconSection(
     current: AppIconManager.Icon,
     onSelect: (AppIconManager.Icon) -> Unit,
     customIcons: List<CustomIconStore.Item>,
@@ -1364,7 +1399,7 @@ private fun CustomIconSlot(
 
 /** 主题三段选择。比三个 RadioButton 占的纵向空间少一半 */
 @Composable
-private fun ThemeSegmented(current: Int, onChange: (Int) -> Unit) {
+internal fun ThemeSegmented(current: Int, onChange: (Int) -> Unit) {
     val options = listOf(
         ThemeMode.SYSTEM to "跟随系统",
         ThemeMode.LIGHT to "浅色",
@@ -1436,7 +1471,7 @@ private fun ThemeSegmented(current: Int, onChange: (Int) -> Unit) {
  * 「跟随」放第一位，因为它是默认值，也是与方向稿一比一的那一档。
  */
 @Composable
-private fun ColorSchemeRow(current: Int, isDark: Boolean, onChange: (Int) -> Unit) {
+internal fun ColorSchemeRow(current: Int, isDark: Boolean, onChange: (Int) -> Unit) {
     val style = LocalUiStyle.current
     val metrics = LocalUiMetrics.current
     val optionShape = RoundedCornerShape(insetCornerRadius(metrics.cardRadius, metrics.cardPadding))
@@ -1511,7 +1546,7 @@ private fun ColorSchemeRow(current: Int, isDark: Boolean, onChange: (Int) -> Uni
  * 但要包一层 fontScale=1，否则预览会比课表里实际渲染的大一圈。
  */
 @Composable
-private fun FontLevelBlock(level: Int, onChange: (Int) -> Unit) {
+internal fun FontLevelBlock(level: Int, onChange: (Int) -> Unit) {
     val safe = FontLevel.sanitize(level)
 
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1684,7 +1719,7 @@ private val STYLE_PAGE_PADDING = 20.dp
 private val STYLE_ROW_HEIGHT = 52.dp
 
 @Composable
-private fun SurfaceCard(
+internal fun SurfaceCard(
     /**
      * 固定内边距。
      *
@@ -1713,7 +1748,7 @@ private fun SurfaceCard(
 }
 
 @Composable
-private fun SettingRowTitle(text: String) {
+internal fun SettingRowTitle(text: String) {
     Text(
         text = text,
         fontSize = 14.sp,
@@ -1723,7 +1758,7 @@ private fun SettingRowTitle(text: String) {
 }
 
 @Composable
-private fun ActionRow(
+internal fun ActionRow(
     title: String,
     trailing: String? = null,
     enabled: Boolean = true,
@@ -1771,7 +1806,7 @@ private fun ActionRow(
  * 所以这里不需要把 Bitmap 往上层传。
  */
 @Composable
-private fun WallpaperBlock(scrim: Int, onScrimChange: (Int) -> Unit) {
+internal fun WallpaperBlock(scrim: Int, onScrimChange: (Int) -> Unit) {
     val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
     // 滑块用本地状态跟手；值本身仍写回 SettingsStore
@@ -1960,6 +1995,6 @@ private fun AboutDialog(onDismiss: () -> Unit) {
 }
 
 /** 读安装包的 versionName，不在代码里硬编码版本号 */
-private fun versionName(context: Context): String = runCatching {
+internal fun versionName(context: Context): String = runCatching {
     context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—"
 }.getOrDefault("—")

@@ -63,6 +63,10 @@ data class NextClass(
     val startsInMillis: Long,
     /** 现在正在上这节课 */
     val isRunning: Boolean,
+    /** 教师名，用于右栏副标题；空串表示没这门课的信息 */
+    val teacher: String = "",
+    /** "第 3–5 节"；课程没排节次时为空串 */
+    val sectionText: String = "",
 )
 
 /**
@@ -186,6 +190,8 @@ fun findNextClass(
             endTime = running.first.endTime.ifBlank { PeriodTimes.of(running.first.endSection)?.endTime.orEmpty() },
             startsInMillis = 0L,
             isRunning = true,
+            teacher = running.first.teacher,
+            sectionText = sectionLabel(running.first),
         )
     }
 
@@ -197,11 +203,23 @@ fun findNextClass(
         endTime = upcoming.first.endTime.ifBlank { PeriodTimes.of(upcoming.first.endSection)?.endTime.orEmpty() },
         startsInMillis = (upcoming.second - minuteOfDay).toLong() * 60_000L,
         isRunning = false,
+        teacher = upcoming.first.teacher,
+        sectionText = sectionLabel(upcoming.first),
     )
 }
 
-/** 当前时刻在当天的分钟数（本地时区） */
-fun minuteOfDayNow(now: Long = System.currentTimeMillis()): Int {
+/**
+ * "第 3–5 节"（单节时写「第 3 节」）；课程没排节次时返回空串。
+ * 右栏概览卡右上角那个芯片要的就是这两个信息：节次 + 起始时间。
+ */
+internal fun sectionLabel(course: Course): String {
+    val b = course.beginSection
+    val e = course.endSection
+    if (b < 1) return ""
+    return if (e > b) "第 $b–$e 节" else "第 $b 节"
+}
+
+/** 当前时刻在当天的分钟数（本地时区） */fun minuteOfDayNow(now: Long = System.currentTimeMillis()): Int {
     val cal = java.util.Calendar.getInstance()
     cal.timeInMillis = now
     return cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)

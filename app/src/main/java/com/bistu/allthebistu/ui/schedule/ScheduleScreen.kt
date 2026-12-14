@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
 
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.Row
@@ -226,6 +227,10 @@ private fun ScheduleContent(
             // 其余三处直接用 cardGap 就行，唯独标题这里底下压着一行 11sp 的文字，
             // 文字行框比字形高出一截、下沿还留了约 3dp，所以 padding 要少给 3dp，
             // 眼睛看到的缝才和另外三道一样。写死 8dp 时 iOS 上这道缝比下面窄 6dp。
+            // 宽屏（有左栏）时整条顶栏都不画：大标题、状态行、两个圆钮全部搬进
+            // 课表卡头部（见 WideScheduleHeader），和设计稿一致。顶栏留空后
+            // 内容会顶到状态栏下面，所以下面 body 里补了 statusBars inset。
+            if (!wideLayout) {
             val topMetrics = LocalUiMetrics.current
             Row(
                 modifier = Modifier
@@ -307,6 +312,7 @@ private fun ScheduleContent(
                     onClick = onReminderSettings
                 )
             }
+            }
         }
     ) { padding ->
         // 课表纵向滚动状态（下拉刷新的「是否在顶部」判断依赖它）
@@ -320,6 +326,11 @@ private fun ScheduleContent(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
+                // 宽屏没有顶栏了，内容会画到状态栏底下，这里补回来
+                .then(
+                    if (wideLayout) Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                    else Modifier
+                )
                 .pullToRefresh(
                     isRefreshing = isRefreshing,
                     state = pullState,
@@ -329,6 +340,7 @@ private fun ScheduleContent(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // ── 周次切换卡片 ──
+                if (!wideLayout) {
                 WeekSelector(
                     currentWeek = currentWeek,
                     weekRange = weekRange,
@@ -346,6 +358,7 @@ private fun ScheduleContent(
                     },
                     onWeekChange = { currentWeek = it }
                 )
+                }
 
                 // 宽屏时课表只占左边，右边留一栏概览；手机档 Row 里只有课表一个 weight(1f) 子项，
                 // 布局结果与原来的 fillMaxSize 完全一致。
@@ -391,6 +404,8 @@ private fun ScheduleContent(
                         .padding(
                             start = metrics.pagePadding,
                             end = metrics.pagePadding,
+                            // 宽屏没有周次卡了，卡片顶部自己留一点缝
+                            top = if (wideLayout) 8.dp else 0.dp,
                             // 底部留出悬浮导航栏的空间（胶囊高度 + 上下边距）
                             // 与登录引导条共用同一个常量，保证两者底边对齐
                             bottom = metrics.contentBottom
@@ -427,6 +442,46 @@ private fun ScheduleContent(
                         // 表头（月份 + 星期 + 日期）固定在卡片顶部，不随课表滚动——
                         // 往下翻到第 10 节也能看见「周三是几号」（26.30 用户要求）
                         Column(modifier = Modifier.fillMaxSize()) {
+                            if (wideLayout) {
+                                // 宽屏头部：月份 + 周次芯片 + 换周 + 同步状态 + 刷新 + 新建日程，
+                                // 全部收进卡片，页面上不再有大标题（与设计稿 p0 一致）。
+                                val monthText = remember(currentWeek) {
+                                    TERM_START_DATE?.let { start ->
+                                        DateUtils.weekDates(start, currentWeek).firstOrNull()
+                                            ?.let { DateUtils.monthOf(it) }
+                                            ?.let { m -> "${m.toIntOrNull() ?: m}月" }
+                                    } ?: ""
+                                }
+                                val wideStatus = buildString {
+                                    append(sourceLabel(source, timestamp))
+                                    if (isLoggedIn) {
+                                        append(
+                                            when {
+                                                source == Source.ASSETS -> " · 同步失败"
+                                                source == Source.CACHE && error != null -> " · 未能刷新"
+                                                else -> " · 已登录"
+                                            }
+                                        )
+                                    }
+                                }
+                                val wideStatusColor = when {
+                                    source == Source.ASSETS && isLoggedIn -> Color(0xFFE65100)
+                                    source == Source.CACHE && error != null -> Color(0xFFE65100)
+                                    isLoggedIn -> Color(0xFF2E7D32)
+                                    else -> sourceColor(source)
+                                }
+                                WideScheduleHeader(
+                                    monthText = monthText,
+                                    weekNumber = currentWeek,
+                                    weekRange = weekRange,
+                                    statusText = wideStatus,
+                                    statusColor = wideStatusColor,
+                                    onPrevWeek = { if (currentWeek > weekRange.first) currentWeek-- },
+                                    onNextWeek = { if (currentWeek < weekRange.last) currentWeek++ },
+                                    onRefresh = onRefresh,
+                                    onAddEvent = onAddEvent
+                                )
+                            }
                             ScheduleGridHeader(
                                 data = data,
                                 weekNumber = currentWeek,
@@ -845,4 +900,144 @@ private fun sourceColor(source: Source): Color = when (source) {
     Source.ASSETS -> Color(0xFFE65100)
     Source.NETWORK -> Color(0xFF1565C0)
     Source.ERROR -> Color(0xFFC62828)
+}
+
+/**
+ * 宽屏课表卡自己的头部（设计稿 p0 那一行）。
+ *
+ * 手机上标题、同步状态、两个圆钮都在 Scaffold 的顶栏里，宽屏把它们全收进卡片：
+ * 页面上没有大标题，卡片顶部直接就是「12月 · 第 N 周 · 换周 · 状态 · 刷新 · 日程」。
+ * 这样一屏里只有两块内容（课表 + 概览），才和设计稿对得上。
+ */
+@Composable
+private fun WideScheduleHeader(
+    monthText: String,
+    weekNumber: Int,
+    weekRange: IntRange,
+    statusText: String,
+    statusColor: Color,
+    onPrevWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+    onRefresh: () -> Unit,
+    onAddEvent: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val uiStyle = LocalUiStyle.current
+    val isDark = colors.background.luminance() < 0.5f
+    val chipBg = UiStyle.accentSoft(uiStyle, isDark)
+    val chipText = UiStyle.accentText(uiStyle, isDark)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (monthText.isNotBlank()) {
+            Text(
+                text = monthText,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface
+            )
+        }
+
+        // 周次芯片：强调色浅底胶囊，和设计稿的「第 12 / 17 周」一致
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(chipBg)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = "第 $weekNumber / ${weekRange.last} 周",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = chipText
+            )
+        }
+
+        WideHeaderNav(
+            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            description = "上一周",
+            enabled = weekNumber > weekRange.first,
+            onClick = onPrevWeek
+        )
+        WideHeaderNav(
+            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            description = "下一周",
+            enabled = weekNumber < weekRange.last,
+            onClick = onNextWeek
+        )
+
+        Spacer(Modifier.weight(1f))
+
+        Text(
+            text = statusText,
+            fontSize = 11.sp,
+            color = statusColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+
+        IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "刷新",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(colors.primary)
+                .clickable(onClick = onAddEvent)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                tint = colors.onPrimary,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = "日程",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onPrimary
+            )
+        }
+    }
+}
+
+/** 宽屏头部里的换周小方钮（30dp，禁用时降到 35% 不透明度） */
+@Composable
+private fun WideHeaderNav(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(colors.onSurface.copy(alpha = 0.06f))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = colors.onSurface.copy(alpha = if (enabled) 0.75f else 0.25f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
 }

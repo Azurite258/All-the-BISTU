@@ -1,5 +1,6 @@
 package com.bistu.allthebistu.ui.schedule
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,6 +30,7 @@ import com.bistu.allthebistu.data.Course
 import com.bistu.allthebistu.data.ScheduleData
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.FontLevel
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
@@ -352,9 +355,9 @@ private fun ScheduleGridBody(
                     }
                 }
 
-                // ② 7 天区域（无网格线，纯白底）
+                // ② 7 天区域
                 Box {
-                    // 背景：纯色，不画网格线，不高亮今天整列
+                    // 背景：每隔一列铺底色，外加发丝网格线（见下面的 Canvas）
                     Column {
                         periods.forEach { _ ->
                             Row {
@@ -366,6 +369,25 @@ private fun ScheduleGridBody(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // 发丝网格线：竖线 6 条 + 每条节次一行横线。
+                    // 设计稿里网格是靠这两组极细的线撑出结构的，没有线就只剩一堆
+                    // 浮在空中的课程块，看不出「第几节 × 星期几」。
+                    val gridLineColor = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.22f else 0.16f)
+                    Canvas(
+                        modifier = Modifier.size(width = dayWidth * 7, height = PeriodRowHeight * maxSection)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        for (i in 1..6) {
+                            val x = w * i / 7f
+                            drawLine(gridLineColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                        }
+                        for (j in 1 until maxSection) {
+                            val y = h * j / maxSection
+                            drawLine(gridLineColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
                         }
                     }
 
@@ -407,69 +429,105 @@ private fun GridHeaderRow(
 ) {
     val timeTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier = Modifier.width(totalWidth)) {
-        // 左上角：显示月份（无边框无背景）
+        // 左上角：手机显示月份，宽屏显示「节次」（月份已经在卡片头部了）
         Box(
             modifier = Modifier
                 .size(width = TimeColumnWidth, height = HeaderHeight),
             contentAlignment = Alignment.Center
         ) {
-            val monthLabel = weekDates?.firstOrNull()?.let { DateUtils.monthOf(it) }
-            if (monthLabel != null) {
-                // 「10」与「月」同属一个 Column，靠 horizontalAlignment 居中对齐，
-                // 两者的中轴天然重合。**横向偏移必须加在 Column 上、或者干脆不加**——
-                // 只给「10」加 offset 会把「月」甩到左边去（0.19-g 就是这个毛病）。
-                // 这里横向不偏移，让它和下方节次数字（1 / 2 / 08:00）落在同一条竖轴上。
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.offset(y = 4.dp)
-                ) {
-                    Text(
-                        text = monthLabel,
-                        fontSize = HeaderMonthSize,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = timeTextColor
-                    )
-                    Text(
-                        text = "月",
-                        fontSize = 9.sp,
-                        lineHeight = 10.sp,
-                        color = timeTextColor,
-                        modifier = Modifier.offset(y = (-1).dp)
-                    )
+            val wide = currentWindowWidthClass().isExpanded
+            if (wide) {
+                Text(
+                    text = "节次",
+                    fontSize = 10.sp,
+                    color = timeTextColor
+                )
+            } else {
+                val monthLabel = weekDates?.firstOrNull()?.let { DateUtils.monthOf(it) }
+                if (monthLabel != null) {
+                    // 「10」与「月」同属一个 Column，靠 horizontalAlignment 居中对齐，
+                    // 两者的中轴天然重合。**横向偏移必须加在 Column 上、或者干脆不加**——
+                    // 只给「10」加 offset 会把「月」甩到左边去（0.19-g 就是这个毛病）。
+                    // 这里横向不偏移，让它和下方节次数字（1 / 2 / 08:00）落在同一条竖轴上。
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.offset(y = 4.dp)
+                    ) {
+                        Text(
+                            text = monthLabel,
+                            fontSize = HeaderMonthSize,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = timeTextColor
+                        )
+                        Text(
+                            text = "月",
+                            fontSize = 9.sp,
+                            lineHeight = 10.sp,
+                            color = timeTextColor,
+                            modifier = Modifier.offset(y = (-1).dp)
+                        )
+                    }
                 }
             }
         }
 
-        // 7 天：星期 + 日期（今天只加黑，不改变背景）
+        // 7 天：星期 + 日期；今天整格反白成强调色药丸（设计稿口径）
+        val accent = MaterialTheme.colorScheme.primary
+        val onAccent = MaterialTheme.colorScheme.onPrimary
         DayLabels.forEachIndexed { index, label ->
             val dayNum = index + 1
             val isToday = dayNum == todayDayOfWeek
-            val dateText = weekDates?.getOrNull(index)?.let { DateUtils.dayOfMonth(it) }
+            val dateText = weekDates?.getOrNull(index)?.let { date ->
+                val d = DateUtils.dayOfMonth(date)
+                val m = DateUtils.monthOf(date)?.toIntOrNull()
+                if (m != null && d != null) "$m/$d" else d
+            }
 
-            Column(
+            Box(
                 modifier = Modifier
                     .size(width = dayWidth, height = HeaderHeight)
                     // 星期这一整排也往下挪 2dp，和「10 月」一起离开卡片上沿
                     .offset(y = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = label,
-                    fontSize = HeaderWeekdaySize,
-                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isToday) MaterialTheme.colorScheme.onSurface
-                    else timeTextColor
-                )
-                if (dateText != null) {
-                    Text(
-                        text = dateText,
-                        fontSize = HeaderDateSize,
-                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isToday) MaterialTheme.colorScheme.onSurface
-                        else timeTextColor
-                    )
+                if (isToday) {
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(accent)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "周$label",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onAccent
+                        )
+                        if (dateText != null) {
+                            Text(text = dateText, fontSize = 9.5.sp, color = onAccent)
+                        }
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = (if (dayWidth < 40.dp) label else "周$label"),
+                            fontSize = HeaderWeekdaySize,
+                            fontWeight = FontWeight.Medium,
+                            color = timeTextColor
+                        )
+                        if (dateText != null) {
+                            Text(
+                                text = dateText,
+                                fontSize = HeaderDateSize,
+                                color = timeTextColor
+                            )
+                        }
+                    }
                 }
             }
         }

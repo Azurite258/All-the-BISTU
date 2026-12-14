@@ -123,14 +123,15 @@ fun SideNavRail(
             .padding(vertical = 8.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 三个 tab 竖向居中，底部单独一格放头像。
-        // 「我的」不再占一个 tab：头像本身就是入口，两个都指向同一页会让人以为它们是两回事。
+        // 五项竖向居中：课表 / 学习 / 课本 / 生活 / 我的。
+        // 「我的」这一格画头像而不是 Person 图标，既和设计稿的项目数一致，
+        // 又能把用户自己设的头像用上。
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            MainTab.entries.filter { it != MainTab.PROFILE }.forEach { tab ->
+            MainTab.entries.forEach { tab ->
                 val selected = tab == currentTab
                 val contentColor by animateColorAsState(
                     targetValue = if (selected) pillTextColor else onSurfaceVariant,
@@ -157,12 +158,16 @@ fun SideNavRail(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = contentColor,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (tab == MainTab.PROFILE) {
+                            RailAvatar(selected = selected, size = 22.dp)
+                        } else {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = tab.label,
@@ -174,82 +179,55 @@ fun SideNavRail(
                 }
             }
         }
-
-        Spacer(Modifier.height(6.dp))
-        RailAvatar(
-            selected = currentTab == MainTab.PROFILE,
-            onClick = { onTabSelected(MainTab.PROFILE) }
-        )
     }
 }
 
 /**
- * 竖栏底部的头像入口。
+ * 侧栏里的头像。
  *
- * 为什么放头像而不是「收起侧栏」按钮：平板横屏本来就有 1204dp 可用宽度，
- * 收掉 76dp 省不出什么，却要多一套状态、动画和一个找回入口；
- * 而左下角这块空地放用户自己的头像，一眼就是「我的」，比一个箭头有用得多。
+ * 为什么是头像而不是一个 Person 图标：左下角这块是屏幕上唯一「属于用户」的位置，
+ * 放自己的头像一眼就是「我的」；没设头像时退回人形图标，不加任何新交互。
  */
 @Composable
 private fun RailAvatar(
     selected: Boolean,
-    onClick: () -> Unit
+    size: androidx.compose.ui.unit.Dp
 ) {
     val context = LocalContext.current
     // 在「我的」页换过头像后，切回别的 tab 会重新读一次文件（几十 KB，代价可忽略）
     val bitmap = remember(selected) {
         runCatching { AvatarStore.load(context)?.asImageBitmap() }.getOrNull()
     }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ringColor = if (selected) Color.White else UiStyle.accent(LocalUiStyle.current, isDark)
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .size(size)
+            .clip(CircleShape)
+            .then(if (selected) Modifier.border(1.5.dp, ringColor, CircleShape) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .then(
-                    if (selected) {
-                        Modifier.border(
-                            width = 1.5.dp,
-                            color = UiStyle.accent(
-                                LocalUiStyle.current,
-                                MaterialTheme.colorScheme.background.luminance() < 0.5f
-                            ),
-                            shape = CircleShape
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "我的",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size).clip(CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
                     contentDescription = "我的",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(34.dp).clip(CircleShape)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(size * 0.55f)
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = "我的",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
     }

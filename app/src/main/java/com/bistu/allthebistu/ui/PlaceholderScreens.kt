@@ -49,6 +49,7 @@ import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.login.NativeLoginActivity
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.theme.rememberContentBottomInset
 import com.bistu.allthebistu.ui.theme.styleCard
 import com.bistu.allthebistu.ui.theme.pageBackgroundColor
@@ -89,6 +90,115 @@ private val CardBadgeRed = Color(0xFF8E1B1B)
  * App 的 CAS 会话换不出来，实测校园网内外都一样被拦，详见交接文档 17.3。
  * 为免误导，卡面不再摆电费，改由第一次进本页时弹一次说明。
  */
+/** 生活页顶栏：标题 +（宽屏）校区副标题 + 刷新入口。手机与宽屏共用一套。 */
+@Composable
+private fun LifeHeader(
+    isLoggedIn: Boolean,
+    loading: Boolean,
+    wide: Boolean,
+    onRefresh: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "生活",
+            fontSize = if (wide) 24.sp else LocalUiMetrics.current.titleSize,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        if (wide) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "沙河校区 · 实时参考",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (isLoggedIn) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(15.dp),
+                    strokeWidth = 1.5.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            } else {
+                Text(
+                    text = "刷新",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRefresh)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 校园卡这一段：没登录显示引导卡，登录了显示卡面与错误行。 */
+@Composable
+private fun CampusSection(
+    isLoggedIn: Boolean,
+    overview: PortalCardApi.Overview?,
+    loading: Boolean,
+    onLogin: () -> Unit,
+    onOpenDetail: () -> Unit
+) {
+    if (!isLoggedIn) {
+        // 同 生活页另两张卡：材质统一走 styleCard()，不再写死 20dp 圆角 + surface
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .styleCard()
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text(
+                    text = "登录后查看校园卡",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "消费数据来自信息门户，只覆盖当月，需要先登录一次。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = onLogin, shape = RoundedCornerShape(12.dp)) {
+                    Text("去登录")
+                }
+            }
+        }
+    } else {
+        // ── 校园卡（点击进明细）──
+        CampusCard(overview = overview, loading = loading, onClick = onOpenDetail)
+
+        overview?.error?.let { err ->
+            Text(
+                text = err,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+/** 整页最底部的「查看原始数据」入口。 */
+@Composable
+private fun RawDataButton(visible: Boolean, onShowRaw: () -> Unit) {
+    if (!visible) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        TextButton(onClick = onShowRaw) {
+            Text("查看原始数据", fontSize = 12.sp)
+        }
+    }
+}
+
 @Composable
 fun LifeScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -103,6 +213,7 @@ fun LifeScreen(modifier: Modifier = Modifier) {
     var showElectricNotice by remember { mutableStateOf(false) }
 
     val settingsStore = remember { SettingsStore(context) }
+    val wide = currentWindowWidthClass().isExpanded
 
     fun load() {
         // 测试账号：本地随机数据，余额是 ∞，不发请求
@@ -153,6 +264,72 @@ fun LifeScreen(modifier: Modifier = Modifier) {
         return
     }
 
+    if (wide) {
+        // ── 宽屏：三张卡并排 ──
+        // 手机上是竖着往下翻的三段，每段都占满宽；平板上照抄会让每张卡
+        // 横着摊到 1200dp，图表和列表都被拉成一条。改成三列各吃一份宽度。
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(pageBackgroundColor())
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(
+                    start = LocalUiMetrics.current.pagePadding,
+                    end = LocalUiMetrics.current.pagePadding,
+                    top = 14.dp
+                )
+        ) {
+            LifeHeader(
+                isLoggedIn = AuthHolder.isLoggedIn,
+                loading = loading,
+                wide = true,
+                onRefresh = { load() }
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(LocalUiMetrics.current.cardGap)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CampusSection(
+                        isLoggedIn = AuthHolder.isLoggedIn,
+                        overview = overview,
+                        loading = loading,
+                        onLogin = {
+                            context.startActivity(Intent(context, NativeLoginActivity::class.java))
+                        },
+                        onOpenDetail = { if (overview != null) showDetail = true }
+                    )
+                    RawDataButton(
+                        visible = AuthHolder.isLoggedIn && overview != null,
+                        onShowRaw = { showRaw = true }
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    LibrarySeatCard()
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    EmptyRoomCard()
+                }
+            }
+        }
+    } else {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -166,82 +343,22 @@ fun LifeScreen(modifier: Modifier = Modifier) {
             ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "生活",
-                fontSize = LocalUiMetrics.current.titleSize,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(Modifier.weight(1f))
-            if (AuthHolder.isLoggedIn) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp),
-                        strokeWidth = 1.5.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Text(
-                        text = "刷新",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { load() }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
+        LifeHeader(
+            isLoggedIn = AuthHolder.isLoggedIn,
+            loading = loading,
+            wide = false,
+            onRefresh = { load() }
+        )
 
-        if (!AuthHolder.isLoggedIn) {
-            // 同 生活页另两张卡：材质统一走 styleCard()，不再写死 20dp 圆角 + surface
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .styleCard()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "登录后查看校园卡",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "消费数据来自信息门户，只覆盖当月，需要先登录一次。",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = {
-                            context.startActivity(Intent(context, NativeLoginActivity::class.java))
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("去登录") }
-                }
-            }
-        } else {
-            // ── 校园卡（点击进明细）──
-            CampusCard(
-                overview = overview,
-                loading = loading,
-                onClick = {
-                    if (overview != null) showDetail = true
-                }
-            )
-
-            overview?.error?.let { err ->
-                Text(
-                    text = err,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
+        CampusSection(
+            isLoggedIn = AuthHolder.isLoggedIn,
+            overview = overview,
+            loading = loading,
+            onLogin = {
+                context.startActivity(Intent(context, NativeLoginActivity::class.java))
+            },
+            onOpenDetail = { if (overview != null) showDetail = true }
+        )
 
         // ── 图书馆座位（接口公开，未登录也显示）──
         LibrarySeatCard()
@@ -250,20 +367,15 @@ fun LifeScreen(modifier: Modifier = Modifier) {
         EmptyRoomCard()
 
         // ── 查看原始数据：固定在整页最底部，不插在卡片中间 ──
-        if (AuthHolder.isLoggedIn && overview != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                TextButton(onClick = { showRaw = true }) {
-                    Text("查看原始数据", fontSize = 12.sp)
-                }
-            }
-        }
+        RawDataButton(
+            visible = AuthHolder.isLoggedIn && overview != null,
+            onShowRaw = { showRaw = true }
+        )
 
         // 底部让位：底栏本体（contentBottom）+ 手势条 inset + 呼吸位。
         // 之前写死 100dp，既没算 inset，未登录时最后一张「空教室」卡还会被引导条压住一截。
         Spacer(Modifier.height(rememberContentBottomInset(extra = 12.dp)))
+    }
     }
 
     // ── 电费说明：第一次进生活页弹一次，讲清楚为什么这里没有电费 ──

@@ -91,7 +91,7 @@ fun FloatingBottomBar(
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tabs = MainTab.entries
+    val tabs = MainTab.entries.filter { it.showInBottomBar }
     val count = tabs.size
     val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
 

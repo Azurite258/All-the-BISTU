@@ -1,13 +1,14 @@
 package com.bistu.allthebistu.ui.schedule
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,21 +56,43 @@ fun ScheduleOverviewCard(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .styleCard(shape = shape, color = cardBodyColor())
     ) {
-    // 720dp 高的横屏平板，卡片实际只有 460dp 左右；三条各两行会顶出卡片底边，
-    // 最后一行被切一半看起来像 bug。矮屏只留一条，靠「全部」还能看到剩下的。
-    val dense = maxHeight < 520.dp
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = if (dense) 14.dp else 16.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
+        // ── 标题行：本周概览 + 节次时间芯片 ──
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "本周概览",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = onSurface
+            )
+            Spacer(Modifier.weight(1f))
+            val chipText = listOfNotNull(
+                nextClass?.sectionText?.takeIf { it.isNotBlank() },
+                nextClass?.startTime?.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
+            if (chipText.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, glassHairlineColor(), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(text = chipText, fontSize = 11.sp, color = onSurfaceVariant)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
         // ── Hero：下一节课 ──
         Text(
             text = if (nextClass?.isRunning == true) "正在上课" else "下一节课",
@@ -87,7 +111,7 @@ fun ScheduleOverviewCard(
         } else {
             Text(
                 text = if (nextClass.isRunning) "已开始" else countdownText(nextClass.startsInMillis),
-                fontSize = if (dense) 26.sp else 30.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -104,27 +128,53 @@ fun ScheduleOverviewCard(
             Text(
                 text = buildString {
                     if (nextClass.room.isNotBlank()) append(nextClass.room)
+                    if (nextClass.teacher.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(nextClass.teacher)
+                    }
                     if (nextClass.startTime.isNotBlank()) {
                         if (isNotEmpty()) append(" · ")
                         append(nextClass.startTime)
-                        if (nextClass.endTime.isNotBlank()) append(" - ${nextClass.endTime}")
+                        if (nextClass.endTime.isNotBlank()) append("–${nextClass.endTime}")
                     }
                 },
                 fontSize = 12.sp,
                 color = onSurfaceVariant
             )
+            // 正在上课时显示这节课的进度，和设计稿那条细线一致
+            Spacer(Modifier.height(10.dp))
+            val progress = classProgress(nextClass)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(onSurface.copy(alpha = 0.08f))
+            ) {
+                if (progress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
         }
 
-        Spacer(Modifier.height(if (dense) 10.dp else 14.dp))
+        Spacer(Modifier.height(14.dp))
         PanelDivider()
-        Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
+        Spacer(Modifier.height(12.dp))
 
         // ── 两个 KPI ──
         Row(modifier = Modifier.fillMaxWidth()) {
             KpiBlock(
-                label = "超星待交",
+                label = "超星待交作业",
                 value = summary.pendingCountText,
                 unit = if (summary.hasReport) "项" else "",
+                caption = summary.nearestWork?.let { dueText(it.dueAt) }
+                    ?.takeIf { summary.pendingCount > 0 && it != "无截止时间" },
+                captionColor = MaterialTheme.colorScheme.error,
                 valueColor = if (summary.pendingCount > 0) MaterialTheme.colorScheme.primary else onSurface,
                 modifier = Modifier.weight(1f)
             )
@@ -133,14 +183,21 @@ fun ScheduleOverviewCard(
                 label = "最近考试",
                 value = summary.nearestExam?.let { daysLeftText(it.startAt) } ?: "—",
                 unit = "",
+                caption = summary.nearestExam?.let {
+                    buildString {
+                        append(it.courseName)
+                        if (it.startAt > 0L) append(" · ${dateText(it.startAt)}")
+                    }
+                },
+                captionColor = onSurfaceVariant,
                 valueColor = onSurface,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
+        Spacer(Modifier.height(12.dp))
         PanelDivider()
-        Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
+        Spacer(Modifier.height(12.dp))
 
         // ── 即将截止 ──
         SectionHeader(
@@ -151,7 +208,7 @@ fun ScheduleOverviewCard(
         if (summary.upcomingWorks.isEmpty()) {
             EmptyLine(if (summary.hasReport) "没有待交作业" else "还没同步超星")
         } else {
-            summary.upcomingWorks.take(if (dense) 1 else 2).forEach { w ->
+            summary.upcomingWorks.take(2).forEach { w ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -184,9 +241,9 @@ fun ScheduleOverviewCard(
             }
         }
 
-        Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
+        Spacer(Modifier.height(12.dp))
         PanelDivider()
-        Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
+        Spacer(Modifier.height(12.dp))
 
         // ── 近期考试 ──
         SectionHeader(
@@ -197,7 +254,7 @@ fun ScheduleOverviewCard(
         if (summary.upcomingExams.isEmpty()) {
             EmptyLine("暂无考试安排")
         } else {
-            summary.upcomingExams.take(if (dense) 1 else 2).forEach { e ->
+            summary.upcomingExams.take(2).forEach { e ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -232,7 +289,7 @@ fun ScheduleOverviewCard(
             }
         }
 
-        Spacer(Modifier.height(if (dense) 10.dp else 16.dp))
+        Spacer(Modifier.height(16.dp))
 
         // ── 底栏 ──
         Text(
@@ -262,6 +319,8 @@ private fun KpiBlock(
     value: String,
     unit: String,
     valueColor: androidx.compose.ui.graphics.Color,
+    caption: String? = null,
+    captionColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -274,7 +333,32 @@ private fun KpiBlock(
                 Text(text = unit, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (caption != null) {
+            Text(
+                text = caption,
+                fontSize = 10.5.sp,
+                color = captionColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
+}
+
+/** "12/22" 这种日期，用在最近考试下面那行小字 */
+private fun dateText(epochMillis: Long): String {
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = epochMillis
+    return "${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.DAY_OF_MONTH)}"
+}
+
+/** 正在上的这节课走了多少（0..1）；没在上课时返回 0 */
+private fun classProgress(next: NextClass): Float {
+    if (!next.isRunning) return 0f
+    val start = parseHourMinute(next.startTime) ?: return 0f
+    val end = parseHourMinute(next.endTime) ?: return 0f
+    if (end <= start) return 0f
+    return ((minuteOfDayNow() - start).toFloat() / (end - start)).coerceIn(0f, 1f)
 }
 
 @Composable
