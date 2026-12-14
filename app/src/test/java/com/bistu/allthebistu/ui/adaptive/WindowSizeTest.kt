@@ -63,4 +63,13 @@ class WindowSizeTest {
         assertTrue(SheetMaxWidth > 411.dp)
         assertEquals(640.dp, SheetMaxWidth)
     }
+
+    @Test
+    fun `内容区限宽只在宽屏生效`() {
+        // 840dp 必须大于任何手机和小平板竖屏宽度（411 / 600），否则手机被截断；
+        // 同时又不能大于 Expanded 下界太多，不然横屏两侧留白过宽
+        assertTrue(ContentMaxWidth > 600.dp)
+        assertEquals(840.dp, ContentMaxWidth)
+        assertEquals(ExpandedWidth, ContentMaxWidth)
+    }
 }

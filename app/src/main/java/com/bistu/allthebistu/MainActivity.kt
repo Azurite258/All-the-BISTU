@@ -75,6 +75,7 @@ import com.bistu.allthebistu.ui.textbook.TextbookLibraryScreen
 import com.bistu.allthebistu.ui.textbook.TextbookReaderScreen
 import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.login.NativeLoginActivity
+import com.bistu.allthebistu.ui.adaptive.ContentMaxWidth
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.navigation.FloatingBottomBar
 import com.bistu.allthebistu.ui.navigation.MainTab
@@ -613,7 +614,17 @@ private fun AppRoot(
                 )
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                // 宽屏限宽：横屏 1280dp 时卡片会被拉成一整条，一行两端隔着大半个屏幕。
+                // 居中摆一块 840dp 的「纸」，两侧留白；手机 / 小平板本来就窄，等于没限制。
+                contentAlignment = Alignment.TopCenter
+            ) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = ContentMaxWidth)
+                    .fillMaxHeight()
+            ) {
 
         // AI 计划二级页 / 教材库 / 阅读器 / 超星清单打开时**不渲染**底下这套：玻璃风格的页面背景是透明的
         // （靠根部的 StyleGlow 铺色），留着底下那层就会两层糊在一起
@@ -797,6 +808,7 @@ private fun AppRoot(
             )
         }
 
+            }
         }
 
         // AI 学习计划二级页：替代上面那一整套（含底栏），不是叠在上面
