@@ -4,6 +4,8 @@ import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,7 +106,12 @@ fun CourseDetailSheet(
     onEdit: (day: Int, begin: Int, end: Int, room: String, teacher: String) -> Unit,
     onClone: (day: Int, begin: Int) -> Unit,
     onRemoveClone: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    /**
+     * 宽屏右栏的「原地详情」：true 时不开抽屉，直接把同一份内容铺在卡片里。
+     * 内容、状态、落盘逻辑全都共用一套，避免两处实现慢慢跑偏。
+     */
+    inline: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val uiStyle = LocalUiStyle.current
@@ -158,23 +165,26 @@ fun CourseDetailSheet(
         onDismiss()
     }
 
-    AdaptiveSheet(
-        onDismissRequest = { closeWithFlush() },
-        sheetState = sheetState,
-        // 抽屉底用 surfaceVariant，卡片用 surface：
-        // 两个都是 surface 的话，白纸卡摊在白抽屉上完全看不出边界（原版/极简最明显）。
-        // 参照示例图也是「灰底抽屉 + 白卡片」这个层次。
-        containerColor = opaqueSurface(colors.surfaceVariant),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { SheetHandle() },
-        modifier = Modifier.widthIn(max = SheetMaxWidth).imePadding()
-    ) {
+    val content: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = metrics.pagePadding)
                 .padding(top = 4.dp, bottom = 24.dp)
         ) {
+            // 宽屏原地详情没有抽屉的「下滑 / 点外部关闭」，得给一个明确的返回入口
+            if (inline) {
+                Text(
+                    text = "‹ 本周概览",
+                    fontSize = 12.sp,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { closeWithFlush() }
+                        .padding(vertical = 6.dp, horizontal = 4.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             // ── 标题：色条 + 课程名 +（改过的话）恢复原样 ──
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -311,6 +321,32 @@ fun CourseDetailSheet(
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(start = 2.dp)
             )
+        }
+    }
+
+    if (inline) {
+        // 宽屏右栏的原地详情：同一份内容直接铺进卡片，不盖遮罩、不挡课表。
+        // 自己带滚动，否则内容一多就会被裁掉。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            content()
+        }
+    } else {
+        AdaptiveSheet(
+            onDismissRequest = { closeWithFlush() },
+            sheetState = sheetState,
+            // 抽屉底用 surfaceVariant，卡片用 surface：
+            // 两个都是 surface 的话，白纸卡摊在白抽屉上完全看不出边界（原版/极简最明显）。
+            // 参照示例图也是「灰底抽屉 + 白卡片」这个层次。
+            containerColor = opaqueSurface(colors.surfaceVariant),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = { SheetHandle() },
+            modifier = Modifier.widthIn(max = SheetMaxWidth).imePadding()
+        ) {
+            content()
         }
     }
 

@@ -210,6 +210,29 @@ private fun ScheduleContent(
         )
     }
 
+    // 课程详情只有一份实现：手机档塞进抽屉，宽屏档塞进右栏（inline = true）。
+    // 两处共用同一个 lambda，避免以后改一处漏一处。
+    val renderCourseDetail: @Composable (Course) -> Unit = { course ->
+        CourseDetailSheet(
+            course = course,
+            currentWeek = currentWeek,
+            patches = patches,
+            colorScheme = settings.colorScheme,
+            isDark = isDark,
+            paletteIndex = paletteIndex[course.name],
+            onDismiss = { selectedCourse = null },
+            onSaveNote = { scope, week, text -> actions.onSaveNote(course, scope, week, text) },
+            onHide = { scope, week -> actions.onHide(course, scope, week) },
+            onEdit = { day, begin, end, room, teacher ->
+                actions.onEdit(course, day, begin, end, room, teacher)
+            },
+            onClone = { day, begin -> actions.onClone(course, day, begin) },
+            onRemoveClone = { actions.onRemoveClone(course) },
+            onReset = { actions.onReset(course) },
+            inline = wideLayout
+        )
+    }
+
     Scaffold(
         modifier = modifier,
         // 必须是 pageBackgroundColor()，不能写死 colorScheme.background。
@@ -514,18 +537,30 @@ private fun ScheduleContent(
                         }
                     }
                 }
-                // ── 宽屏右栏：本周概览 ──
+                // ── 宽屏右栏：默认是本周概览，点课块后原地换成这门课的详情 ──
                 // 内容全部来自已有状态（超星报告 + 教务考试 + 当前周课程），没有新接口。
                 if (wideLayout) {
                     Spacer(Modifier.width(metrics.cardGap))
-                    ScheduleOverviewCard(
-                        summary = overviewSummary,
-                        nextClass = nextClass,
-                        onOpenWorks = onOpenWorks,
-                        modifier = Modifier
-                            .width(OverviewPanelWidth)
-                            .fillMaxHeight()
-                    )
+                    val detailCourse = selectedCourse
+                    if (detailCourse != null) {
+                        Box(
+                            modifier = Modifier
+                                .width(OverviewPanelWidth)
+                                .fillMaxHeight()
+                                .styleCard(shape = RoundedCornerShape(metrics.cardRadius))
+                        ) {
+                            renderCourseDetail(detailCourse)
+                        }
+                    } else {
+                        ScheduleOverviewCard(
+                            summary = overviewSummary,
+                            nextClass = nextClass,
+                            onOpenWorks = onOpenWorks,
+                            modifier = Modifier
+                                .width(OverviewPanelWidth)
+                                .fillMaxHeight()
+                        )
+                    }
                 }
                 }
             }
@@ -586,26 +621,8 @@ private fun ScheduleContent(
         )
     }
 
-    // ── 课程详情弹窗 ──
-    selectedCourse?.let { course ->
-        CourseDetailSheet(
-            course = course,
-            currentWeek = currentWeek,
-            patches = patches,
-            colorScheme = settings.colorScheme,
-            isDark = isDark,
-            paletteIndex = paletteIndex[course.name],
-            onDismiss = { selectedCourse = null },
-            onSaveNote = { scope, week, text -> actions.onSaveNote(course, scope, week, text) },
-            onHide = { scope, week -> actions.onHide(course, scope, week) },
-            onEdit = { day, begin, end, room, teacher ->
-                actions.onEdit(course, day, begin, end, room, teacher)
-            },
-            onClone = { day, begin -> actions.onClone(course, day, begin) },
-            onRemoveClone = { actions.onRemoveClone(course) },
-            onReset = { actions.onReset(course) }
-        )
-    }
+    // ── 课程详情：手机档弹抽屉；宽屏档铺在右栏，不盖住课表 ──
+    selectedCourse?.let { if (!wideLayout) renderCourseDetail(it) }
 }
 
 /**
