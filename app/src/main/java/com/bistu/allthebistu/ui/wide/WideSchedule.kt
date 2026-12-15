@@ -3,12 +3,17 @@ package com.bistu.allthebistu.ui.wide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,8 +52,8 @@ import java.util.Locale
 
 private val SLOT_HEIGHT = 56.dp
 private val TIME_COL_WIDTH = 42.dp
-private val DAY_HEADER_HEIGHT = 38.dp
-private val TT_HEADER_HEIGHT = 44.dp
+private val DAY_HEADER_HEIGHT = 40.dp
+private val TT_HEADER_HEIGHT = 52.dp
 
 /**
  * 宽屏课表页（1280×720dp 的设计稿基准）。
@@ -60,6 +65,7 @@ private val TT_HEADER_HEIGHT = 44.dp
 internal fun WideScheduleScreen(
     data: ScheduleData,
     currentWeek: Int,
+    todayWeek: Int = currentWeek,
     weekRange: IntRange,
     onWeekChange: (Int) -> Unit,
     todayDayOfWeek: Int,
@@ -76,6 +82,7 @@ internal fun WideScheduleScreen(
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens(isDark)
+    var weekPickerOpen by remember { mutableStateOf(false) }
     val dates = weekDates(data, currentWeek, TERM_START_DATE)
     val monthText = dates.firstOrNull()?.let { DateUtils.monthOf(it) }
         ?.let { "${it.toIntOrNull() ?: it}月" } ?: ""
@@ -110,21 +117,62 @@ internal fun WideScheduleScreen(
                     color = t.textPrimary
                 )
                 Spacer(Modifier.width(10.dp))
-                WideTagChip("第 $currentWeek / ${weekRange.last} 周")
-                Spacer(Modifier.width(10.dp))
+                WideChip(
+                    text = "第 $currentWeek / ${weekRange.last} 周 ${if (weekPickerOpen) "▴" else "▾"}",
+                    primary = weekPickerOpen,
+                    onClick = { weekPickerOpen = !weekPickerOpen }
+                )
+                Spacer(Modifier.width(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     WideChip("‹", onClick = { if (currentWeek > weekRange.first) onWeekChange(currentWeek - 1) }, enabled = currentWeek > weekRange.first)
                     WideChip("›", onClick = { if (currentWeek < weekRange.last) onWeekChange(currentWeek + 1) }, enabled = currentWeek < weekRange.last)
+                }
+                if (currentWeek != todayWeek && todayWeek in weekRange) {
+                    Spacer(Modifier.width(6.dp))
+                    WideChip(
+                        text = "回本周",
+                        onClick = {
+                            onWeekChange(todayWeek)
+                            weekPickerOpen = false
+                        }
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 WideChip("↻", onClick = onRefresh)
                 Spacer(Modifier.width(6.dp))
                 WideChip("+ 日程", onClick = onAddEvent, primary = true)
             }
+            if (weekPickerOpen) {
+                WideHairline()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (w in weekRange) {
+                        val label = if (w == todayWeek) "第${w}周·今" else "第${w}周"
+                        WideChip(
+                            text = label,
+                            primary = w == currentWeek,
+                            height = 26.dp,
+                            onClick = {
+                                onWeekChange(w)
+                                weekPickerOpen = false
+                            }
+                        )
+                    }
+                }
+            }
             WideHairline()
 
-            // 星期行 + 网格
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            // 星期行 + 网格（超宽屏下居中，避免右侧留白）
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
                 val dayW: Dp = ((maxWidth - TIME_COL_WIDTH) / 7).coerceAtMost(108.dp)
                 val totalW = TIME_COL_WIDTH + dayW * 7
                 Column(modifier = Modifier.width(totalW)) {

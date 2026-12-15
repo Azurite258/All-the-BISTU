@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.UiStyleMigration
 import com.bistu.allthebistu.ui.theme.insetCornerRadius
+import com.bistu.allthebistu.ui.theme.segmentedTrackCornerRadius
 import kotlinx.coroutines.runBlocking
 import com.bistu.allthebistu.ui.schedule.CourseColors
 import com.bistu.allthebistu.ui.theme.UiStyle
@@ -255,6 +256,16 @@ class UiStyleTest {
         assertEquals(14.dp, insetCornerRadius(22.dp, 8.dp))
         assertEquals(0.dp, insetCornerRadius(5.dp, 8.dp))
         assertEquals(22.dp, insetCornerRadius(22.dp, 0.dp))
+    }
+
+    @Test
+    fun `矮分段控件圆角受半高和下限约束`() {
+        // 22 - 16 = 6dp 低于 8dp 下限，兜底到 8dp
+        assertEquals(8.dp, segmentedTrackCornerRadius(22.dp, 16.dp, controlHeight = 40.dp))
+        // 28 - 14 = 14dp 在 [8, 20] 内，保持同心值
+        assertEquals(14.dp, segmentedTrackCornerRadius(28.dp, 14.dp, controlHeight = 40.dp))
+        // 36 - 8 = 28dp 超过半高 20dp，封顶到 20dp
+        assertEquals(20.dp, segmentedTrackCornerRadius(36.dp, 8.dp, controlHeight = 40.dp))
     }
 
     @Test

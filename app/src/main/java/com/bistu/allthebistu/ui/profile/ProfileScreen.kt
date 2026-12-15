@@ -102,6 +102,7 @@ import com.bistu.allthebistu.ui.theme.rememberWallpaperPreview
 import com.bistu.allthebistu.ui.theme.pageBackgroundColor
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import com.bistu.allthebistu.ui.theme.insetCornerRadius
+import com.bistu.allthebistu.ui.theme.segmentedTrackCornerRadius
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
 import androidx.compose.ui.graphics.ImageBitmap
@@ -1417,7 +1418,7 @@ internal fun ThemeSegmented(current: Int, onChange: (Int) -> Unit) {
     // 选中块：浅色是纯白（靠一层薄影与轨道分开），深色比轨道亮一档
     val thumb = if (isDark) colors.onSurface.copy(alpha = 0.13f) else Color.White
     val metrics = LocalUiMetrics.current
-    val trackRadius = insetCornerRadius(metrics.cardRadius, metrics.cardPadding)
+    val trackRadius = segmentedTrackCornerRadius(metrics.cardRadius, metrics.cardPadding)
     val trackInset = 3.dp
     val thumbShape = RoundedCornerShape(insetCornerRadius(trackRadius, trackInset))
 

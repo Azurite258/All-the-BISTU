@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,6 +74,8 @@ import com.bistu.allthebistu.data.ai.AiResult
 import com.bistu.allthebistu.data.ai.PlanDraft
 import com.bistu.allthebistu.data.ai.StudyPlanner
 import com.bistu.allthebistu.data.event.EventTag
+import com.bistu.allthebistu.ui.adaptive.ContentMaxWidth
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.event.EventTags
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.pageBackgroundColor
@@ -260,12 +263,20 @@ fun AiPlanScreen(
         selected = result.map { it.startAt }.toSet()
     }
 
-    Column(
+    val isExpanded = currentWindowWidthClass().isExpanded
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(pageBackgroundColor())
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBars),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .then(if (isExpanded) Modifier.widthIn(max = ContentMaxWidth) else Modifier)
+                .fillMaxWidth()
+        ) {
         // ── 顶栏：和「外观」「界面风格」二级页同一个样式 ──
         Row(
             modifier = Modifier
@@ -629,6 +640,7 @@ fun AiPlanScreen(
                     }
                 )
             }
+        }
         }
     }
 

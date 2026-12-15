@@ -62,7 +62,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 宽屏阅读器（v3 设计稿版式）：浅色底、顶部返回条、双页并排、底部胶囊工具栏。 */
+/** 宽屏阅读器（v3 设计稿版式）：浅色底、顶部返回条、双页/单页可切换、底部胶囊工具栏。 */
 @Composable
 internal fun WideTextbookReader(
     textbook: Textbook,
@@ -73,6 +73,11 @@ internal fun WideTextbookReader(
     val t = rememberWideTokens()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var dualPage by remember { mutableStateOf(true) }
+    val pagesPerRow = if (dualPage) 2 else 1
+    val safeTotal = book.pageCount.coerceAtLeast(1)
+    val itemCount = ((book.pageCount + pagesPerRow - 1) / pagesPerRow).coerceAtLeast(1)
+
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = (textbook.lastPage / 2)
             .coerceIn(0, ((book.pageCount + 1) / 2 - 1).coerceAtLeast(0))
@@ -80,16 +85,15 @@ internal fun WideTextbookReader(
     var jumpOpen by remember { mutableStateOf(false) }
     var jumpInput by remember { mutableStateOf("") }
 
-    val safeTotal = book.pageCount.coerceAtLeast(1)
-    val firstPage = (listState.firstVisibleItemIndex * 2 + 1).coerceIn(1, safeTotal)
-    val lastPageShown = (firstPage + 1).coerceIn(1, safeTotal)
+    val firstPage = (listState.firstVisibleItemIndex * pagesPerRow + 1).coerceIn(1, safeTotal)
+    val lastPageShown = (firstPage + pagesPerRow - 1).coerceIn(1, safeTotal)
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, pagesPerRow) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collectLatest { idx ->
                 delay(800)
-                onProgress((idx * 2).coerceAtMost(book.pageCount - 1))
+                onProgress((idx * pagesPerRow).coerceAtMost((book.pageCount - 1).coerceAtLeast(0)))
             }
     }
 
@@ -113,8 +117,13 @@ internal fun WideTextbookReader(
                         .align(Alignment.CenterStart)
                         .padding(start = 18.dp)
                 )
+                val pageSpan = if (dualPage && lastPageShown > firstPage) {
+                    "P.$firstPage–$lastPageShown"
+                } else {
+                    "P.$firstPage"
+                }
                 Text(
-                    text = "${textbook.title} · P.$firstPage–$lastPageShown / $safeTotal",
+                    text = "${textbook.title} · $pageSpan / $safeTotal",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = t.textPrimary,
@@ -135,7 +144,7 @@ internal fun WideTextbookReader(
                 )
             }
 
-            // ── 舞台：双页并排，每页最大 520dp ──
+            // ── 舞台：双页并排（每页最大 520dp）或单页放大（最大 760dp） ──
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -143,8 +152,11 @@ internal fun WideTextbookReader(
             ) {
                 val gap = 12.dp
                 val sidePad = 24.dp
-                val pageWidth = ((maxWidth - sidePad * 2 - gap) / 2).coerceAtMost(520.dp)
-                val itemCount = (book.pageCount + 1) / 2
+                val pageWidth = if (dualPage) {
+                    ((maxWidth - sidePad * 2 - gap) / 2).coerceAtMost(520.dp)
+                } else {
+                    (maxWidth - sidePad * 2).coerceAtMost(760.dp)
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -152,18 +164,24 @@ internal fun WideTextbookReader(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    items(count = itemCount, key = { it }) { itemIndex ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(gap),
-                            modifier = Modifier.padding(horizontal = sidePad)
-                        ) {
-                            for (offset in 0 until 2) {
-                                val page = itemIndex * 2 + offset
-                                if (page < book.pageCount) {
-                                    WidePdfPage(book = book, pageIndex = page, width = pageWidth)
-                                } else {
-                                    Spacer(Modifier.width(pageWidth))
+                    items(count = itemCount, key = { "$dualPage-$it" }) { itemIndex ->
+                        if (dualPage) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(gap),
+                                modifier = Modifier.padding(horizontal = sidePad)
+                            ) {
+                                for (offset in 0 until 2) {
+                                    val page = itemIndex * 2 + offset
+                                    if (page < book.pageCount) {
+                                        WidePdfPage(book = book, pageIndex = page, width = pageWidth)
+                                    } else {
+                                        Spacer(Modifier.width(pageWidth))
+                                    }
                                 }
+                            }
+                        } else {
+                            if (itemIndex < book.pageCount) {
+                                WidePdfPage(book = book, pageIndex = itemIndex, width = pageWidth)
                             }
                         }
                     }
@@ -185,7 +203,7 @@ internal fun WideTextbookReader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val prevEnabled = listState.firstVisibleItemIndex > 0
-            val nextEnabled = listState.firstVisibleItemIndex < (book.pageCount + 1) / 2 - 1
+            val nextEnabled = listState.firstVisibleItemIndex < itemCount - 1
             WideChip(
                 text = "上一页",
                 enabled = prevEnabled,
@@ -201,21 +219,29 @@ internal fun WideTextbookReader(
                 enabled = nextEnabled,
                 onClick = {
                     scope.launch {
-                        val last = ((book.pageCount + 1) / 2 - 1).coerceAtLeast(0)
-                        val target = (listState.firstVisibleItemIndex + 1).coerceAtMost(last)
+                        val target = (listState.firstVisibleItemIndex + 1).coerceAtMost(itemCount - 1)
                         listState.animateScrollToItem(target)
                     }
                 }
             )
             WideChip(
-                text = "双页模式",
-                primary = true,
-                onClick = { Toast.makeText(context, "当前就是双页模式", Toast.LENGTH_SHORT).show() }
+                text = if (dualPage) "双页模式" else "单页模式",
+                primary = dualPage,
+                onClick = {
+                    val curZeroBased = (listState.firstVisibleItemIndex * pagesPerRow)
+                        .coerceIn(0, (book.pageCount - 1).coerceAtLeast(0))
+                    val nextDual = !dualPage
+                    val nextPerRow = if (nextDual) 2 else 1
+                    val nextCount = ((book.pageCount + nextPerRow - 1) / nextPerRow).coerceAtLeast(1)
+                    val nextIdx = (curZeroBased / nextPerRow).coerceIn(0, nextCount - 1)
+                    dualPage = nextDual
+                    scope.launch { listState.scrollToItem(nextIdx) }
+                }
             )
             WideChip(
                 text = "书签",
                 onClick = {
-                    onProgress((firstPage - 1).coerceIn(0, book.pageCount - 1))
+                    onProgress((firstPage - 1).coerceIn(0, (book.pageCount - 1).coerceAtLeast(0)))
                     Toast.makeText(context, "已记下：第 $firstPage 页", Toast.LENGTH_SHORT).show()
                 }
             )
@@ -238,9 +264,9 @@ internal fun WideTextbookReader(
             confirmButton = {
                 TextButton(onClick = {
                     jumpInput.toIntOrNull()?.let { target ->
-                        val page = target.coerceIn(1, book.pageCount)
+                        val page = target.coerceIn(1, safeTotal)
                         scope.launch {
-                            listState.scrollToItem(((page - 1) / 2).coerceIn(0, ((book.pageCount + 1) / 2 - 1).coerceAtLeast(0)))
+                            listState.scrollToItem(((page - 1) / pagesPerRow).coerceIn(0, itemCount - 1))
                         }
                     }
                     jumpOpen = false

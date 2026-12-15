@@ -162,14 +162,15 @@ private fun ScheduleContent(
 
     // 默认显示「今天所在周」；算不出来或超出范围就回退到范围内第一周。
     // 用 rememberSaveable：横竖屏切换后仍停在原来那一周。
-    var currentWeek by rememberSaveable(data.termCode, data.termWeeks.size) {
-        mutableIntStateOf(
-            DateUtils.displayWeek(
-                termWeeks = data.termWeeks,
-                termStartDate = TERM_START_DATE,
-                weekRange = weekRange
-            )
+    val todayWeek = remember(data.termCode, data.termWeeks.size, weekRange) {
+        DateUtils.displayWeek(
+            termWeeks = data.termWeeks,
+            termStartDate = TERM_START_DATE,
+            weekRange = weekRange
         )
+    }
+    var currentWeek by rememberSaveable(data.termCode, data.termWeeks.size) {
+        mutableIntStateOf(todayWeek)
     }
 
     // 点击课程块 → 弹出详情
@@ -238,6 +239,7 @@ private fun ScheduleContent(
         com.bistu.allthebistu.ui.wide.WideScheduleScreen(
             data = data,
             currentWeek = currentWeek,
+            todayWeek = todayWeek,
             weekRange = weekRange,
             onWeekChange = { currentWeek = it },
             todayDayOfWeek = DateUtils.todayDayOfWeek(),

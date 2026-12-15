@@ -136,6 +136,18 @@ val LocalUiMetrics = staticCompositionLocalOf { UiStyle.metrics(UiStyle.ORIGINAL
 internal fun insetCornerRadius(outerRadius: Dp, inset: Dp): Dp =
     (outerRadius - inset).coerceAtLeast(0.dp)
 
+/**
+ * 矮分段控件（如 ~40dp 高的主题三段选择）的轨道圆角：
+ * 优先与外层卡片同心，但不超过控件半高，并保留 8dp 下限，避免卡内边距大时控件偏方。
+ */
+internal fun segmentedTrackCornerRadius(
+    outerRadius: Dp,
+    cardPadding: Dp,
+    controlHeight: Dp = 40.dp,
+    minRadius: Dp = 8.dp
+): Dp = minOf(insetCornerRadius(outerRadius, cardPadding), controlHeight / 2)
+    .coerceAtLeast(minRadius)
+
 /** 六套风格的形态取值，数字逐项对应方向稿的 CSS 变量 */
 internal fun metricsOf(style: Int): UiMetrics = when (style) {
     UiStyle.MINIMAL -> UiMetrics(

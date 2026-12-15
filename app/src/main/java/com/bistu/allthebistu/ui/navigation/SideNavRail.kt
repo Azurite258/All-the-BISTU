@@ -72,42 +72,33 @@ fun SideNavRail(
             .fillMaxHeight()
             .background(t.railBg)
     ) {
-        // 右边框画在容器最右侧，只占 1dp，不吃内容宽度
+        // 极细 0.5dp 右分隔线，接近小米设置双栏的克制分隔
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .width(1.dp)
+                .width(0.5.dp)
                 .background(t.railBorder)
         )
         Column(
             modifier = Modifier
-                .padding(top = 20.dp, bottom = 16.dp)
+                .padding(top = 24.dp, bottom = 16.dp)
                 .width(76.dp)
                 .fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(modifier = Modifier.width(60.dp)) {
-                // 选中滑块：绝对定位在 track 里，跟着 activeIndex 平移
+                // 选中滑块：柔和灰底无重阴影，平滑跟随 activeIndex
                 Box(
                     modifier = Modifier
                         .offset(y = sliderY)
                         .width(60.dp)
                         .height(itemHeight)
                         .clip(RoundedCornerShape(t.railRadius))
-                        .then(
-                            if (!t.isMinimal) Modifier.shadow(
-                                elevation = 2.dp,
-                                shape = RoundedCornerShape(t.railRadius),
-                                clip = false,
-                                ambientColor = t.railIndShadow,
-                                spotColor = t.railIndShadow
-                            ) else Modifier
-                        )
                         .background(t.railIndBg)
                         .then(
                             if (t.railIndBorder != Color.Transparent) {
-                                Modifier.border(1.dp, t.railIndBorder, RoundedCornerShape(t.railRadius))
+                                Modifier.border(0.5.dp, t.railIndBorder, RoundedCornerShape(t.railRadius))
                             } else Modifier
                         )
                 )
@@ -155,14 +146,14 @@ private fun RailItem(
                 imageVector = tab.icon,
                 contentDescription = tab.label,
                 tint = contentColor,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
         Spacer(Modifier.height(5.dp))
         Text(
             text = tab.label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             color = contentColor,
             maxLines = 1
         )

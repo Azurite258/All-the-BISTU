@@ -84,44 +84,44 @@ internal fun WideTextbookLibrary(
             .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // ── 顶栏 h42 ──
+        // ── 顶栏 ──
         Row(
-            modifier = Modifier.fillMaxWidth().height(42.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("电子课本", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
-            Spacer(Modifier.width(10.dp))
-            Text("共 ${textbooks.size} 本 PDF", fontSize = 11.5.sp, color = t.textMuted)
+            Text("电子课本", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+            Spacer(Modifier.width(12.dp))
+            Text("共 ${textbooks.size} 本 PDF", fontSize = 13.sp, color = t.textMuted)
             Spacer(Modifier.weight(1f))
             Row(
                 modifier = Modifier
-                    .width(210.dp)
-                    .height(28.dp)
+                    .width(240.dp)
+                    .height(38.dp)
                     .clip(RoundedCornerShape(99.dp))
-                    .background(t.pill)
-                    .border(1.dp, t.divider, RoundedCornerShape(99.dp))
-                    .padding(horizontal = 12.dp),
+                    .background(t.searchBg)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 12.sp, color = t.textPrimary),
+                    textStyle = TextStyle(fontSize = 13.5.sp, color = t.textPrimary),
                     cursorBrush = SolidColor(t.accent),
                     modifier = Modifier.fillMaxWidth(),
                     decorationBox = { inner ->
                         if (query.isEmpty()) {
-                            Text("搜索书名或课程…", fontSize = 11.5.sp, color = t.textMuted)
+                            Text("搜索书名或课程", fontSize = 13.5.sp, color = t.textMuted)
                         }
                         inner()
                     }
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             WideChip(
                 text = "+ 导入 PDF",
                 primary = true,
+                height = 36.dp,
                 onClick = { picker.launch(arrayOf("application/pdf")) }
             )
         }

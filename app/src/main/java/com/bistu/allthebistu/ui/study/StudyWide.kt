@@ -105,56 +105,53 @@ internal fun StudyWideScreen(
             .padding(horizontal = 18.dp)
             .padding(top = 12.dp, bottom = 16.dp)
     ) {
-        // ── 顶栏：标题 + 周次 + 行内 KPI 胶囊 ──
+        // ── 顶栏：标题 + 周次 + 柔和 KPI 胶囊 ──
         Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("学习", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
-            Spacer(Modifier.width(10.dp))
+            Text("学习", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+            Spacer(Modifier.width(12.dp))
             Text(
                 "第 $week / $totalWeeks 周",
-                fontSize = 11.5.sp,
+                fontSize = 13.sp,
                 color = t.textMuted,
-                modifier = Modifier.align(Alignment.Bottom) .padding(bottom = 4.dp)
+                modifier = Modifier.align(Alignment.Bottom).padding(bottom = 6.dp)
             )
             Spacer(Modifier.weight(1f))
             Row(
                 modifier = Modifier
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(t.cardSolid)
-                    .border(1.dp, t.cardBorder, RoundedCornerShape(99.dp))
-                    .padding(horizontal = 14.dp),
+                    .height(42.dp)
+                    .wideCard(t, shape = RoundedCornerShape(99.dp))
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 设计稿这里是「GPA」，但教务没有 GPA 字段，不能编 → 用真实的已修学分
-                Text("已修", fontSize = 12.sp, color = t.textSecondary)
+                Text("已修", fontSize = 12.5.sp, color = t.textMuted)
                 Text(
                     creditsText ?: "—",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = t.textPrimary
                 )
-                if (creditsText != null) Text("学分", fontSize = 12.sp, color = t.textSecondary)
-                Box(Modifier.width(1.dp).height(14.dp).background(t.divider))
+                if (creditsText != null) Text("学分", fontSize = 12.5.sp, color = t.textMuted)
+                Box(Modifier.width(0.5.dp).height(14.dp).background(t.divider))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpenNotices() }
                 ) {
-                    Text("未读通知", fontSize = 12.sp, color = t.textSecondary)
-                    Spacer(Modifier.width(4.dp))
+                    Text("未读通知", fontSize = 12.5.sp, color = t.textMuted)
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         unread?.toString() ?: "—",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = t.textPrimary
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .height(24.dp)
+                        .height(28.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(t.accentSoft)
                         .clickable {
@@ -163,12 +160,12 @@ internal fun StudyWideScreen(
                             } ?: "学业报告还没同步，点 ↻ 同步 拉取一次"
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("学业报告 ›", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.accentText)
+                    Text("学业报告 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = t.accentText)
                 }
-                WideChip(text = "↻ 同步", onClick = onSync, height = 24.dp)
+                WideChip(text = "↻ 同步", onClick = onSync, height = 28.dp)
             }
         }
 
@@ -229,9 +226,9 @@ private fun StudyTodoCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("待办任务", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
+            Text("待办任务", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WideFilterPill("全部 ${works.size + upcomingExams.size}", filter == 0, onClick = { filter = 0 })
                 WideFilterPill("超星作业 ${works.size}", filter == 1, onClick = { filter = 1 })
                 WideFilterPill("考试安排 ${upcomingExams.size}", filter == 2, onClick = { filter = 2 })
@@ -415,7 +412,7 @@ private fun StudyRightCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("今日时间线", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
+            Text("今日时间线", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
             Spacer(Modifier.weight(1f))
             WideChip("+ 日程", onClick = onAddEvent)
         }
@@ -483,57 +480,46 @@ private fun StudyRightCard(
         ) {
             Text("AI 计划建议", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
             Spacer(Modifier.width(6.dp))
-            Text("DeepSeek · 本机生成", fontSize = 11.5.sp, color = t.textMuted)
+            Text("本机触发 · 可自配模型", fontSize = 11.5.sp, color = t.textMuted)
             Spacer(Modifier.weight(1f))
             WideChip("配置", onClick = onOpenAiPlan, height = 24.dp)
         }
         Spacer(Modifier.height(6.dp))
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            AiRow("生成 AI 学习计划", "根据待办任务和考试安排自动排时间", checked = true, t = t)
-            AiRow("写入前先预览", "每一条建议都可以在计划页里勾选", checked = true, t = t)
-            AiRow("密钥只存本机", "不上传到第三方服务器", checked = true, t = t)
+            AiInfoRow("生成 AI 学习计划", "根据待办任务和考试安排自动排时间", t = t)
+            AiInfoRow("写入前先预览", "每一条建议都可以在计划页里勾选", t = t)
+            AiInfoRow("密钥只存本机", "不上传到第三方服务器", t = t)
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(t.accent)
-                    .clickable { onOpenAiPlan() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("打开 AI 计划", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = t.onAccent)
-            }
-            WideChip("重新生成", onClick = onOpenAiPlan, height = 34.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(t.accent)
+                .clickable { onOpenAiPlan() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("打开 AI 学习计划", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = t.onAccent)
         }
     }
 }
 
 @Composable
-private fun AiRow(title: String, subtitle: String, checked: Boolean, t: com.bistu.allthebistu.ui.wide.WideTokens) {
+private fun AiInfoRow(title: String, subtitle: String, t: com.bistu.allthebistu.ui.wide.WideTokens) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { }
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 4.dp, vertical = 5.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 2.dp)
-                .size(16.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(if (checked) t.accent else Color.Transparent)
-                .border(1.5.dp, if (checked) t.accent else t.textMuted, RoundedCornerShape(5.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (checked) {
-                Text("✓", fontSize = 10.sp, lineHeight = 10.sp, color = t.onAccent, fontWeight = FontWeight.Bold)
-            }
-        }
+                .padding(top = 6.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(t.accent)
+        )
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)

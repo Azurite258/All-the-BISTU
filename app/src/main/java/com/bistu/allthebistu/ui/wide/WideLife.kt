@@ -82,16 +82,16 @@ internal fun WideLifeScreen(
     ) {
         // ── 标题行 ──
         Row(
-            modifier = Modifier.height(40.dp),
+            modifier = Modifier.height(44.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            Text("生活", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
-            Spacer(Modifier.width(10.dp))
+            Text("生活", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+            Spacer(Modifier.width(12.dp))
             Text(
                 "沙河校区 · 实时参考",
-                fontSize = 11.5.sp,
+                fontSize = 13.sp,
                 color = t.textMuted,
-                modifier = Modifier.padding(bottom = 4.dp)
+                modifier = Modifier.padding(bottom = 5.dp)
             )
         }
 
@@ -139,23 +139,20 @@ internal fun WideLifeScreen(
 @Composable
 private fun LabeledBox(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color? = null) {
     val t = rememberWideTokens()
+    // 仿小米「我的设备」参数项：数值在上、标签在下，去掉多余内框，呼吸感更强
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(t.innerRadius))
-            .background(t.pill)
-            .border(1.dp, t.divider, RoundedCornerShape(t.innerRadius))
-            .padding(horizontal = 11.dp, vertical = 8.dp)
+        modifier = modifier.padding(vertical = 4.dp)
     ) {
-        Text(label, fontSize = 10.5.sp, color = t.textMuted)
-        Spacer(Modifier.height(2.dp))
         Text(
             value,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
             color = valueColor ?: t.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.height(3.dp))
+        Text(label, fontSize = 12.sp, color = t.textMuted)
     }
 }
 
@@ -174,17 +171,17 @@ private fun CampusCard(
             .wideCard(t)
             .clip(RoundedCornerShape(t.cardRadius))
             .clickable(onClick = { if (isLoggedIn) onClick() else onLogin() })
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("一卡通", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
+            Text("一卡通", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
             Spacer(Modifier.width(8.dp))
-            Text("当月流水", fontSize = 11.5.sp, color = t.textMuted)
+            Text("当月流水", fontSize = 12.5.sp, color = t.textMuted)
             Spacer(Modifier.weight(1f))
-            if (loading) Text("加载中…", fontSize = 11.sp, color = t.textMuted)
+            if (loading) Text("加载中…", fontSize = 12.sp, color = t.textMuted)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             LabeledBox(
                 label = "本月消费",
                 value = overview?.let { PortalCardApi.formatMoney(it.monthSpent) } ?: "—",
@@ -198,23 +195,23 @@ private fun CampusCard(
         }
         Text(
             text = if (isLoggedIn) "实时余额请见微信「信息科大 E 卡通」" else "登录后查看本月消费与网费充值",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = t.textMuted
         )
         val records = overview?.records.orEmpty().take(4)
         if (records.isNotEmpty()) {
             Column {
-                records.forEach { record ->
+                records.forEachIndexed { idx, record ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 7.dp),
+                            .padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = record.merchant.ifBlank { "校园卡消费" },
-                                fontSize = 12.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = t.textPrimary,
                                 maxLines = 1,
@@ -231,7 +228,7 @@ private fun CampusCard(
                                         }
                                     }
                                 },
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 color = t.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -240,12 +237,12 @@ private fun CampusCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = PortalCardApi.formatMoney(record.amount, withSign = true),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
                             color = t.textPrimary
                         )
                     }
-                    WideHairline()
+                    if (idx < records.lastIndex) WideHairline()
                 }
             }
         }
@@ -258,8 +255,9 @@ private fun LibraryCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var snapshot by remember { mutableStateOf<LibrarySeatApi.Snapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var refreshTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshTick) {
         loading = true
         snapshot = runCatching { LibrarySeatApi.fetch() }.getOrNull()
         loading = false
@@ -274,34 +272,48 @@ private fun LibraryCard(modifier: Modifier = Modifier) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LibrarySeatApi.MOBILE_HOME)))
                 }
             }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("图书馆空座", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("图书馆空座", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
+            Spacer(Modifier.weight(1f))
+            WideChip(
+                text = if (loading) "查询中…" else "刷新",
+                enabled = !loading,
+                height = 28.dp,
+                onClick = { refreshTick++ }
+            )
+        }
         val snap = snapshot
         if (loading && snap == null) {
-            Text("正在查询座位…", fontSize = 12.sp, color = t.textMuted)
+            Text("正在查询座位…", fontSize = 13.sp, color = t.textMuted)
         } else if (snap == null) {
-            Text("暂时查不到图书馆座位数据", fontSize = 12.sp, color = t.textMuted)
+            Text("暂时查不到图书馆座位数据，点击右上角重试或点击卡片前往预约页", fontSize = 13.sp, color = t.textMuted)
         } else {
             val total = snap.available + snap.used
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Text("沙河馆", fontSize = 12.5.sp, color = t.textSecondary)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "剩 ${snap.available} / $total 座",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = t.textPrimary
+                HyperSpecItem(
+                    value = "${snap.available} 座",
+                    label = "沙河馆剩余空座",
+                    modifier = Modifier.weight(1f)
+                )
+                HyperSpecItem(
+                    value = "${if (total > 0) (snap.used * 100 / total) else 0}%",
+                    label = "当前占用率（共 $total 座）",
+                    modifier = Modifier.weight(1f)
                 )
             }
             WideProgress(fraction = if (total > 0) snap.used.toFloat() / total else 0f)
             Text(
-                text = "共 $total 个座位 · 已占 ${if (total > 0) (snap.used * 100 / total) else 0}% · 点击去预约",
-                fontSize = 11.sp,
+                text = "点击卡片前往图书馆座位预约页",
+                fontSize = 12.sp,
                 color = t.textMuted
             )
         }

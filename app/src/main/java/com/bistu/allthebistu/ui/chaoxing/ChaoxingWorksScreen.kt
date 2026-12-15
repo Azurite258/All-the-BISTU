@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -58,6 +60,8 @@ import com.bistu.allthebistu.data.chaoxing.WorkStatus
 import com.bistu.allthebistu.data.examCountdownText
 import com.bistu.allthebistu.data.examPlaceText
 import com.bistu.allthebistu.data.examWhenText
+import com.bistu.allthebistu.ui.adaptive.ContentMaxWidth
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.theme.CardChevron
 import com.bistu.allthebistu.ui.theme.CardSpec
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
@@ -150,12 +154,20 @@ fun ChaoxingWorksScreen(
     // （另外两个二级页 AiPlanScreen / TextbookLibraryScreen 也是这么处理的）
     BackHandler(onBack = onBack)
 
-    Column(
+    val isExpanded = currentWindowWidthClass().isExpanded
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(pageBackgroundColor())
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBars),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .then(if (isExpanded) Modifier.widthIn(max = ContentMaxWidth) else Modifier)
+                .fillMaxWidth()
+        ) {
         // ── 顶栏 ──
         Box(
             modifier = Modifier
@@ -285,6 +297,7 @@ fun ChaoxingWorksScreen(
                 onSync = onSync,
                 onOpenNotice = onOpenNotice
             )
+        }
         }
     }
 }
