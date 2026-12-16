@@ -29,6 +29,7 @@ import com.bistu.allthebistu.data.auth.JwxtApi
 import com.bistu.allthebistu.data.auth.LoginResult
 import com.bistu.allthebistu.data.auth.SessionStore
 import com.bistu.allthebistu.data.auth.TestAccount
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.data.prefs.SettingsStore
 import com.bistu.allthebistu.ui.schedule.LoadErrorText
@@ -395,7 +396,7 @@ fun NativeLoginScreen(
                 title = { Text("登录教务系统") },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                        Icon(MonoIcons.ArrowBack, contentDescription = "返回")
                     }
                 }
             )
@@ -471,7 +472,7 @@ fun NativeLoginScreen(
                             AuthHolder.setTestSession(context, profile)
                             SettingsStore(context).setNickname(profile.nickname)
                             delay(400)
-                            addLog("✅ 登录成功（本地测试会话）")
+                            addLog("[完成] 登录成功（本地测试会话）")
                             addLog("服务器: info.bistu.edu.cn · 已连接")
                             addLog("学号 ${profile.studentNo}")
                             addLog("${profile.college} · ${profile.major} · ${profile.className}")
@@ -510,7 +511,7 @@ fun NativeLoginScreen(
                             }
 
                             if (result.isSuccess) {
-                                addLog("✅ 统一身份认证登录成功！")
+                                addLog("[完成] 统一身份认证登录成功！")
 
                                 // 立即验证能否拉课表。
                                 // 注意：这一步失败**不能**让整次登录算失败 ——
@@ -520,17 +521,17 @@ fun NativeLoginScreen(
                                     addLog("教务系统会话已建立，正在获取课表…")
                                     runCatching { JwxtApi(auth).fetchSchedule() }
                                         .onSuccess { schedule ->
-                                            addLog("✅ 课表获取成功！")
+                                            addLog("[完成] 课表获取成功！")
                                             addLog("共 ${schedule.courses.size} 条课程")
                                             addLog("学生: ${schedule.studentName}")
                                             addLog("班级: ${schedule.className}")
                                             addLog("学期: ${schedule.termCode}")
                                         }
                                         .onFailure { e ->
-                                            addLog("⚠️ 课表暂时没拉到：${LoadErrorText.describe(e)}")
+                                            addLog("[提示] 课表暂时没拉到：${LoadErrorText.describe(e)}")
                                         }
                                 } else {
-                                    addLog("⚠️ 已登录，但教务系统没连上")
+                                    addLog("[提示] 已登录，但教务系统没连上")
                                     addLog("提示: 教务系统只对校园网开放，校外请先连校园网或学校 VPN。")
                                     addLog("登录状态已保存，连上校园网后打开 App 会自动同步。")
                                 }
@@ -539,10 +540,10 @@ fun NativeLoginScreen(
                                 AuthHolder.setAuth(auth, context)
                                 // 记住学号（只记学号，不保存密码）
                                 SessionStore(context).saveUsername(username.trim())
-                                addLog("✅ 会话已保存，下次启动免登录")
+                                addLog("[完成] 会话已保存，下次启动免登录")
                                 success = true
                             } else {
-                                addLog("❌ ${result.friendlyMessage}")
+                                addLog("[失败] ${result.friendlyMessage}")
                                 when {
                                     // 学校那边挂了：网络类建议全是误导，直接说清楚
                                     result.code == BistuAuth.CODE_SSO_UNAVAILABLE ->
@@ -555,7 +556,7 @@ fun NativeLoginScreen(
                                 cooldown = if (result.code == BistuAuth.CODE_SSO_UNAVAILABLE) 0
                                 else LOGIN_COOLDOWN_SECONDS
                                 failDialog = if (result.isLocked) {
-                                    addLog("⚠️ 账号可能已被学校侧临时锁定，先别重试")
+                                    addLog("[提示] 账号可能已被学校侧临时锁定，先别重试")
                                     LoginFailDialog(
                                         title = "账号可能已被临时锁定",
                                         body = lockedHint(result)
@@ -570,7 +571,7 @@ fun NativeLoginScreen(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            addLog("❌ 异常: ${e.javaClass.simpleName}: ${e.message}")
+                            addLog("[失败] 异常: ${e.javaClass.simpleName}: ${e.message}")
                             AppLog.e("NativeLogin", "登录异常", e)
                             // 异常也算一次失败：同样停 10 秒，避免手快一直戳
                             cooldown = LOGIN_COOLDOWN_SECONDS

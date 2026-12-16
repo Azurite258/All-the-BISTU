@@ -1,8 +1,8 @@
 package com.bistu.allthebistu.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -33,14 +35,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.prefs.AvatarStore
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.icons.MonoIcons
+import com.bistu.allthebistu.ui.wide.WideMotion
 import com.bistu.allthebistu.ui.wide.WideTokens
+import com.bistu.allthebistu.ui.wide.rememberWideMotionEnabled
 import com.bistu.allthebistu.ui.wide.rememberWideTokens
+import com.bistu.allthebistu.ui.wide.widePressScale
 
 /**
  * 平板宽屏卡（≥600dp）的左侧导航竖栏，按 v3 设计稿重做：
@@ -56,13 +64,20 @@ fun SideNavRail(
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
-    val tabs = MainTab.entries
+    val isExpanded = currentWindowWidthClass().isExpanded
+    // 「笔记」与「AI 提问」仅对平板宽屏（≥840dp Expanded）开放；Medium 过渡档维持原有 5 项
+    val tabs = if (isExpanded) {
+        MainTab.entries
+    } else {
+        MainTab.entries.filter { it != MainTab.NOTES && it != MainTab.AI_CHAT }
+    }
     val activeIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
     val itemHeight = 62.dp
     val gap = 6.dp
+    val motionEnabled = rememberWideMotionEnabled()
     val sliderY by animateDpAsState(
         targetValue = (itemHeight + gap) * activeIndex,
-        animationSpec = tween(durationMillis = 220, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+        animationSpec = if (motionEnabled) WideMotion.springSnappy() else tween(0),
         label = "railSlider"
     )
 
@@ -82,23 +97,35 @@ fun SideNavRail(
         )
         Column(
             modifier = Modifier
+                .verticalScroll(rememberScrollState())
                 .padding(top = 24.dp, bottom = 16.dp)
-                .width(76.dp)
-                .fillMaxHeight(),
+                .width(76.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(modifier = Modifier.width(60.dp)) {
-                // 选中滑块：柔和灰底无重阴影，平滑跟随 activeIndex
+                // 选中滑块：液态玻璃微浮圆角滑块，弹簧跟随 activeIndex
+                val sliderShape = RoundedCornerShape(t.railRadius)
                 Box(
                     modifier = Modifier
                         .offset(y = sliderY)
                         .width(60.dp)
                         .height(itemHeight)
-                        .clip(RoundedCornerShape(t.railRadius))
+                        .then(
+                            if (t.railIndShadow != Color.Transparent) {
+                                Modifier.shadow(
+                                    elevation = 3.dp,
+                                    shape = sliderShape,
+                                    clip = false,
+                                    ambientColor = t.railIndShadow,
+                                    spotColor = t.railIndShadow
+                                )
+                            } else Modifier
+                        )
+                        .clip(sliderShape)
                         .background(t.railIndBg)
                         .then(
                             if (t.railIndBorder != Color.Transparent) {
-                                Modifier.border(0.5.dp, t.railIndBorder, RoundedCornerShape(t.railRadius))
+                                Modifier.border(0.6.dp, t.railIndBorder, sliderShape)
                             } else Modifier
                         )
                 )
@@ -125,13 +152,20 @@ private fun RailItem(
     t: WideTokens,
     onClick: () -> Unit
 ) {
+    val motionEnabled = rememberWideMotionEnabled()
     val contentColor by animateColorAsState(
         targetValue = if (selected) t.railIndText else t.textMuted,
         animationSpec = tween(160),
         label = "railItemColor"
     )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.07f else 1f,
+        animationSpec = if (motionEnabled) WideMotion.springSnappy() else tween(0),
+        label = "railIconScale"
+    )
     Column(
         modifier = Modifier
+            .widePressScale(pressedScale = 0.94f)
             .width(60.dp)
             .height(62.dp)
             .clip(RoundedCornerShape(t.railRadius))
@@ -139,15 +173,17 @@ private fun RailItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
-        if (tab == MainTab.PROFILE) {
-            RailAvatar(tint = contentColor, selected = selected, ring = t.railIndText, fallbackBg = t.pill)
-        } else {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = tab.label,
-                tint = contentColor,
-                modifier = Modifier.size(21.dp)
-            )
+        Box(modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
+            if (tab == MainTab.PROFILE) {
+                RailAvatar(tint = contentColor, selected = selected, ring = t.railIndText, fallbackBg = t.pill)
+            } else {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = tab.label,
+                    tint = contentColor,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
         }
         Spacer(Modifier.height(5.dp))
         Text(
@@ -188,7 +224,7 @@ private fun RailAvatar(
             )
         } else {
             Icon(
-                imageVector = Icons.Filled.Person,
+                imageVector = MonoIcons.Person,
                 contentDescription = "我的",
                 tint = tint,
                 modifier = Modifier.size(15.dp)

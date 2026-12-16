@@ -157,23 +157,23 @@ class CookieTestActivity : ComponentActivity() {
 
                     if (code == "0") {
                         val count = Regex("\"courseName\"").findAll(text).count()
-                        appendLine("✅ 接口调用成功！")
+                        appendLine("[完成] 接口调用成功！")
                         appendLine("检测到 $count 个 courseName 字段")
                         appendLine()
                         appendLine("响应前 800 字符:")
                         appendLine(text.take(800))
                     } else {
-                        appendLine("⚠️ 接口返回失败")
+                        appendLine("[提示] 接口返回失败")
                         appendLine(text.take(500))
                     }
                 } else {
-                    appendLine("❌ 响应不是 JSON（可能未登录，返回了 HTML 登录页）")
+                    appendLine("[失败] 响应不是 JSON（可能未登录，返回了 HTML 登录页）")
                     appendLine(text.take(500))
                 }
             }
         } catch (e: Exception) {
             AppLog.e(TAG, "请求失败", e)
-            "❌ 请求失败: ${e.message}"
+            "[失败] 请求失败: ${e.message}"
         }
     }
 }

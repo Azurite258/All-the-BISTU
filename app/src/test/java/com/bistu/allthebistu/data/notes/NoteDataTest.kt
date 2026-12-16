@@ -1,0 +1,171 @@
+package com.bistu.allthebistu.data.notes
+
+import com.bistu.allthebistu.ui.navigation.MainTab
+import com.bistu.allthebistu.ui.theme.UiStyle
+import com.bistu.allthebistu.ui.wide.wideTokens
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class NoteDataTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun mainTab_bottomBarStillHasFourTabsAndRailHasSeven() {
+        val bottomTabs = MainTab.entries.filter { it.showInBottomBar }
+        assertEquals(
+            listOf(MainTab.SCHEDULE, MainTab.STUDY, MainTab.LIFE, MainTab.PROFILE),
+            bottomTabs
+        )
+        assertEquals(
+            listOf(
+                MainTab.SCHEDULE,
+                MainTab.STUDY,
+                MainTab.TEXTBOOK,
+                MainTab.LIFE,
+                MainTab.NOTES,
+                MainTab.AI_CHAT,
+                MainTab.PROFILE
+            ),
+            MainTab.entries
+        )
+    }
+
+    @Test
+    fun hitTestStroke_detectsSegmentHitAndMiss() {
+        val stroke = NoteStroke(
+            id = "s1",
+            colorArgb = 0xFF1E293B,
+            widthNorm = NoteDefaults.STROKE_WIDTH_THIN,
+            points = listOf(NotePoint(0.1f, 0.2f), NotePoint(0.5f, 0.2f))
+        )
+        assertTrue(NoteGeometry.hitTestStroke(stroke, 0.3f, 0.21f))
+        assertFalse(NoteGeometry.hitTestStroke(stroke, 0.3f, 0.35f))
+    }
+
+    @Test
+    fun pageUndoRedoStack_worksAndClearsRedoOnNewAction() {
+        val stack = PageUndoRedoStack()
+        val s1 = NoteStroke("1", 0xFF000000, 0.003f, listOf(NotePoint(0.1f, 0.1f)))
+        val s2 = NoteStroke("2", 0xFF000000, 0.003f, listOf(NotePoint(0.2f, 0.2f)))
+
+        assertFalse(stack.canUndo)
+        assertFalse(stack.canRedo)
+
+        stack.recordBeforeChange(emptyList())
+        val afterFirst = listOf(s1)
+        assertTrue(stack.canUndo)
+
+        val undone = stack.undo(afterFirst)
+        assertEquals(emptyList<NoteStroke>(), undone)
+        assertTrue(stack.canRedo)
+
+        val redone = stack.redo(emptyList())
+        assertEquals(afterFirst, redone)
+        assertFalse(stack.canRedo)
+
+        // 撤销后新写入应清空 redo 栈
+        stack.undo(afterFirst)
+        assertTrue(stack.canRedo)
+        stack.recordBeforeChange(emptyList())
+        assertFalse(stack.canRedo)
+        assertEquals(listOf(s2).size, 1)
+    }
+
+    @Test
+    fun computeLassoBoundingBox_andScaledDimensions() {
+        assertNull(NoteGeometry.computeLassoBoundingBox(listOf(NotePoint(0.5f, 0.5f), NotePoint(0.505f, 0.505f))))
+
+        val box = NoteGeometry.computeLassoBoundingBox(
+            listOf(NotePoint(0.2f, 0.3f), NotePoint(0.6f, 0.3f), NotePoint(0.6f, 0.8f), NotePoint(0.2f, 0.8f)),
+            paddingNorm = 0.01f
+        )
+        assertNotNull(box)
+        assertEquals(0.19f, box!!.left, 0.001f)
+        assertEquals(0.29f, box.top, 0.001f)
+        assertEquals(0.61f, box.right, 0.001f)
+        assertEquals(0.81f, box.bottom, 0.001f)
+
+        assertEquals(1024 to 512, NoteGeometry.scaledDimensions(2048, 1024, 1024))
+        assertEquals(800 to 600, NoteGeometry.scaledDimensions(800, 600, 1024))
+    }
+
+    @Test
+    fun inkPointerGate_defaultStylusOnlyAndFingerDrawMultiTouchCancel() {
+        // 默认关闭手指书写：只有手写笔允许，手指单指/双指均拒绝
+        assertTrue(NoteGeometry.shouldAcceptInkPointer(isStylus = true, fingerDrawEnabled = false, activePointerCount = 1))
+        assertFalse(NoteGeometry.shouldAcceptInkPointer(isStylus = false, fingerDrawEnabled = false, activePointerCount = 1))
+        assertFalse(NoteGeometry.shouldAcceptInkPointer(isStylus = false, fingerDrawEnabled = false, activePointerCount = 2))
+
+        // 开启手指书写：单指允许，双指拒绝（交回滚动）
+        assertTrue(NoteGeometry.shouldAcceptInkPointer(isStylus = false, fingerDrawEnabled = true, activePointerCount = 1))
+        assertFalse(NoteGeometry.shouldAcceptInkPointer(isStylus = false, fingerDrawEnabled = true, activePointerCount = 2))
+        // 手写笔在任何模式下都允许
+        assertTrue(NoteGeometry.shouldAcceptInkPointer(isStylus = true, fingerDrawEnabled = true, activePointerCount = 1))
+    }
+
+    @Test
+    fun pressureAdjustedWidth_handlesInvalidAndNormalPressure() {
+        val base = NoteDefaults.STROKE_WIDTH_THIN
+        assertEquals(base, NoteGeometry.pressureAdjustedWidth(base, 0f), 0.00001f)
+        assertEquals(base, NoteGeometry.pressureAdjustedWidth(base, Float.NaN), 0.00001f)
+        val light = NoteGeometry.pressureAdjustedWidth(base, 0.2f)
+        val heavy = NoteGeometry.pressureAdjustedWidth(base, 1.0f)
+        assertTrue(light < heavy)
+        assertTrue(light >= base * 0.75f - 0.0001f)
+        assertTrue(heavy <= base * 1.50f + 0.0001f)
+    }
+
+    @Test
+    fun wideTokens_alwaysUsesUnifiedLiquidGlassStyle() {
+        val iosLight = wideTokens(UiStyle.IOS, isDark = false)
+        val minimalLight = wideTokens(UiStyle.MINIMAL, isDark = false)
+        val origDark = wideTokens(UiStyle.ORIGINAL, isDark = true)
+        val iosDark = wideTokens(UiStyle.IOS, isDark = true)
+
+        assertEquals(iosLight, minimalLight)
+        assertEquals(iosDark, origDark)
+        assertEquals(UiStyle.IOS, minimalLight.style)
+        assertEquals(UiStyle.IOS, origDark.style)
+    }
+
+    @Test
+    fun noteStore_createSaveLoadAndDeleteRoundTrip() = runBlocking {
+        val store = NoteStore(tempFolder.newFolder("notes"))
+        val created = store.create("高数课堂笔记", 0xFF3B82F6, now = 1000L)
+        val stroke = NoteStroke(
+            id = "st1",
+            colorArgb = 0xFFDC2626,
+            widthNorm = NoteDefaults.STROKE_WIDTH_THICK,
+            points = listOf(NotePoint(0.1f, 0.2f), NotePoint(0.4f, 0.6f))
+        )
+        val updated = created.copy(
+            updatedAt = 2000L,
+            pages = listOf(created.pages.first().copy(strokes = listOf(stroke)), NotePage("p2"))
+        )
+        store.save(updated)
+
+        val summaries = store.listSummaries()
+        assertEquals(1, summaries.size)
+        assertEquals("高数课堂笔记", summaries.first().title)
+        assertEquals(2, summaries.first().pageCount)
+
+        val loaded = store.load(created.id)
+        assertNotNull(loaded)
+        assertEquals(2, loaded!!.pages.size)
+        assertEquals(1, loaded.pages.first().strokes.size)
+        assertEquals(0xFFDC2626, loaded.pages.first().strokes.first().colorArgb)
+
+        assertTrue(store.delete(created.id))
+        assertNull(store.load(created.id))
+        assertTrue(store.listSummaries().isEmpty())
+    }
+}

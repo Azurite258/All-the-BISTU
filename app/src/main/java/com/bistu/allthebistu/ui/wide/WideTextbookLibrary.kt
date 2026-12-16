@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.textbook.Textbook
+import com.bistu.allthebistu.ui.icons.MonoIcons
 
 private val BOOK_COLORS = listOf(
     0xFF3B82F6, 0xFF14B8A6, 0xFFF59E0B, 0xFF8B5CF6, 0xFFF43F5E, 0xFF6366F1
@@ -155,22 +156,13 @@ internal fun WideTextbookLibrary(
 
         if (textbooks.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("还没有教材", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "把上课要用的 PDF 教材导进来，系统会按文件名自动归到对应课程下。",
-                        fontSize = 12.sp,
-                        color = t.textMuted
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    WideChip(
-                        text = "选择 PDF 导入",
-                        primary = true,
-                        height = 34.dp,
-                        onClick = { picker.launch(arrayOf("application/pdf")) }
-                    )
-                }
+                WideEmptyState(
+                    icon = MonoIcons.Textbook,
+                    title = "还没有教材",
+                    subtitle = "把上课要用的 PDF 教材导进来，系统会按文件名自动归到对应课程下。",
+                    actionText = "选择 PDF 导入",
+                    onAction = { picker.launch(arrayOf("application/pdf")) }
+                )
             }
         } else if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -249,6 +241,7 @@ private fun RecentBookCard(
     val tint = bookColor(book)
     Column(
         modifier = modifier
+            .widePressScale()
             .wideCard(t)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -297,6 +290,7 @@ private fun CourseBookCard(
     val t = rememberWideTokens()
     Column(
         modifier = modifier
+            .widePressScale()
             .wideCard(t)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),

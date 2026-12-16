@@ -50,6 +50,7 @@ import com.bistu.allthebistu.ui.login.NativeLoginActivity
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.rememberContentBottomInset
 import com.bistu.allthebistu.ui.theme.styleCard
 import com.bistu.allthebistu.ui.theme.pageBackgroundColor
@@ -604,7 +605,7 @@ private fun CardDetailScreen(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = MonoIcons.ArrowBack,
                     contentDescription = "返回",
                     tint = MaterialTheme.colorScheme.onBackground
                 )

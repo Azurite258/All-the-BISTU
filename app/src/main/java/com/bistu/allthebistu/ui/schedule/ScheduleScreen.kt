@@ -54,6 +54,7 @@ import com.bistu.allthebistu.data.patch.CoursePatches
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
@@ -349,13 +350,13 @@ private fun ScheduleContent(
                 // 圆形图标按钮（HyperOS 风格）
                 // 顺序：添加日程 → 日程提醒（设置已并入「我的」页，顶栏不再有齿轮）
                 HyperIconButton(
-                    icon = Icons.Default.Add,
+                    icon = MonoIcons.Add,
                     contentDescription = "添加日程",
                     onClick = onAddEvent
                 )
                 Spacer(Modifier.width(8.dp))
                 HyperIconButton(
-                    icon = Icons.Default.Notifications,
+                    icon = MonoIcons.Bell,
                     contentDescription = "日程提醒",
                     onClick = onReminderSettings
                 )
@@ -802,7 +803,7 @@ private fun WeekSelector(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                MonoIcons.ChevronLeft,
                 contentDescription = "上一周",
                 tint = if (currentWeek > weekRange.first) navTint else navTint.copy(alpha = 0.4f),
                 modifier = Modifier.size(15.dp)
@@ -869,7 +870,7 @@ private fun WeekSelector(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                MonoIcons.ChevronRight,
                 contentDescription = "下一周",
                 tint = if (currentWeek < weekRange.last) navTint else navTint.copy(alpha = 0.4f),
                 modifier = Modifier.size(15.dp)
@@ -1001,13 +1002,13 @@ private fun WideScheduleHeader(
         }
 
         WideHeaderNav(
-            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            icon = MonoIcons.ChevronLeft,
             description = "上一周",
             enabled = weekNumber > weekRange.first,
             onClick = onPrevWeek
         )
         WideHeaderNav(
-            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            icon = MonoIcons.ChevronRight,
             description = "下一周",
             enabled = weekNumber < weekRange.last,
             onClick = onNextWeek
@@ -1026,7 +1027,7 @@ private fun WideScheduleHeader(
 
         IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
             Icon(
-                imageVector = Icons.Default.Refresh,
+                imageVector = MonoIcons.Refresh,
                 contentDescription = "刷新",
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
@@ -1043,7 +1044,7 @@ private fun WideScheduleHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.Add,
+                imageVector = MonoIcons.Add,
                 contentDescription = null,
                 tint = colors.onPrimary,
                 modifier = Modifier.size(15.dp)

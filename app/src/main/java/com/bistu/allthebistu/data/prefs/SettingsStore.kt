@@ -58,6 +58,10 @@ data class AppSettings(
     val aiBaseUrl: String = com.bistu.allthebistu.data.ai.AiConfig.DEFAULT_BASE_URL,
     /** 模型名 */
     val aiModel: String = com.bistu.allthebistu.data.ai.AiConfig.DEFAULT_MODEL,
+    /** 视觉模型名（用于平板笔记「圈画提问」，默认空字符串） */
+    val visionModel: String = "",
+    /** 平板笔记「手指书写」开关：默认关闭（仅手写笔可落墨，手指只滚页） */
+    val noteFingerDrawEnabled: Boolean = false,
     /**
      * 用户的长期学习偏好，自由文本（如「晚上 10 点后不学」「周三有社团」）。
      *
@@ -203,10 +207,12 @@ class SettingsStore(private val context: Context) {
         val ELECTRIC_NOTICE_SHOWN = booleanPreferencesKey("electric_notice_shown")
         val WALLPAPER_SCRIM = intPreferencesKey("wallpaper_scrim")
 
-        /** 大模型密钥 / 接口地址 / 模型名 */
+        /** 大模型密钥 / 接口地址 / 模型名 / 视觉模型 */
         val AI_API_KEY = stringPreferencesKey("ai_api_key")
         val AI_BASE_URL = stringPreferencesKey("ai_base_url")
         val AI_MODEL = stringPreferencesKey("ai_model")
+        val VISION_MODEL = stringPreferencesKey("vision_model")
+        val NOTE_FINGER_DRAW = booleanPreferencesKey("note_finger_draw_enabled")
 
         /** 用户的长期学习偏好（自由文本），每次生成计划都会拼进提示词 */
         val AI_STUDY_NOTE = stringPreferencesKey("ai_study_note")
@@ -233,6 +239,8 @@ class SettingsStore(private val context: Context) {
             aiApiKey = prefs[Keys.AI_API_KEY].orEmpty(),
             aiBaseUrl = prefs[Keys.AI_BASE_URL] ?: com.bistu.allthebistu.data.ai.AiConfig.DEFAULT_BASE_URL,
             aiModel = prefs[Keys.AI_MODEL] ?: com.bistu.allthebistu.data.ai.AiConfig.DEFAULT_MODEL,
+            visionModel = prefs[Keys.VISION_MODEL].orEmpty(),
+            noteFingerDrawEnabled = prefs[Keys.NOTE_FINGER_DRAW] ?: false,
             aiStudyNote = prefs[Keys.AI_STUDY_NOTE].orEmpty()
         )
     }
@@ -345,6 +353,19 @@ class SettingsStore(private val context: Context) {
     /** 只清 Key，地址和模型保留（换供应商时先清掉旧的，不用重填地址） */
     suspend fun clearAiKey() {
         context.dataStore.edit { it.remove(Keys.AI_API_KEY) }
+    }
+
+    /** 设置视觉模型名（传空白等于清空，供平板笔记圈画提问使用） */
+    suspend fun setVisionModel(model: String) {
+        val trimmed = model.trim().take(80)
+        context.dataStore.edit {
+            if (trimmed.isEmpty()) it.remove(Keys.VISION_MODEL) else it[Keys.VISION_MODEL] = trimmed
+        }
+    }
+
+    /** 开关平板笔记「手指书写」（默认关闭，仅笔书写） */
+    suspend fun setNoteFingerDrawEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTE_FINGER_DRAW] = enabled }
     }
 
     /**

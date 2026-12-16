@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.Study1Theme
 
 /**
@@ -176,7 +177,7 @@ class WebViewLoginActivity : ComponentActivity() {
                             title = { Text("登录（验证版）", fontSize = 16.sp) },
                             navigationIcon = {
                                 IconButton(onClick = { finish() }) {
-                                    Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                                    Icon(MonoIcons.ArrowBack, contentDescription = "返回")
                                 }
                             }
                         )
@@ -201,7 +202,7 @@ class WebViewLoginActivity : ComponentActivity() {
                                 if (cookieResult != null) {
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = "✅ 已获取 Cookie（${cookieResult!!.length} 字符）",
+                                        text = "[完成] 已获取 Cookie（${cookieResult!!.length} 字符）",
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -322,7 +323,7 @@ class WebViewLoginActivity : ComponentActivity() {
                                                 val bodyLen = Regex("\"bodyLen\":(\\d+)")
                                                     .find(result)?.groupValues?.get(1)?.toIntOrNull()
                                                 if (bodyLen != null && bodyLen < 100) {
-                                                    statusText = "⚠️ 白屏：DOM 内容为空（${bodyLen} 字节）"
+                                                    statusText = "[提示] 白屏：DOM 内容为空（${bodyLen} 字节）"
                                                 }
 
                                                 // 再取一次 HTML 结构和可见性
@@ -342,9 +343,9 @@ class WebViewLoginActivity : ComponentActivity() {
 
                                                 if (!cookie.isNullOrBlank()) {
                                                     cookieResult = cookie
-                                                    statusText = "✅ 登录成功！已进入教务系统"
+                                                    statusText = "[完成] 登录成功！已进入教务系统"
                                                 } else {
-                                                    statusText = "⚠️ 已跳转但未取到 Cookie"
+                                                    statusText = "[提示] 已跳转但未取到 Cookie"
                                                 }
                                             }
                                         }

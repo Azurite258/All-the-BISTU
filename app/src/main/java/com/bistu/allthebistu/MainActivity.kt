@@ -93,7 +93,10 @@ import com.bistu.allthebistu.ui.theme.Study1Theme
 import com.bistu.allthebistu.ui.theme.StyleGlow
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import com.bistu.allthebistu.ui.theme.WallpaperBackdrop
+import com.bistu.allthebistu.ui.wide.WideAiChatScreen
 import com.bistu.allthebistu.ui.wide.WideBackdrop
+import com.bistu.allthebistu.ui.wide.WideNotesScreen
+import com.bistu.allthebistu.ui.wide.WideTabTransition
 import com.bistu.allthebistu.ui.schedule.TERM_START_DATE as TERM_START_OF_TERM
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -582,7 +585,11 @@ private fun AppRoot(
     // 未登录时底部还会浮一条「还没登录」引导条，它压在页面之上。
     // 先把它的真实高度量出来，再从内容区底部扣掉，否则它会把课表卡最后
     // 一两行盖掉（看起来像课表被裁断了），也会盖住各页滚到底的内容。
-    val showLoginPrompt = uiState.showLoginPrompt && !uiState.isLoggedIn
+    // 笔记与 AI 提问页不依赖教务登录，不显示底部登录引导条（避免压住画布、浮窗输入框或圈画选区）
+    val showLoginPrompt = uiState.showLoginPrompt &&
+        !uiState.isLoggedIn &&
+        currentTab != MainTab.NOTES &&
+        currentTab != MainTab.AI_CHAT
     var loginBarHeightPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val baseMetrics = LocalUiMetrics.current
@@ -600,6 +607,12 @@ private fun AppRoot(
     // ── 平板：底部悬浮栏换左侧竖栏（见 ui/adaptive/WindowSize.kt 的尺寸表）──
     // 卡片半径、描边、选中块颜色都还是同一份 UiMetrics，所以切换档位时导航只是「换了个位置」。
     val widthClass = currentWindowWidthClass()
+    // 窗口缩出平板宽屏（<840dp）时，自动退回课表页，确保手机端/中档不会停留在宽屏专属功能页
+    LaunchedEffect(widthClass.isExpanded, currentTab) {
+        if (!widthClass.isExpanded && (currentTab == MainTab.NOTES || currentTab == MainTab.AI_CHAT)) {
+            currentTab = MainTab.SCHEDULE
+        }
+    }
     // 侧栏在 Row 里自己占宽，内容区就不该再为底栏让出底部空间了；
     // 未登录引导条那份 extraBottom 得留着，它仍然浮在底部。
     val contentMetricsForLayout = if (widthClass.usesNavRail) {
@@ -656,7 +669,9 @@ private fun AppRoot(
         if (!showAiPlan && !showTextbooks && !showWorks && readingTextbook == null) {
 
         CompositionLocalProvider(LocalUiMetrics provides contentMetricsForLayout) {
-            when (currentTab) {
+            // 仅平板宽屏（≥840dp）启用优雅的页面切换转场；手机/中档保持原样直出，零改动
+            val renderTab: @Composable (MainTab) -> Unit = { tab ->
+                when (tab) {
                 MainTab.SCHEDULE -> ScheduleScreen(
                     uiState = uiState,
                     settings = settings,
@@ -728,6 +743,24 @@ private fun AppRoot(
                 )
 
                 MainTab.LIFE -> LifeScreen()
+
+                // 笔记 / AI 提问：仅平板宽屏（≥840dp）可见
+                MainTab.NOTES -> if (widthClass.isExpanded) {
+                    WideNotesScreen(
+                        settings = settings,
+                        onOpenAiSettings = { showApiKeySheet = true },
+                        onFingerDrawChange = { enabled ->
+                            scope.launch { settingsStore.setNoteFingerDrawEnabled(enabled) }
+                        }
+                    )
+                }
+
+                MainTab.AI_CHAT -> if (widthClass.isExpanded) {
+                    WideAiChatScreen(
+                        settings = settings,
+                        onOpenAiSettings = { showApiKeySheet = true }
+                    )
+                }
 
                 // 课本：只有平板侧栏会选到这一格（手机底部栏已过滤）。
                 // 手机上的课本仍是「学习」页点进来的二级页，走下面那段覆盖层，
@@ -821,8 +854,17 @@ private fun AppRoot(
                     onLogin = { openLogin() },
                     onLogout = { viewModel.logout() },
                     onOpenAiSettings = { showApiKeySheet = true },
+                    onVisionModelChange = { model ->
+                        scope.launch { settingsStore.setVisionModel(model) }
+                    },
                     onOpenReminders = { showReminderSheet = true }
                 )
+            }
+            }
+            if (widthClass.isExpanded) {
+                WideTabTransition(targetState = currentTab) { tab -> renderTab(tab) }
+            } else {
+                renderTab(currentTab)
             }
         }
 

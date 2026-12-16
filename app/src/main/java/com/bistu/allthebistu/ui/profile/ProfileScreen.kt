@@ -87,6 +87,7 @@ import com.bistu.allthebistu.data.prefs.FontLevel
 import com.bistu.allthebistu.data.prefs.SettingsStore
 import com.bistu.allthebistu.data.prefs.ThemeMode
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.DiscreteSlider
 import com.bistu.allthebistu.ui.schedule.CourseColors
@@ -147,6 +148,8 @@ fun ProfileScreen(
     onLogout: () -> Unit,
     /** 打开 API Key 设置抽屉（学习页那张 AI 卡片的「去设置」也走这里） */
     onOpenAiSettings: () -> Unit = {},
+    /** 设置视觉模型（仅平板宽屏「我的 → AI 与接口」使用） */
+    onVisionModelChange: (String) -> Unit = {},
     /** 打开课程提醒设置：手机端入口在课表顶栏，宽屏「课表与提醒」分类里也要有 */
     onOpenReminders: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -233,6 +236,7 @@ fun ProfileScreen(
             onLogin = onLogin,
             onLogout = { showLogoutConfirm = true },
             onOpenAiSettings = onOpenAiSettings,
+            onVisionModelChange = onVisionModelChange,
             onOpenReminders = onOpenReminders,
             onExport = { showExportConfirm = true },
             onAbout = { showAbout = true },
@@ -932,7 +936,7 @@ private fun UiStyleScreen(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = MonoIcons.ArrowBack,
                     contentDescription = "返回",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
@@ -1029,7 +1033,7 @@ private fun UiStyleOptionRow(
         }
         if (selected) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = MonoIcons.Check,
                 contentDescription = "已选中",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
@@ -1086,7 +1090,7 @@ private fun AppearanceScreen(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = MonoIcons.ArrowBack,
                     contentDescription = "返回",
                     tint = MaterialTheme.colorScheme.onBackground
                 )
@@ -1354,7 +1358,7 @@ private fun CustomIconSlot(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Add,
+                                imageVector = MonoIcons.Add,
                                 contentDescription = "选一张图做图标",
                                 tint = colors.onSurfaceVariant.copy(alpha = 0.55f),
                                 modifier = Modifier.size(24.dp)
@@ -1381,7 +1385,7 @@ private fun CustomIconSlot(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = MonoIcons.Close,
                         contentDescription = "删除这张图标",
                         tint = colors.onSurfaceVariant,
                         modifier = Modifier.size(11.dp)
@@ -1521,7 +1525,7 @@ internal fun ColorSchemeRow(current: Int, isDark: Boolean, onChange: (Int) -> Un
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (selected) {
                         Icon(
-                            imageVector = Icons.Default.Check,
+                            imageVector = MonoIcons.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(11.dp)

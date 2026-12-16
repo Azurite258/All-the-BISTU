@@ -1,5 +1,7 @@
 package com.bistu.allthebistu.ui.wide
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,11 +18,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,30 +35,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.bistu.allthebistu.ui.theme.LocalUiStyle
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.glassEdge
 
 /**
- * 平板宽屏（Expanded，≥840dp）专用视觉令牌。
+ * 平板宽屏（Expanded，≥840dp）唯一视觉规范令牌 —— **iOS 液态玻璃（Liquid Glass）**。
  *
- * 参考 Xiaomi HyperOS 4 平板端设计语言：
- * - 柔和中性画布底色（浅色 `#F6F6F6` / 深色 `#0B0B0D`）+ 纯净实底白卡（`20–22dp` 大圆角）
- * - 去重描边与重阴影，靠明度对比与克制留白建立层次
- * - 清晰舒展的排版阶梯（页标题 26–28sp / 卡片标题 20–22sp / 列表主文 15sp / 辅助 12.5–13.5sp）
- * - 与手机端 [UiStyle] 完全独立，不影响手机端像素。
+ * 设计体系摘要：
+ * - **唯一风格**：平板宽屏不再分散为多套风格，无论 `settings.uiStyle` 存何值，宽屏层统一按
+ *   iOS 液态玻璃浅/深色渲染（手机端与全局枚举完全保留不动）。
+ * - **层次**：雾冷通透画布（浅 `#EEF2F8` / 深 `#090B10`）+ 极克制三层极光柔晕 +
+ *   高通透玻璃卡片（`22dp` 圆角、上沿镜面高光棱线、柔和环境投影）。
+ * - **排版**：页标题 `26–28sp`、卡片标题 `18–20sp`、正文 `14–15sp`、辅助 `12–13sp`，关键数值启用等宽 `tnum`。
+ * - **动效**：按钮/胶囊/开关统一接入 [widePressScale] 物理微缩回弹与颜色缓动。
  */
 data class WideTokens(
     val style: Int,
     val isDark: Boolean,
     val pageBg: Color,
     val cardSolid: Color,
+    val cardGlass: Color,
     val cardBorder: Color,
     val cardShadow: Color,
     val railBg: Color,
@@ -67,6 +74,10 @@ data class WideTokens(
     val accentSoft: Color,
     val accentText: Color,
     val onAccent: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val ok: Color,
+    val okSoft: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
@@ -80,106 +91,106 @@ data class WideTokens(
     val cardPad: Dp,
     val cardGap: Dp
 ) {
-    val cardRadius: Dp = 20.dp
-    val railRadius: Dp = 14.dp
+    val cardRadius: Dp = 22.dp
+    val railRadius: Dp = 16.dp
     val pagePad: Dp = 20.dp
-    val isIos: Boolean get() = style == UiStyle.IOS
-    val isMinimal: Boolean get() = style == UiStyle.MINIMAL
-    val isGlass: Boolean get() = style == UiStyle.IOS
+    val isIos: Boolean get() = true
+    val isMinimal: Boolean get() = false
+    val isGlass: Boolean get() = true
 }
 
-private val IosCardLight = Color(0xFFFFFFFF)
-private val IosCardDark = Color(0xFF1C1C1F)
-
-fun wideTokens(style: Int, isDark: Boolean): WideTokens = when (UiStyle.sanitize(style)) {
-    UiStyle.IOS -> if (isDark) WideTokens(
-        style = UiStyle.IOS, isDark = true,
-        pageBg = Color(0xFF0A0B0E), cardSolid = IosCardDark, cardBorder = Color(0x14FFFFFF),
-        cardShadow = Color(0x33000000), railBg = Color(0xFF111216), railBorder = Color(0x12FFFFFF),
-        railIndBg = Color(0xFF252834), railIndBorder = Color(0x2893C5FD), railIndShadow = Color.Transparent,
-        railIndText = Color(0xFF93C5FD), accent = Color(0xFF3B82F6), accentSoft = Color(0xFF1A2740),
-        accentText = Color(0xFF93C5FD), onAccent = Color.White,
-        textPrimary = Color(0xFFF5F5F7), textSecondary = Color(0xFFAEAEB2), textMuted = Color(0xFF8E8E93),
-        divider = Color(0x14FFFFFF), pill = Color(0xFF26262B), rowSelected = Color(0xFF28282D),
-        searchBg = Color(0xFF232328), gridLine = Color(0x12FFFFFF),
-        innerRadius = 14.dp, courseRadius = 12.dp, cardPad = 20.dp, cardGap = 14.dp
-    ) else WideTokens(
-        style = UiStyle.IOS, isDark = false,
-        pageBg = Color(0xFFF6F6F8), cardSolid = IosCardLight, cardBorder = Color(0x0A000000),
-        cardShadow = Color(0x080F172A), railBg = Color(0xFFF6F6F8), railBorder = Color(0x12000000),
-        railIndBg = Color(0xFFEAECEF), railIndBorder = Color.Transparent, railIndShadow = Color.Transparent,
-        railIndText = Color(0xFF1A1A1A), accent = Color(0xFF2A6FE0), accentSoft = Color(0xFFEAF1FD),
-        accentText = Color(0xFF225EC4), onAccent = Color.White,
-        textPrimary = Color(0xFF1A1A1A), textSecondary = Color(0xFF5C5C60), textMuted = Color(0xFF8E8E93),
-        divider = Color(0x12000000), pill = Color(0xFFF0F0F3), rowSelected = Color(0xFFEBEBED),
-        searchBg = Color(0xFFEAEAEF), gridLine = Color(0x0F000000),
-        innerRadius = 14.dp, courseRadius = 12.dp, cardPad = 20.dp, cardGap = 14.dp
+/**
+ * 宽屏唯一视觉令牌工厂：始终输出 iOS 液态玻璃（浅色 / 深色）。
+ * 保留 `style` 参数仅用于兼容既有调用签名。
+ */
+@Suppress("UNUSED_PARAMETER")
+fun wideTokens(style: Int, isDark: Boolean): WideTokens = if (isDark) {
+    WideTokens(
+        style = UiStyle.IOS,
+        isDark = true,
+        pageBg = Color(0xFF090B10),
+        cardSolid = Color(0xFF1A1D25),
+        cardGlass = Color(0xE81A1D25),
+        cardBorder = Color(0x1CFFFFFF),
+        cardShadow = Color(0x40000000),
+        railBg = Color(0xE610131A),
+        railBorder = Color(0x16FFFFFF),
+        railIndBg = Color(0xFF222A3A),
+        railIndBorder = Color(0x3893C5FD),
+        railIndShadow = Color(0x28000000),
+        railIndText = Color(0xFF93C5FD),
+        accent = Color(0xFF4F8BFF),
+        accentSoft = Color(0xFF1A2842),
+        accentText = Color(0xFF93C5FD),
+        onAccent = Color.White,
+        danger = Color(0xFFFCA5A5),
+        dangerSoft = Color(0x28F87171),
+        ok = Color(0xFF6EE7B7),
+        okSoft = Color(0x2634D399),
+        textPrimary = Color(0xFFF5F7FA),
+        textSecondary = Color(0xFFB4B9C6),
+        textMuted = Color(0xFF8890A0),
+        divider = Color(0x18FFFFFF),
+        pill = Color(0xFF242833),
+        rowSelected = Color(0xFF252A36),
+        searchBg = Color(0xFF20242F),
+        gridLine = Color(0x14FFFFFF),
+        innerRadius = 14.dp,
+        courseRadius = 12.dp,
+        cardPad = 20.dp,
+        cardGap = 14.dp
     )
-
-    UiStyle.MINIMAL -> if (isDark) WideTokens(
-        style = UiStyle.MINIMAL, isDark = true,
-        pageBg = Color(0xFF0C0C0C), cardSolid = Color(0xFF1A1A1A), cardBorder = Color(0xFF262626),
-        cardShadow = Color.Transparent, railBg = Color(0xFF101010), railBorder = Color(0xFF222222),
-        railIndBg = Color(0xFF262626), railIndBorder = Color.Transparent, railIndShadow = Color.Transparent,
-        railIndText = Color(0xFFFAFAFA), accent = Color(0xFFF4F4F5), accentSoft = Color(0xFF262626),
-        accentText = Color(0xFFFAFAFA), onAccent = Color(0xFF111111),
-        textPrimary = Color(0xFFF5F5F5), textSecondary = Color(0xFFB5B5BA), textMuted = Color(0xFF8E8E93),
-        divider = Color(0xFF262626), pill = Color(0xFF242424), rowSelected = Color(0xFF262626),
-        searchBg = Color(0xFF222222), gridLine = Color(0xFF222222),
-        innerRadius = 10.dp, courseRadius = 8.dp, cardPad = 18.dp, cardGap = 12.dp
-    ) else WideTokens(
-        style = UiStyle.MINIMAL, isDark = false,
-        pageBg = Color(0xFFF6F6F6), cardSolid = Color.White, cardBorder = Color(0x0D000000),
-        cardShadow = Color.Transparent, railBg = Color(0xFFF6F6F6), railBorder = Color(0xFFE8E8EA),
-        railIndBg = Color(0xFFEAEAEA), railIndBorder = Color.Transparent, railIndShadow = Color.Transparent,
-        railIndText = Color(0xFF1A1A1A), accent = Color(0xFF1A1A1A), accentSoft = Color(0xFFEDEDEF),
-        accentText = Color(0xFF1A1A1A), onAccent = Color.White,
-        textPrimary = Color(0xFF1A1A1A), textSecondary = Color(0xFF5C5C60), textMuted = Color(0xFF8E8E93),
-        divider = Color(0xFFECECEE), pill = Color(0xFFF0F0F2), rowSelected = Color(0xFFEBEBEB),
-        searchBg = Color(0xFFEAEAEA), gridLine = Color(0xFFEDEDEF),
-        innerRadius = 10.dp, courseRadius = 8.dp, cardPad = 18.dp, cardGap = 12.dp
-    )
-
-    else -> if (isDark) WideTokens(
-        style = UiStyle.ORIGINAL, isDark = true,
-        pageBg = Color(0xFF0E1117), cardSolid = Color(0xFF1A1F29), cardBorder = Color.Transparent,
-        cardShadow = Color(0x38000000), railBg = Color(0xFF12161E), railBorder = Color(0x12FFFFFF),
-        railIndBg = Color(0xFF2563EB), railIndBorder = Color.Transparent, railIndShadow = Color.Transparent,
-        railIndText = Color.White, accent = Color(0xFF3B82F6), accentSoft = Color(0xFF1C2B44),
-        accentText = Color(0xFF93C5FD), onAccent = Color.White,
-        textPrimary = Color(0xFFF2F5F9), textSecondary = Color(0xFFB8C4D4), textMuted = Color(0xFF8B99AD),
-        divider = Color(0xFF263040), pill = Color(0xFF232C3A), rowSelected = Color(0xFF253042),
-        searchBg = Color(0xFF202836), gridLine = Color(0xFF232D3D),
-        innerRadius = 14.dp, courseRadius = 14.dp, cardPad = 20.dp, cardGap = 14.dp
-    ) else WideTokens(
-        style = UiStyle.ORIGINAL, isDark = false,
-        pageBg = Color(0xFFF5F6F8), cardSolid = Color.White, cardBorder = Color.Transparent,
-        cardShadow = Color(0x0A0F172A), railBg = Color(0xFFF5F6F8), railBorder = Color(0xFFE8EBF0),
-        railIndBg = Color(0xFFE8EDF5), railIndBorder = Color.Transparent, railIndShadow = Color.Transparent,
-        railIndText = Color(0xFF2563EB), accent = Color(0xFF2A6FE0), accentSoft = Color(0xFFEAF1FD),
-        accentText = Color(0xFF225EC4), onAccent = Color.White,
-        textPrimary = Color(0xFF1A1A1A), textSecondary = Color(0xFF555E6B), textMuted = Color(0xFF8C939E),
-        divider = Color(0xFFECEFF3), pill = Color(0xFFF0F2F6), rowSelected = Color(0xFFEAECEF),
-        searchBg = Color(0xFFEAECEF), gridLine = Color(0xFFECEFF3),
-        innerRadius = 14.dp, courseRadius = 14.dp, cardPad = 20.dp, cardGap = 14.dp
+} else {
+    WideTokens(
+        style = UiStyle.IOS,
+        isDark = false,
+        pageBg = Color(0xFFEEF2F8),
+        cardSolid = Color(0xFFFFFFFF),
+        cardGlass = Color(0xEEFFFFFF),
+        cardBorder = Color(0x120F172A),
+        cardShadow = Color(0x100F172A),
+        railBg = Color(0xE8F3F6FB),
+        railBorder = Color(0x140F172A),
+        railIndBg = Color(0xFFFFFFFF),
+        railIndBorder = Color(0x160F172A),
+        railIndShadow = Color(0x120F172A),
+        railIndText = Color(0xFF1D4ED8),
+        accent = Color(0xFF2563EB),
+        accentSoft = Color(0xFFE8F0FE),
+        accentText = Color(0xFF1D4ED8),
+        onAccent = Color.White,
+        danger = Color(0xFFDC2626),
+        dangerSoft = Color(0x18DC2626),
+        ok = Color(0xFF059669),
+        okSoft = Color(0x1810B981),
+        textPrimary = Color(0xFF111827),
+        textSecondary = Color(0xFF4B5563),
+        textMuted = Color(0xFF7C8596),
+        divider = Color(0x140F172A),
+        pill = Color(0xFFEAF0F7),
+        rowSelected = Color(0xFFE5ECF6),
+        searchBg = Color(0xFFE6ECF5),
+        gridLine = Color(0x100F172A),
+        innerRadius = 14.dp,
+        courseRadius = 12.dp,
+        cardPad = 20.dp,
+        cardGap = 14.dp
     )
 }
 
 @Composable
 fun rememberWideTokens(isDark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f): WideTokens {
-    val style = LocalUiStyle.current
-    return wideTokens(style, isDark)
+    return wideTokens(UiStyle.IOS, isDark)
 }
 
 /**
- * 宽屏页面底层：干净的中性画布底色；iOS 风格叠加极克制的淡彩微光（不抢前景卡片层次）。
+ * 宽屏页面底层：iOS 液态玻璃专属画布底色 + 三层极克制柔彩极光微晕。
  */
 @Composable
 fun WideBackdrop(modifier: Modifier = Modifier) {
     val t = rememberWideTokens()
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(color = t.pageBg)
-        if (!t.isIos) return@Canvas
         val w = size.width
         val h = size.height
         fun glow(cx: Float, cy: Float, radius: Float, color: Color, end: Float) {
@@ -192,57 +203,50 @@ fun WideBackdrop(modifier: Modifier = Modifier) {
             )
         }
         if (t.isDark) {
-            glow(w * 0.14f, h * 0.04f, 640.dp.toPx(), Color(0xFF1E3A8A).copy(alpha = 0.16f), 0.65f)
-            glow(w * 0.92f, h * 0.22f, 580.dp.toPx(), Color(0xFF581C87).copy(alpha = 0.12f), 0.62f)
+            glow(w * 0.14f, h * 0.04f, 660.dp.toPx(), Color(0xFF1D4ED8).copy(alpha = 0.17f), 0.68f)
+            glow(w * 0.90f, h * 0.22f, 600.dp.toPx(), Color(0xFF6D28D9).copy(alpha = 0.13f), 0.64f)
+            glow(w * 0.48f, h * 0.98f, 620.dp.toPx(), Color(0xFF0F766E).copy(alpha = 0.11f), 0.62f)
         } else {
-            glow(w * 0.14f, h * 0.02f, 680.dp.toPx(), Color(0xFFA5B4FC).copy(alpha = 0.12f), 0.65f)
-            glow(w * 0.92f, h * 0.20f, 620.dp.toPx(), Color(0xFFF9A8D4).copy(alpha = 0.10f), 0.62f)
+            glow(w * 0.12f, h * 0.02f, 680.dp.toPx(), Color(0xFF93C5FD).copy(alpha = 0.22f), 0.66f)
+            glow(w * 0.94f, h * 0.24f, 620.dp.toPx(), Color(0xFFFBCFE8).copy(alpha = 0.20f), 0.64f)
+            glow(w * 0.44f, h * 1.02f, 640.dp.toPx(), Color(0xFFA7F3D0).copy(alpha = 0.16f), 0.62f)
         }
     }
 }
 
-/** 画布用颜色：当前宽屏设计稿里的页面底色（用于页面根容器） */
+/** 画布用颜色：当前宽屏液态玻璃页面底色 */
 @Composable
 fun widePageBackground(): Color = rememberWideTokens().pageBg
 
 /**
- * HyperOS 风格宽屏卡片：20dp 流畅圆角、纯白实底、去重边框与重阴影，靠明度对比自然浮出。
+ * iOS 液态玻璃宽屏卡片：22dp 流畅圆角、高通透半透明玻璃面、上沿镜面高光棱线、克制环境阴影。
  */
 @Composable
 fun Modifier.wideCard(
     t: WideTokens = rememberWideTokens(),
     shape: Shape = RoundedCornerShape(t.cardRadius),
-    color: Color = t.cardSolid
+    color: Color = t.cardGlass
 ): Modifier {
-    var m: Modifier = this
-    if (!t.isMinimal && t.cardShadow != Color.Transparent) {
-        m = m.shadow(
-            elevation = if (t.isDark) 2.dp else 1.5.dp,
+    return this
+        .shadow(
+            elevation = if (t.isDark) 4.dp else 3.dp,
             shape = shape,
             clip = false,
             ambientColor = t.cardShadow,
             spotColor = t.cardShadow
         )
-    }
-    m = m.clip(shape).background(color)
-    if (t.isIos) {
-        m = m.glassEdge(
+        .clip(shape)
+        .background(color)
+        .glassEdge(
             shape = shape,
-            topAlpha = if (t.isDark) 0.12f else 0.72f,
-            edgeAlpha = if (t.isDark) 0.03f else 0.16f,
-            strokeWidth = 0.75.dp
+            topAlpha = if (t.isDark) 0.16f else 0.85f,
+            edgeAlpha = if (t.isDark) 0.04f else 0.22f,
+            strokeWidth = 0.8.dp
         )
-    } else if (t.isMinimal && t.cardBorder != Color.Transparent) {
-        m = m.border(0.5.dp, t.cardBorder, shape)
-    }
-    return m
 }
 
 /**
- * 小米 HyperOS 4 标志性的「柔和极光渐变」Hero 顶栏。
- *
- * 浅色下是淡紫蓝 → 柔粉藕 → 冰蓝向页面 `#F6F6F8` 自然融出的氛围渐变；
- * 深色下是深靛蓝 → 暗紫红向深底融出。
+ * 顶部柔和极光 Hero 顶栏（液态玻璃氛围渐变）。
  */
 @Composable
 fun HyperHeroBanner(
@@ -284,7 +288,6 @@ fun HyperHeroBanner(
                 blob(w * 0.46f, h * 0.52f, w * 0.46f, Color(0xFFE0D4FF).copy(alpha = 0.52f))
             }
 
-            // 底部柔和融进页面底色，无硬接缝
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
@@ -324,7 +327,7 @@ fun HyperHeroBanner(
 }
 
 /**
- * 小米设置左侧列表图标：30dp 圆角矩形（9dp 圆角）彩底白图标。
+ * 设置左侧列表图标容器：30dp 圆角矩形中性单色底 + 黑白简笔线框图标。
  */
 @Composable
 fun HyperIconBadge(
@@ -337,7 +340,7 @@ fun HyperIconBadge(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(backgroundColor),
         contentAlignment = Alignment.Center
     ) {
@@ -350,9 +353,7 @@ fun HyperIconBadge(
     }
 }
 
-/**
- * 小米「我的设备」参数网格项：上为突出数值（15.5sp Medium）、下为克制标签（12sp Muted），无内框。
- */
+/** 参数网格项：上为等宽突出数值，下为克制标签 */
 @Composable
 fun HyperSpecItem(
     value: String,
@@ -364,9 +365,12 @@ fun HyperSpecItem(
     Column(modifier = modifier) {
         Text(
             text = value,
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = valueColor ?: t.textPrimary,
+            style = TextStyle(
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = valueColor ?: t.textPrimary,
+                fontFeatureSettings = "tnum"
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -381,10 +385,7 @@ fun HyperSpecItem(
     }
 }
 
-/**
- * 小米「设备名称 / 存储空间 / OS 版本」式键值对行：
- * 54dp 舒展行高，左 15sp 主标题，右 14sp 次要值 + 柔和 `›`。
- */
+/** 键值对设置行：54dp 舒展行高 */
 @Composable
 fun HyperKeyValueRow(
     title: String,
@@ -419,8 +420,11 @@ fun HyperKeyValueRow(
             if (value.isNotBlank()) {
                 Text(
                     text = value,
-                    fontSize = 14.sp,
-                    color = t.textMuted,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        color = t.textMuted,
+                        fontFeatureSettings = "tnum"
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -437,7 +441,6 @@ fun HyperKeyValueRow(
     }
 }
 
-/** 小标题（卡片上方或卡片内的小字） */
 @Composable
 fun WideSubTitle(text: String, modifier: Modifier = Modifier) {
     val t = rememberWideTokens()
@@ -480,7 +483,7 @@ fun WideHairline(modifier: Modifier = Modifier) {
     )
 }
 
-/** 柔和小按钮：无生硬边框，柔和灰底或强调色实底 */
+/** 液态玻璃柔和小按钮：支持按压微缩放、可选简笔前导图标 */
 @Composable
 fun WideChip(
     text: String,
@@ -489,28 +492,93 @@ fun WideChip(
     primary: Boolean = false,
     height: Dp = 32.dp,
     enabled: Boolean = true,
-    color: Color? = null
+    color: Color? = null,
+    leadingIcon: ImageVector? = null
 ) {
     val t = rememberWideTokens()
-    val shape = RoundedCornerShape(10.dp)
-    val bg = if (primary) t.accent else t.pill
+    val shape = RoundedCornerShape(11.dp)
+    val bg by animateColorAsState(
+        targetValue = if (primary) t.accent else t.pill,
+        animationSpec = tween(160),
+        label = "chipBg"
+    )
     val fg = color ?: if (primary) t.onAccent else t.textPrimary
-    Box(
+    val contentColor = if (enabled) fg else fg.copy(alpha = 0.38f)
+
+    Row(
         modifier = modifier
+            .widePressScale(enabled = enabled)
             .height(height)
             .clip(shape)
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = if (leadingIcon != null) 10.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(15.dp)
+            )
+        }
         Text(
             text = text,
             fontSize = 13.sp,
             fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
-            color = if (enabled) fg else fg.copy(alpha = 0.4f),
+            color = contentColor,
             maxLines = 1,
             softWrap = false
+        )
+    }
+}
+
+/** 液态玻璃图标按钮：用于工具栏、浮窗顶栏与输入区动作，自带按压弹簧 */
+@Composable
+fun WideIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    size: Dp = 34.dp,
+    iconSize: Dp = 17.dp,
+    tintOverride: Color? = null
+) {
+    val t = rememberWideTokens()
+    val shape = RoundedCornerShape(11.dp)
+    val bg by animateColorAsState(
+        targetValue = when {
+            primary -> t.accent
+            selected -> t.accentSoft
+            else -> t.pill
+        },
+        animationSpec = tween(150),
+        label = "iconBtnBg"
+    )
+    val fg = tintOverride ?: when {
+        primary -> t.onAccent
+        selected -> t.accentText
+        else -> t.textPrimary
+    }
+    Box(
+        modifier = modifier
+            .widePressScale(enabled = enabled, pressedScale = 0.93f)
+            .size(size)
+            .clip(shape)
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) fg else fg.copy(alpha = 0.35f),
+            modifier = Modifier.size(iconSize)
         )
     }
 }
@@ -523,22 +591,73 @@ fun WideTagChip(text: String, modifier: Modifier = Modifier, kind: WideTagKind =
     val t = rememberWideTokens()
     val (bg, fg) = when (kind) {
         WideTagKind.Normal -> t.accentSoft to t.accentText
-        WideTagKind.Urgent -> if (t.isDark) Color(0x2EF87171) to Color(0xFFFCA5A5)
-        else Color(0x18DC2626) to Color(0xFFDC2626)
-        WideTagKind.Ok -> if (t.isDark) Color(0x2634D399) to Color(0xFF6EE7B7)
-        else Color(0x1810B981) to Color(0xFF059669)
+        WideTagKind.Urgent -> t.dangerSoft to t.danger
+        WideTagKind.Ok -> t.okSoft to t.ok
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(bg)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 9.dp, vertical = 3.5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
+            style = TextStyle(
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = fg,
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+/** 筛选/开关胶囊：带平滑颜色过渡与按压微缩 */
+@Composable
+fun WideFilterPill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null
+) {
+    val t = rememberWideTokens()
+    val shape = RoundedCornerShape(99.dp)
+    val bg by animateColorAsState(
+        targetValue = if (selected) t.accent else t.pill,
+        animationSpec = tween(160),
+        label = "filterPillBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) t.onAccent else t.textSecondary,
+        animationSpec = tween(160),
+        label = "filterPillFg"
+    )
+    Row(
+        modifier = modifier
+            .widePressScale()
+            .clip(shape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        Text(
+            text = text,
+            fontSize = 12.5.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             color = fg,
             maxLines = 1,
             softWrap = false
@@ -546,27 +665,63 @@ fun WideTagChip(text: String, modifier: Modifier = Modifier, kind: WideTagKind =
     }
 }
 
-/** 筛选胶囊：无硬边框 */
+/** 统一空态组件（单色简笔图标圆徽 + 主副文案 + 可选主行动按钮） */
 @Composable
-fun WideFilterPill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun WideEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     val t = rememberWideTokens()
-    val shape = RoundedCornerShape(99.dp)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(if (selected) t.accent else t.pill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) t.onAccent else t.textSecondary,
-            maxLines = 1,
-            softWrap = false
-        )
+    WideEntrance(modifier = modifier) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 24.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(t.pill)
+                    .border(0.75.dp, t.cardBorder, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = t.textSecondary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = t.textPrimary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = subtitle,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = t.textMuted,
+                textAlign = TextAlign.Center
+            )
+            if (actionText != null && onAction != null) {
+                Spacer(Modifier.height(6.dp))
+                WideChip(
+                    text = actionText,
+                    primary = true,
+                    height = 36.dp,
+                    onClick = onAction
+                )
+            }
+        }
     }
 }
 
@@ -597,7 +752,7 @@ fun WideProgress(
     }
 }
 
-/** 浅底信息块：去掉生硬外框，提升数字与标签的层级对比 */
+/** 浅底信息块：等宽数值 + 克制标签 */
 @Composable
 fun WideFieldBox(
     label: String,
@@ -620,9 +775,12 @@ fun WideFieldBox(
     ) {
         Text(
             text = value,
-            fontSize = valueSize.sp,
-            fontWeight = valueWeight,
-            color = valueColor ?: t.textPrimary,
+            style = TextStyle(
+                fontSize = valueSize.sp,
+                fontWeight = valueWeight,
+                color = valueColor ?: t.textPrimary,
+                fontFeatureSettings = "tnum"
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -631,7 +789,7 @@ fun WideFieldBox(
     }
 }
 
-/** 柔和分段控件：去外框，选中项纯白微浮 */
+/** 柔和液态玻璃分段控件：选中项纯白微浮 + 平滑颜色过渡 */
 @Composable
 fun <T> WideSegmented(
     options: List<Pair<String, T>>,
@@ -652,24 +810,30 @@ fun <T> WideSegmented(
         options.forEach { (label, value) ->
             val active = value == selected
             val itemShape = RoundedCornerShape(9.dp)
+            val textColor by animateColorAsState(
+                targetValue = if (active) t.textPrimary else t.textSecondary,
+                animationSpec = tween(150),
+                label = "segText"
+            )
             Box(
                 modifier = Modifier
+                    .widePressScale(pressedScale = 0.96f)
                     .clip(itemShape)
                     .then(
                         if (active) Modifier
-                            .shadow(1.5.dp, itemShape, clip = false, ambientColor = Color(0x14000000), spotColor = Color(0x14000000))
+                            .shadow(1.5.dp, itemShape, clip = false, ambientColor = Color(0x16000000), spotColor = Color(0x16000000))
                             .background(t.cardSolid)
                         else Modifier
                     )
                     .clickable { onSelect(value) }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 13.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     fontSize = 13.sp,
                     fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                    color = if (active) t.textPrimary else t.textSecondary,
+                    color = textColor,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -678,7 +842,7 @@ fun <T> WideSegmented(
     }
 }
 
-/** HyperOS 设置行：54dp 舒展行高，15sp 主标题，柔和极细分隔线 */
+/** 设置行：54dp 舒展行高，15sp 主标题，柔和极细分隔线 */
 @Composable
 fun WideSettingRow(
     title: String,

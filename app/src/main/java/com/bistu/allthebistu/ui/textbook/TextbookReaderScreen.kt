@@ -1,6 +1,7 @@
 package com.bistu.allthebistu.ui.textbook
 
 import android.graphics.Bitmap
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -178,7 +179,7 @@ fun TextbookReaderScreen(
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.Default.ArrowBack,
+                            MonoIcons.ArrowBack,
                             contentDescription = "返回",
                             tint = Color.White
                         )

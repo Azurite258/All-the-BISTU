@@ -408,15 +408,8 @@ internal fun WideCourseBlock(
     if (!inWeek) {
         bg = t.pill
         fg = t.textMuted
-    } else if (style == UiStyle.MINIMAL) {
-        if (isDark) {
-            bg = Color.hsl(h, 0.08f, 0.24f)
-            fg = Color.hsl(h, 0.10f, 0.90f)
-        } else {
-            bg = Color.hsl(h, 0.10f, 0.92f)
-            fg = Color.hsl(h, 0.10f, 0.28f)
-        }
-    } else if (style == UiStyle.IOS) {
+    } else {
+        // 宽屏统一按 iOS 液态玻璃色板渲染
         val l = when (colorIndex.coerceIn(0, 5)) {
             0 -> 0.88f; 1 -> 0.87f; 2 -> 0.88f; 3 -> 0.90f; 4 -> 0.90f; else -> 0.90f
         }
@@ -437,10 +430,6 @@ internal fun WideCourseBlock(
                 }
             )
         }
-    } else {
-        // 原版：更淡的浅底深字
-        bg = Color.hsl(h, 0.55f, if (isDark) 0.26f else 0.90f)
-        fg = Color.hsl(h, 0.55f, if (isDark) 0.92f else 0.25f)
     }
     val shape = RoundedCornerShape(t.courseRadius)
     val borderColor = when {

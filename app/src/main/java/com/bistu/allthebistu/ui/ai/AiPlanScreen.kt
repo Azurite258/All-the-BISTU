@@ -73,6 +73,7 @@ import com.bistu.allthebistu.data.ai.AiConfig
 import com.bistu.allthebistu.data.ai.AiResult
 import com.bistu.allthebistu.data.ai.PlanDraft
 import com.bistu.allthebistu.data.ai.StudyPlanner
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.data.event.EventTag
 import com.bistu.allthebistu.ui.adaptive.ContentMaxWidth
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
@@ -286,7 +287,7 @@ fun AiPlanScreen(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = MonoIcons.ArrowBack,
                     contentDescription = "返回",
                     tint = colors.onBackground
                 )
@@ -904,7 +905,12 @@ private fun ItemCapsule(text: String, onRemove: () -> Unit) {
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "✕", fontSize = 11.sp, color = colors.onSurfaceVariant)
+            Icon(
+                imageVector = MonoIcons.Close,
+                contentDescription = "删除",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(12.dp)
+            )
         }
     }
 }
@@ -991,7 +997,7 @@ private fun AddingCapsule(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = MonoIcons.Check,
                 contentDescription = "添加",
                 tint = colors.onPrimary,
                 modifier = Modifier.size(14.dp)
@@ -1004,7 +1010,12 @@ private fun AddingCapsule(
                 .clickable(onClick = onCancel),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "✕", fontSize = 11.sp, color = colors.onSurfaceVariant)
+            Icon(
+                imageVector = MonoIcons.Close,
+                contentDescription = "删除",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(12.dp)
+            )
         }
     }
 }
@@ -1233,7 +1244,7 @@ private fun CheckBoxMark(checked: Boolean, size: Int = 18) {
     ) {
         if (checked) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = MonoIcons.Check,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size((size - 5).dp)

@@ -4,6 +4,9 @@ import com.bistu.allthebistu.data.log.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -147,6 +150,162 @@ object AiClient {
     }
 
     /**
+     * 发多轮对话（支持可选的多模态图片附件，OpenAI 兼容格式）。
+     *
+     * @param messages 已经裁剪好的历史与当前轮消息列表
+     * @param system 可选系统提示词
+     * @param modelOverride 覆盖 config.model（例如圈画提问传入 visionModel）
+     */
+    suspend fun chatMessages(
+        config: AiConfig,
+        messages: List<AiChatMessage>,
+        system: String? = null,
+        modelOverride: String? = null,
+        maxTokens: Int = 2048
+    ): AiResult = withContext(Dispatchers.IO) {
+        if (!config.configured) {
+            return@withContext AiResult.Err("还没有配置 API Key", "去「我的 → AI 与接口」里填一个")
+        }
+        val effectiveModel = modelOverride?.trim()?.takeIf { it.isNotEmpty() }
+            ?: AiConfig.sanitizeModel(config.model)
+        val payload = buildChatPayload(
+            model = effectiveModel,
+            system = system,
+            messages = messages,
+            maxTokens = maxTokens,
+            imagePathToDataUri = { path -> AiAttachmentStore.readAsDataUri(path) }
+        )
+        executePayload(config, payload)
+    }
+
+    /**
+     * 组装 OpenAI 兼容的 `/chat/completions` 请求体。
+     *
+     * 纯函数，供单测验证文本消息与单图/多图 `image_url`（data URI）结构。
+     */
+    internal fun buildChatPayload(
+        model: String,
+        system: String?,
+        messages: List<AiChatMessage>,
+        maxTokens: Int = 2048,
+        temperature: Double = 0.5,
+        imagePathToDataUri: (String) -> String? = { path ->
+            if (path.startsWith("data:image/")) path else null
+        }
+    ): JsonObject = buildJsonObject {
+        put("model", model)
+        put("temperature", temperature)
+        put("max_tokens", maxTokens)
+        put("stream", false)
+        put(
+            "messages",
+            buildJsonArray {
+                if (!system.isNullOrBlank()) {
+                    add(
+                        buildJsonObject {
+                            put("role", "system")
+                            put("content", system)
+                        }
+                    )
+                }
+                messages.forEach { msg ->
+                    add(
+                        buildJsonObject {
+                            put("role", msg.role)
+                            val dataUris = if (msg.isUser) {
+                                buildList {
+                                    msg.imagePaths.forEach { p ->
+                                        imagePathToDataUri(p)?.let { add(it) }
+                                    }
+                                    val legacyB64 = msg.imageBase64?.trim()
+                                    if (!legacyB64.isNullOrEmpty()) {
+                                        add("data:image/png;base64,$legacyB64")
+                                    }
+                                }
+                            } else {
+                                emptyList()
+                            }
+
+                            if (dataUris.isNotEmpty()) {
+                                put(
+                                    "content",
+                                    buildJsonArray {
+                                        add(
+                                            buildJsonObject {
+                                                put("type", "text")
+                                                put("text", msg.content.ifBlank { "请解释圈出的内容" })
+                                            }
+                                        )
+                                        dataUris.forEach { uri ->
+                                            add(
+                                                buildJsonObject {
+                                                    put("type", "image_url")
+                                                    put(
+                                                        "image_url",
+                                                        buildJsonObject {
+                                                            put("url", uri)
+                                                        }
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                )
+                            } else {
+                                put("content", msg.content)
+                            }
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    private fun executePayload(config: AiConfig, payload: JsonObject): AiResult {
+        return try {
+            val url = AiConfig.sanitizeBaseUrl(config.baseUrl) + "/chat/completions"
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${config.apiKey.trim()}")
+                .header("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(JSON_MEDIA))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return AiResult.Err(
+                        message = friendlyError(response.code, body),
+                        detail = "HTTP ${response.code} · ${body.take(160)}"
+                    )
+                }
+                val content = extractContent(body)
+                if (content.isNullOrBlank()) {
+                    AiResult.Err("模型没有返回内容", body.take(160))
+                } else {
+                    AiResult.Ok(content.trim())
+                }
+            }
+        } catch (e: SocketTimeoutException) {
+            AppLog.w(TAG, "调用超时: ${e.message}")
+            AiResult.Err("等太久了，模型没有在 90 秒内回完", "可以重试一次，或换个更快的模型")
+        } catch (e: UnknownHostException) {
+            AppLog.w(TAG, "域名解析失败: ${e.message}")
+            AiResult.Err("连不上服务器", "检查网络，或看看接口地址是否填错")
+        } catch (e: IOException) {
+            AppLog.w(TAG, "网络错误: ${e.javaClass.simpleName}: ${e.message}")
+            AiResult.Err("网络请求失败", "${e.javaClass.simpleName}: ${e.message}")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            AppLog.w(TAG, "接口地址非法: ${e.message}")
+            AiResult.Err("接口地址格式不对", "请检查设置里的自定义接口地址")
+        } catch (e: Exception) {
+            AppLog.w(TAG, "调用异常: ${e.javaClass.simpleName}: ${e.message}")
+            AiResult.Err("调用出错了", "${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /**
      * 连通性测试：发一句最短的话，验证「Key 对不对、地址通不通、模型名存不存在」。
      *
      * maxTokens 压到 8：这一步只是为了看握手，不需要它真的写东西，省钱。
@@ -176,11 +335,18 @@ object AiClient {
         if (hint.isNullOrBlank()) base else "$base：${hint.take(60)}"
     }
 
-    /** 从 OpenAI 兼容响应里取 `choices[0].message.content` */
+    /** 从 OpenAI 兼容响应里取 `choices[0].message.content`（兼容字符串与多模态数组格式） */
     private fun extractContent(body: String): String? = runCatching {
-        json.parseToJsonElement(body).jsonObject["choices"]?.jsonArray
+        val contentEl = json.parseToJsonElement(body).jsonObject["choices"]?.jsonArray
             ?.firstOrNull()?.jsonObject
             ?.get("message")?.jsonObject
-            ?.get("content")?.jsonPrimitive?.content
+            ?.get("content") ?: return@runCatching null
+        when (contentEl) {
+            is JsonPrimitive -> contentEl.content
+            is JsonArray -> contentEl.mapNotNull { part ->
+                part.jsonObject["text"]?.jsonPrimitive?.content
+            }.joinToString("").takeIf { it.isNotBlank() }
+            else -> null
+        }
     }.getOrNull()
 }

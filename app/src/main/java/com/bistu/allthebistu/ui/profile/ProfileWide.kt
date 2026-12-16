@@ -38,8 +38,12 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +72,7 @@ import com.bistu.allthebistu.data.prefs.AppIconManager
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.CustomIconStore
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.wide.HyperHeroBanner
 import com.bistu.allthebistu.ui.wide.HyperIconBadge
@@ -77,6 +82,7 @@ import com.bistu.allthebistu.ui.wide.WideChip
 import com.bistu.allthebistu.ui.wide.WideHairline
 import com.bistu.allthebistu.ui.wide.WideSegmented
 import com.bistu.allthebistu.ui.wide.WideSettingRow
+import com.bistu.allthebistu.ui.wide.WideTabTransition
 import com.bistu.allthebistu.ui.wide.WideTagChip
 import com.bistu.allthebistu.ui.wide.WideTagKind
 import com.bistu.allthebistu.ui.wide.rememberWideTokens
@@ -89,12 +95,12 @@ internal enum class ProfileSection(
     val icon: ImageVector,
     val badgeColor: Color
 ) {
-    OVERVIEW("我的应用", "概览 版本 状态 信息 设备", Icons.Filled.Info, Color(0xFF8E95A2)),
-    APPEARANCE("外观与风格", "界面 风格 主题 壁纸 字体 图标 配色", Icons.Filled.Star, Color(0xFF2A7BF6)),
-    ACCOUNT("账号与同步", "教务 统一认证 超星 头像 昵称 登录", Icons.Filled.AccountCircle, Color(0xFF2889F5)),
-    SCHEDULE("课表与提醒", "课前 提醒 闹钟 日历 作业", Icons.Filled.Notifications, Color(0xFFFF9500)),
-    AI("AI 与接口", "DeepSeek 模型 密钥 API Key 隐私", Icons.Filled.Build, Color(0xFF7B61FF)),
-    DATA("数据与关于", "缓存 诊断 导出 快照 版本 开源", Icons.Filled.Settings, Color(0xFF28B485))
+    OVERVIEW("我的应用", "概览 版本 状态 信息 设备", MonoIcons.Info, Color.Transparent),
+    APPEARANCE("外观与风格", "界面 风格 主题 壁纸 字体 图标 配色", MonoIcons.Appearance, Color.Transparent),
+    ACCOUNT("账号与同步", "教务 统一认证 超星 头像 昵称 登录", MonoIcons.Account, Color.Transparent),
+    SCHEDULE("课表与提醒", "课前 提醒 闹钟 日历 作业", MonoIcons.Bell, Color.Transparent),
+    AI("AI 与接口", "DeepSeek 模型 密钥 API Key 隐私", MonoIcons.AiConfig, Color.Transparent),
+    DATA("数据与关于", "缓存 诊断 导出 快照 版本 开源", MonoIcons.Settings, Color.Transparent)
 }
 
 @Composable
@@ -120,6 +126,7 @@ internal fun ProfileWideScreen(
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpenAiSettings: () -> Unit,
+    onVisionModelChange: (String) -> Unit = {},
     onOpenReminders: () -> Unit,
     onExport: () -> Unit,
     onAbout: () -> Unit,
@@ -129,6 +136,7 @@ internal fun ProfileWideScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showWallpaper by remember { mutableStateOf(false) }
     var showAppIcons by remember { mutableStateOf(false) }
+    var showVisionDialog by remember { mutableStateOf(false) }
     val t = rememberWideTokens(isDark = isDark)
     val context = LocalContext.current
     val version = remember { wideVersionName(context) }
@@ -169,7 +177,7 @@ internal fun ProfileWideScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = MonoIcons.Search,
                     contentDescription = null,
                     tint = t.textMuted,
                     modifier = Modifier.size(18.dp)
@@ -220,7 +228,7 @@ internal fun ProfileWideScreen(
                     HyperNavRow(
                         item = ProfileSection.APPEARANCE,
                         selected = section == ProfileSection.APPEARANCE,
-                        trailingText = UiStyle.label(settings.uiStyle),
+                        trailingText = "iOS 液态玻璃",
                         onClick = { section = ProfileSection.APPEARANCE }
                     )
                 }
@@ -315,41 +323,71 @@ internal fun ProfileWideScreen(
                     Spacer(Modifier.height(56.dp))
                 }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    when (section) {
-                        ProfileSection.OVERVIEW -> {
-                            OverviewDetailContent(
-                                settings = settings,
-                                isLoggedIn = isLoggedIn,
-                                chaoxingLoggedIn = chaoxingLoggedIn,
-                                version = version,
-                                onJumpAppearance = { section = ProfileSection.APPEARANCE },
-                                onJumpAccount = { section = ProfileSection.ACCOUNT },
-                                onExport = onExport,
-                                onAbout = onAbout
-                            )
-                        }
-
-                        ProfileSection.APPEARANCE -> {
-                            WideSectionSubtitle("界面风格")
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                listOf(UiStyle.IOS, UiStyle.ORIGINAL, UiStyle.MINIMAL).forEach { style ->
-                                    StyleSwatchCard(
-                                        style = style,
-                                        isDark = isDark,
-                                        selected = settings.uiStyle == style,
-                                        onClick = { onUiStyleChange(style) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                WideTabTransition(targetState = section) { activeSection ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        when (activeSection) {
+                            ProfileSection.OVERVIEW -> {
+                                OverviewDetailContent(
+                                    settings = settings,
+                                    isLoggedIn = isLoggedIn,
+                                    chaoxingLoggedIn = chaoxingLoggedIn,
+                                    version = version,
+                                    onJumpAppearance = { section = ProfileSection.APPEARANCE },
+                                    onJumpAccount = { section = ProfileSection.ACCOUNT },
+                                    onExport = onExport,
+                                    onAbout = onAbout
+                                )
                             }
 
-                            WideSectionSubtitle("主题与显示", modifier = Modifier.padding(top = 6.dp))
+                            ProfileSection.APPEARANCE -> {
+                                WideSectionSubtitle("界面风格")
+                                // 平板宽屏统一保留「iOS 液态玻璃」唯一视觉语言（手机端风格设置不受影响）
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .wideCard(t)
+                                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    StyleSwatchCard(
+                                        style = UiStyle.IOS,
+                                        isDark = isDark,
+                                        selected = true,
+                                        onClick = { onUiStyleChange(UiStyle.IOS) },
+                                        modifier = Modifier.width(172.dp)
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "iOS 液态玻璃",
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = t.textPrimary
+                                            )
+                                            WideTagChip("平板统一风格", kind = WideTagKind.Normal)
+                                        }
+                                        Text(
+                                            text = "平板宽屏全页统一采用通透液态玻璃与黑白简笔图标体系，浅/深色跟随下方主题模式自动适配。",
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 19.sp,
+                                            color = t.textSecondary
+                                        )
+                                    }
+                                }
+
+                                WideSectionSubtitle("主题与显示", modifier = Modifier.padding(top = 6.dp))
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -542,6 +580,15 @@ internal fun ProfileWideScreen(
                                     WideChip(text = "更换", onClick = onOpenAiSettings)
                                 }
                                 WideSettingRow(
+                                    title = "视觉模型（圈画提问）",
+                                    subtitle = settings.visionModel.ifBlank { "未配置 · 用于笔记圈画提问" }
+                                ) {
+                                    WideChip(
+                                        text = if (settings.visionModel.isBlank()) "去配置" else "修改",
+                                        onClick = { showVisionDialog = true }
+                                    )
+                                }
+                                WideSettingRow(
                                     title = "隐私边界",
                                     subtitle = "待办与课表只在点「生成」时发给模型，其余数据不出本机"
                                 ) {}
@@ -589,6 +636,7 @@ internal fun ProfileWideScreen(
                             )
                         }
                     }
+                    }
                 }
             }
 
@@ -611,6 +659,75 @@ internal fun ProfileWideScreen(
             }
         }
     }
+
+    if (showVisionDialog) {
+        VisionModelDialog(
+            initial = settings.visionModel,
+            onDismiss = { showVisionDialog = false },
+            onSave = { model ->
+                onVisionModelChange(model)
+                showVisionDialog = false
+                Toast.makeText(
+                    context,
+                    if (model.isBlank()) "已清空视觉模型" else "已保存视觉模型：$model",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+}
+
+@Composable
+private fun VisionModelDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val t = rememberWideTokens()
+    var input by remember { mutableStateOf(initial) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("视觉模型（圈画提问）") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "用于笔记页「圈画提问」发送图片；沿用当前的接口地址与 API Key。",
+                    fontSize = 12.5.sp,
+                    color = t.textSecondary
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it.trim().take(80) },
+                    singleLine = true,
+                    placeholder = { Text("例如：qwen-vl-plus / gpt-4o") },
+                    textStyle = TextStyle(fontSize = 14.sp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = t.accent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(input.trim()) }) {
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            Row {
+                if (initial.isNotBlank() || input.isNotBlank()) {
+                    TextButton(onClick = { onSave("") }) {
+                        Text("清空")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("取消")
+                }
+            }
+        }
+    )
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -654,7 +771,7 @@ private fun OverviewDetailContent(
         )
         HyperKeyValueRow(
             title = "界面风格",
-            value = UiStyle.label(settings.uiStyle),
+            value = "iOS 液态玻璃",
             onClick = onJumpAppearance
         )
         HyperKeyValueRow(
@@ -812,7 +929,7 @@ private fun HyperAccountRow(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Filled.Person,
+                    imageVector = MonoIcons.Person,
                     contentDescription = null,
                     tint = if (isLoggedIn) t.accent else t.textMuted,
                     modifier = Modifier.size(24.dp)
@@ -868,7 +985,8 @@ private fun HyperNavRow(
     ) {
         HyperIconBadge(
             icon = item.icon,
-            backgroundColor = item.badgeColor,
+            backgroundColor = t.pill,
+            iconTint = if (selected) t.textPrimary else t.textSecondary,
             size = 30.dp
         )
         Spacer(Modifier.width(14.dp))

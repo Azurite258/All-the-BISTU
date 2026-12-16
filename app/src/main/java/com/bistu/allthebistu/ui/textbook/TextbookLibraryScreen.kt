@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.OutlinedTextField
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -130,7 +131,7 @@ fun TextbookLibraryScreen(
         ) {
             if (showBack) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "返回", tint = colors.onBackground)
+                    Icon(MonoIcons.ArrowBack, contentDescription = "返回", tint = colors.onBackground)
                 }
             }
             Text(
@@ -297,7 +298,7 @@ private fun TextbookWideBody(
             placeholder = { Text("搜索书名或课程…", fontSize = 13.sp) },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Default.Search,
+                    imageVector = MonoIcons.Search,
                     contentDescription = null,
                     tint = colors.onSurfaceVariant
                 )

@@ -1,6 +1,7 @@
 package com.bistu.allthebistu.ui.schedule
 
 import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -269,7 +270,7 @@ fun CourseDetailSheet(
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 InfoLine(
-                    icon = { Icon(Icons.Default.DateRange, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp)) },
+                    icon = { Icon(MonoIcons.Calendar, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp)) },
                     text = weekRangeText(course)
                 )
                 InfoLine(
@@ -285,14 +286,14 @@ fun CourseDetailSheet(
                     trailing = courseTimeRange(course)
                 )
                 InfoLine(
-                    icon = { Icon(Icons.Default.Place, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp)) },
+                    icon = { Icon(MonoIcons.Location, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp)) },
                     text = buildString {
                         append(course.room.ifBlank { "未安排教室" })
                         if (course.campus.isNotBlank()) append("（${course.campus}）")
                     }
                 )
                 InfoLine(
-                    icon = { Icon(Icons.Default.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp)) },
+                    icon = { Icon(MonoIcons.Person, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp)) },
                     text = course.teacher.ifBlank { "未标注教师" }
                 )
 

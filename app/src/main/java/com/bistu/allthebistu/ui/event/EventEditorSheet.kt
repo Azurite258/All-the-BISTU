@@ -1,6 +1,7 @@
 package com.bistu.allthebistu.ui.event
 
 import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -450,7 +451,7 @@ private fun SettingRow(
 @Composable
 private fun Chevron() {
     Icon(
-        imageVector = Icons.Default.KeyboardArrowRight,
+        imageVector = MonoIcons.ChevronRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
         modifier = Modifier.size(18.dp)

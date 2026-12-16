@@ -1,6 +1,9 @@
 package com.bistu.allthebistu.ui.adaptive
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -21,14 +24,22 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.bistu.allthebistu.ui.wide.WideMotion
+import com.bistu.allthebistu.ui.wide.rememberWideMotionEnabled
+import com.bistu.allthebistu.ui.wide.rememberWideTokens
 
 /**
  * 扁平贴右侧的宽度：设计稿给 400dp。
@@ -80,7 +91,7 @@ fun AdaptiveSheet(
         return
     }
 
-    // 平板：右侧悬浮面板。遮罩 + 面板，点遮罩关闭，返回键由 Dialog 处理。
+    // 平板：右侧悬浮液态玻璃面板，带平滑淡入 + 弹簧侧滑入场动效。
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -90,12 +101,25 @@ fun AdaptiveSheet(
         )
     ) {
         val scrim = remember { MutableInteractionSource() }
+        val isExpanded = currentWindowWidthClass().isExpanded
+        val t = rememberWideTokens()
+        val motionEnabled = rememberWideMotionEnabled()
+        var shown by remember { mutableStateOf(!motionEnabled) }
+        LaunchedEffect(Unit) { shown = true }
+        val progress by animateFloatAsState(
+            targetValue = if (shown) 1f else 0f,
+            animationSpec = if (motionEnabled) WideMotion.springFluid() else tween(0),
+            label = "sideSheetIn"
+        )
+        val panelColor = if (isExpanded) t.cardSolid.copy(alpha = 0.96f) else containerColor
+        val panelShape = RoundedCornerShape(22.dp)
+
         Box(modifier = Modifier.fillMaxSize().imePadding()) {
-            // 遮罩：点击关闭。不用 ripple，遮罩上出现水波很怪。
+            // 遮罩：随弹簧柔顺渐显，点击关闭。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.30f))
+                    .background(Color.Black.copy(alpha = 0.30f * progress.coerceIn(0f, 1f)))
                     .clickable(
                         interactionSource = scrim,
                         indication = null,
@@ -108,11 +132,19 @@ fun AdaptiveSheet(
                     .fillMaxHeight()
                     .padding(12.dp)
                     .widthIn(max = SideSheetWidth)
-                    .width(SideSheetWidth),
-                shape = RoundedCornerShape(22.dp),
-                color = containerColor,
+                    .width(SideSheetWidth)
+                    .graphicsLayer {
+                        translationX = (1f - progress) * 140f
+                        alpha = progress.coerceIn(0f, 1f)
+                    }
+                    .then(
+                        if (isExpanded) Modifier.border(0.75.dp, t.cardBorder, panelShape)
+                        else Modifier
+                    ),
+                shape = panelShape,
+                color = panelColor,
                 contentColor = contentColor,
-                shadowElevation = 18.dp
+                shadowElevation = 20.dp
             ) {
                 Column(
                     modifier = Modifier
