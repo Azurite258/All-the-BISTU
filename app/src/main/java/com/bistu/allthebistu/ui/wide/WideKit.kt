@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,19 +44,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.glassEdge
 
 /**
- * 平板宽屏（Expanded，≥840dp）唯一视觉规范令牌 —— **iOS 液态玻璃（Liquid Glass）**。
+ * 平板宽屏（Expanded，≥840dp）唯一 Apple / iPadOS Liquid Glass 设计令牌。
  *
- * 设计体系摘要：
- * - **唯一风格**：平板宽屏不再分散为多套风格，无论 `settings.uiStyle` 存何值，宽屏层统一按
- *   iOS 液态玻璃浅/深色渲染（手机端与全局枚举完全保留不动）。
- * - **层次**：雾冷通透画布（浅 `#EEF2F8` / 深 `#090B10`）+ 极克制三层极光柔晕 +
- *   高通透玻璃卡片（`22dp` 圆角、上沿镜面高光棱线、柔和环境投影）。
- * - **排版**：页标题 `26–28sp`、卡片标题 `18–20sp`、正文 `14–15sp`、辅助 `12–13sp`，关键数值启用等宽 `tnum`。
- * - **动效**：按钮/胶囊/开关统一接入 [widePressScale] 物理微缩回弹与颜色缓动。
+ * 严格遵循 Apple HIG Materials 材质分层：
+ * - **内容层（Content Layer）**：纯净系统分组底（浅 `#F2F2F7` / 深 `#000000`）+
+ *   Inset Grouped 纯色面（浅 `#FFFFFF` / 深 `#1C1C1E`）+ 全铺画布（浅 `#FFFFFF` / 深 `#1C1C1E`）。
+ *   内容层不用玻璃、不堆叠厚重描边。
+ * - **控制层（Control / Chrome Layer）**：Liquid Glass 悬浮胶囊与圆形按钮（半透明玻璃渐变 +
+ *   极细顶部镜面高光棱线 + 柔和环境影），用于工具栏、导航滑块、输入胶囊、浮窗与弹出浮层。
+ * - **色彩与字阶**：中性黑白灰为主，系统强调蓝（`#007AFF` / `#0A84FF`）极度克制，数值全等宽 `tnum`。
  */
 data class WideTokens(
     val style: Int,
@@ -62,6 +65,14 @@ data class WideTokens(
     val pageBg: Color,
     val cardSolid: Color,
     val cardGlass: Color,
+    val noteCanvasBg: Color,
+    val aiPaneBg: Color,
+    val userBubbleBg: Color,
+    val userBubbleText: Color,
+    val glassFillTop: Color,
+    val glassFillBottom: Color,
+    val glassElevatedTop: Color,
+    val glassElevatedBottom: Color,
     val cardBorder: Color,
     val cardShadow: Color,
     val railBg: Color,
@@ -91,90 +102,106 @@ data class WideTokens(
     val cardPad: Dp,
     val cardGap: Dp
 ) {
-    val cardRadius: Dp = 22.dp
+    val cardRadius: Dp = 18.dp
+    val floatRadius: Dp = 26.dp
     val railRadius: Dp = 16.dp
-    val pagePad: Dp = 20.dp
+    val pagePad: Dp = 24.dp
     val isIos: Boolean get() = true
     val isMinimal: Boolean get() = false
     val isGlass: Boolean get() = true
 }
 
 /**
- * 宽屏唯一视觉令牌工厂：始终输出 iOS 液态玻璃（浅色 / 深色）。
- * 保留 `style` 参数仅用于兼容既有调用签名。
+ * 宽屏唯一令牌工厂：无论历史 `settings.uiStyle` 存何值，宽屏始终输出 Apple / iPadOS Liquid Glass（浅 / 深）。
  */
 @Suppress("UNUSED_PARAMETER")
 fun wideTokens(style: Int, isDark: Boolean): WideTokens = if (isDark) {
     WideTokens(
         style = UiStyle.IOS,
         isDark = true,
-        pageBg = Color(0xFF090B10),
-        cardSolid = Color(0xFF1A1D25),
-        cardGlass = Color(0xE81A1D25),
-        cardBorder = Color(0x1CFFFFFF),
-        cardShadow = Color(0x40000000),
-        railBg = Color(0xE610131A),
-        railBorder = Color(0x16FFFFFF),
-        railIndBg = Color(0xFF222A3A),
-        railIndBorder = Color(0x3893C5FD),
-        railIndShadow = Color(0x28000000),
-        railIndText = Color(0xFF93C5FD),
-        accent = Color(0xFF4F8BFF),
-        accentSoft = Color(0xFF1A2842),
-        accentText = Color(0xFF93C5FD),
+        pageBg = Color(0xFF000000),
+        cardSolid = Color(0xFF1C1C1E),
+        cardGlass = Color(0xCC242426),
+        noteCanvasBg = Color(0xFF1C1C1E),
+        aiPaneBg = Color(0xFF000000),
+        userBubbleBg = Color(0xFF262629),
+        userBubbleText = Color(0xFFF5F5F7),
+        glassFillTop = Color(0xBA2E2E32),
+        glassFillBottom = Color(0xA6202024),
+        glassElevatedTop = Color(0xEB26262A),
+        glassElevatedBottom = Color(0xE01A1A1E),
+        cardBorder = Color(0x1EFFFFFF),
+        cardShadow = Color(0x4D000000),
+        railBg = Color(0xFF0A0A0C),
+        railBorder = Color(0x18FFFFFF),
+        railIndBg = Color(0xFF262629),
+        railIndBorder = Color(0x28FFFFFF),
+        railIndShadow = Color(0x33000000),
+        railIndText = Color(0xFFFFFFFF),
+        accent = Color(0xFF0A84FF),
+        accentSoft = Color(0x240A84FF),
+        accentText = Color(0xFF409CFF),
         onAccent = Color.White,
-        danger = Color(0xFFFCA5A5),
-        dangerSoft = Color(0x28F87171),
-        ok = Color(0xFF6EE7B7),
-        okSoft = Color(0x2634D399),
-        textPrimary = Color(0xFFF5F7FA),
-        textSecondary = Color(0xFFB4B9C6),
-        textMuted = Color(0xFF8890A0),
-        divider = Color(0x18FFFFFF),
-        pill = Color(0xFF242833),
-        rowSelected = Color(0xFF252A36),
-        searchBg = Color(0xFF20242F),
-        gridLine = Color(0x14FFFFFF),
-        innerRadius = 14.dp,
+        danger = Color(0xFFFF6961),
+        dangerSoft = Color(0x1FFF453A),
+        ok = Color(0xFF30D158),
+        okSoft = Color(0x1F30D158),
+        textPrimary = Color(0xFFFFFFFF),
+        textSecondary = Color(0xA8EBEBF5),
+        textMuted = Color(0xFF8E8E93),
+        divider = Color(0x22FFFFFF),
+        pill = Color(0xFF2C2C2E),
+        rowSelected = Color(0xFF2C2C2E),
+        searchBg = Color(0xFF1C1C1E),
+        gridLine = Color(0x16FFFFFF),
+        innerRadius = 12.dp,
         courseRadius = 12.dp,
         cardPad = 20.dp,
-        cardGap = 14.dp
+        cardGap = 16.dp
     )
 } else {
     WideTokens(
         style = UiStyle.IOS,
         isDark = false,
-        pageBg = Color(0xFFEEF2F8),
+        pageBg = Color(0xFFF2F2F7),
         cardSolid = Color(0xFFFFFFFF),
-        cardGlass = Color(0xEEFFFFFF),
-        cardBorder = Color(0x120F172A),
-        cardShadow = Color(0x100F172A),
-        railBg = Color(0xE8F3F6FB),
-        railBorder = Color(0x140F172A),
+        cardGlass = Color(0xD1FFFFFF),
+        noteCanvasBg = Color(0xFFFFFFFF),
+        aiPaneBg = Color(0xFFF5F5F7),
+        userBubbleBg = Color(0xFFE9E9EE),
+        userBubbleText = Color(0xFF111111),
+        glassFillTop = Color(0xD6FFFFFF),
+        glassFillBottom = Color(0xB8F5F5F8),
+        glassElevatedTop = Color(0xF5FFFFFF),
+        glassElevatedBottom = Color(0xEAF5F5F8),
+        cardBorder = Color(0x12000000),
+        cardShadow = Color(0x14000000),
+        railBg = Color(0xFFF7F7FA),
+        railBorder = Color(0x12000000),
         railIndBg = Color(0xFFFFFFFF),
-        railIndBorder = Color(0x160F172A),
-        railIndShadow = Color(0x120F172A),
-        railIndText = Color(0xFF1D4ED8),
-        accent = Color(0xFF2563EB),
-        accentSoft = Color(0xFFE8F0FE),
-        accentText = Color(0xFF1D4ED8),
+        railIndBorder = Color(0x14000000),
+        railIndShadow = Color(0x14000000),
+        railIndText = Color(0xFF000000),
+        accent = Color(0xFF007AFF),
+        accentSoft = Color(0x18007AFF),
+        accentText = Color(0xFF007AFF),
         onAccent = Color.White,
-        danger = Color(0xFFDC2626),
-        dangerSoft = Color(0x18DC2626),
-        ok = Color(0xFF059669),
-        okSoft = Color(0x1810B981),
-        textPrimary = Color(0xFF111827),
-        textSecondary = Color(0xFF4B5563),
-        textMuted = Color(0xFF7C8596),
-        divider = Color(0x140F172A),
-        pill = Color(0xFFEAF0F7),
-        rowSelected = Color(0xFFE5ECF6),
-        searchBg = Color(0xFFE6ECF5),
-        gridLine = Color(0x100F172A),
-        innerRadius = 14.dp,
+        danger = Color(0xFFD93025),
+        dangerSoft = Color(0x14D93025),
+        ok = Color(0xFF188038),
+        okSoft = Color(0x14188038),
+        textPrimary = Color(0xFF000000),
+        textSecondary = Color(0x993C3C43),
+        textMuted = Color(0xFF8E8E93),
+        divider = Color(0x16000000),
+        pill = Color(0xFFE8E8ED),
+        rowSelected = Color(0xFFE5E5EA),
+        searchBg = Color(0xFFE5E5EA),
+        gridLine = Color(0x10000000),
+        innerRadius = 12.dp,
         courseRadius = 12.dp,
         cardPad = 20.dp,
-        cardGap = 14.dp
+        cardGap = 16.dp
     )
 }
 
@@ -184,76 +211,253 @@ fun rememberWideTokens(isDark: Boolean = MaterialTheme.colorScheme.background.lu
 }
 
 /**
- * 宽屏页面底层：iOS 液态玻璃专属画布底色 + 三层极克制柔彩极光微晕。
+ * 内容层纯净底色（iPadOS Content First）：
+ * 去掉花哨的大面积彩斑光晕，让内容、字重、留白和悬浮 Liquid Glass 控件自然成为视觉主角。
  */
 @Composable
 fun WideBackdrop(modifier: Modifier = Modifier) {
     val t = rememberWideTokens()
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(color = t.pageBg)
-        val w = size.width
-        val h = size.height
-        fun glow(cx: Float, cy: Float, radius: Float, color: Color, end: Float) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(0f to color, end to Color.Transparent),
-                    center = Offset(cx, cy),
-                    radius = radius
-                )
-            )
-        }
-        if (t.isDark) {
-            glow(w * 0.14f, h * 0.04f, 660.dp.toPx(), Color(0xFF1D4ED8).copy(alpha = 0.17f), 0.68f)
-            glow(w * 0.90f, h * 0.22f, 600.dp.toPx(), Color(0xFF6D28D9).copy(alpha = 0.13f), 0.64f)
-            glow(w * 0.48f, h * 0.98f, 620.dp.toPx(), Color(0xFF0F766E).copy(alpha = 0.11f), 0.62f)
-        } else {
-            glow(w * 0.12f, h * 0.02f, 680.dp.toPx(), Color(0xFF93C5FD).copy(alpha = 0.22f), 0.66f)
-            glow(w * 0.94f, h * 0.24f, 620.dp.toPx(), Color(0xFFFBCFE8).copy(alpha = 0.20f), 0.64f)
-            glow(w * 0.44f, h * 1.02f, 640.dp.toPx(), Color(0xFFA7F3D0).copy(alpha = 0.16f), 0.62f)
-        }
-    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(t.pageBg)
+    )
 }
 
-/** 画布用颜色：当前宽屏液态玻璃页面底色 */
 @Composable
 fun widePageBackground(): Color = rememberWideTokens().pageBg
 
 /**
- * iOS 液态玻璃宽屏卡片：22dp 流畅圆角、高通透半透明玻璃面、上沿镜面高光棱线、克制环境阴影。
+ * **内容层（Inset Grouped）表面**：纯色分组容器，靠背景色差建立层级，不加厚重描边、不用玻璃材质。
  */
 @Composable
 fun Modifier.wideCard(
     t: WideTokens = rememberWideTokens(),
     shape: Shape = RoundedCornerShape(t.cardRadius),
-    color: Color = t.cardGlass
+    color: Color = t.cardSolid
 ): Modifier {
     return this
+        .then(
+            if (!t.isDark) {
+                Modifier.shadow(
+                    elevation = 1.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = Color(0x0A000000),
+                    spotColor = Color(0x0C000000)
+                )
+            } else Modifier
+        )
+        .clip(shape)
+        .background(color)
+}
+
+/**
+ * **控制层（Liquid Glass）表面**：严格只用于悬浮工具胶囊、圆形控制钮、输入胶囊、浮窗与弹出菜单。
+ *
+ * 高性能 Compose 实现（不每帧大范围模糊，保证 60fps 流畅）：
+ * 柔和环境影 → 垂直微高光半透明玻璃渐变 → 顶部 0.75dp 镜面高光棱线。
+ */
+@Composable
+fun Modifier.appleGlass(
+    t: WideTokens = rememberWideTokens(),
+    shape: Shape = RoundedCornerShape(999.dp),
+    elevated: Boolean = false
+): Modifier {
+    val top = if (elevated) t.glassElevatedTop else t.glassFillTop
+    val bottom = if (elevated) t.glassElevatedBottom else t.glassFillBottom
+    val elevation = if (elevated) (if (t.isDark) 22.dp else 16.dp) else (if (t.isDark) 12.dp else 10.dp)
+    return this
         .shadow(
-            elevation = if (t.isDark) 4.dp else 3.dp,
+            elevation = elevation,
             shape = shape,
             clip = false,
             ambientColor = t.cardShadow,
             spotColor = t.cardShadow
         )
         .clip(shape)
-        .background(color)
+        .background(Brush.verticalGradient(listOf(top, bottom)))
         .glassEdge(
             shape = shape,
-            topAlpha = if (t.isDark) 0.16f else 0.85f,
-            edgeAlpha = if (t.isDark) 0.04f else 0.22f,
-            strokeWidth = 0.8.dp
+            topAlpha = if (t.isDark) 0.16f else 0.88f,
+            edgeAlpha = if (t.isDark) 0.05f else 0.12f,
+            strokeWidth = 0.5.dp
         )
 }
 
 /**
- * 顶部柔和极光 Hero 顶栏（液态玻璃氛围渐变）。
+ * iPadOS 26 语义分组悬浮玻璃胶囊：多个相关控制钮共享同一块圆角胶囊玻璃底面。
+ */
+@Composable
+fun AppleGlassGroup(
+    modifier: Modifier = Modifier,
+    height: Dp = 44.dp,
+    horizontalPadding: Dp = 4.dp,
+    spacing: Dp = 2.dp,
+    content: @Composable RowScope.() -> Unit
+) {
+    val t = rememberWideTokens()
+    Row(
+        modifier = modifier
+            .height(height)
+            .appleGlass(t = t, shape = RoundedCornerShape(999.dp), elevated = false)
+            .padding(horizontal = horizontalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        content = content
+    )
+}
+
+/**
+ * Apple / iPadOS 圆形单色线条图标按钮。
+ *
+ * - `standaloneGlass = true`：独立悬浮 Liquid Glass 圆钮（如独立返回钮、圆形 AI 钮、圆形 + 钮）
+ * - `standaloneGlass = false`：放进 [AppleGlassGroup] 内部，与同组按钮共享玻璃底面
+ * - `prominent = true`：主行动突出态（浅色纯黑底白图标 / 深色纯白底黑图标，对标参考图发送钮）
+ */
+@Composable
+fun AppleCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    prominent: Boolean = false,
+    standaloneGlass: Boolean = false,
+    enabled: Boolean = true,
+    size: Dp = 38.dp,
+    iconSize: Dp = 19.dp,
+    tintOverride: Color? = null
+) {
+    val t = rememberWideTokens()
+    val prominentBg = if (t.isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+    val prominentFg = if (t.isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
+
+    val innerBg by animateColorAsState(
+        targetValue = when {
+            prominent -> if (enabled) prominentBg else prominentBg.copy(alpha = 0.22f)
+            selected -> if (t.isDark) Color(0x2EFFFFFF) else Color(0x16000000)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(150),
+        label = "appleCircleBg"
+    )
+    val fg = tintOverride ?: when {
+        prominent -> prominentFg
+        selected -> t.textPrimary
+        else -> t.textPrimary.copy(alpha = 0.90f)
+    }
+
+    Box(
+        modifier = modifier
+            .widePressScale(enabled = enabled, pressedScale = 0.91f)
+            .size(size)
+            .then(
+                if (standaloneGlass && !prominent) {
+                    Modifier.appleGlass(t = t, shape = CircleShape, elevated = false)
+                } else {
+                    Modifier.clip(CircleShape)
+                }
+            )
+            .background(innerBg)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) fg else t.textPrimary.copy(alpha = 0.28f),
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
+ * 内嵌式极简提示 / 错误行：用小图标 + 小号灰/灰红字替代高饱和红/蓝大框。
+ */
+@Composable
+fun AppleInlineNotice(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = MonoIcons.Warning,
+    isError: Boolean = false,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val t = rememberWideTokens()
+    val tint = if (isError) t.danger else t.textSecondary
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.padding(top = 1.dp).size(15.dp)
+        )
+        Text(
+            text = text,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            color = tint,
+            modifier = Modifier.weight(1f)
+        )
+        if (actionText != null && onAction != null) {
+            Text(
+                text = actionText,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = t.accentText,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
+    }
+}
+
+/**
+ * iPadOS Split View 风格分屏中缝：0.5dp 极细线 + 居中微型 4×34dp 胶囊指示条。
+ */
+@Composable
+fun AppleSplitDivider(modifier: Modifier = Modifier) {
+    val t = rememberWideTokens()
+    Box(
+        modifier = modifier
+            .width(10.dp)
+            .fillMaxHeight(),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(0.5.dp)
+                .fillMaxHeight()
+                .background(t.divider)
+        )
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(34.dp)
+                .clip(CircleShape)
+                .background(t.textMuted.copy(alpha = 0.42f))
+        )
+    }
+}
+
+/**
+ * 「我的」页顶部简洁 Hero（iPadOS 柔和中性渐变，去除了高饱和彩虹光斑）。
  */
 @Composable
 fun HyperHeroBanner(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    height: Dp = 200.dp
+    height: Dp = 180.dp
 ) {
     val t = rememberWideTokens()
     Box(
@@ -266,36 +470,12 @@ fun HyperHeroBanner(
             val w = size.width
             val h = size.height
             drawRect(color = t.pageBg)
-
-            fun blob(cx: Float, cy: Float, radius: Float, color: Color) {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colorStops = arrayOf(0f to color, 0.72f to color.copy(alpha = 0.18f), 1f to Color.Transparent),
-                        center = Offset(cx, cy),
-                        radius = radius
-                    )
-                )
-            }
-
-            if (t.isDark) {
-                blob(w * 0.22f, h * 0.28f, w * 0.56f, Color(0xFF3B4CCA).copy(alpha = 0.42f))
-                blob(w * 0.78f, h * 0.24f, w * 0.54f, Color(0xFF9D4EDD).copy(alpha = 0.34f))
-                blob(w * 0.55f, h * 0.62f, w * 0.50f, Color(0xFF1D4ED8).copy(alpha = 0.26f))
-            } else {
-                blob(w * 0.20f, h * 0.22f, w * 0.62f, Color(0xFFB7C6FF).copy(alpha = 0.78f))
-                blob(w * 0.78f, h * 0.18f, w * 0.58f, Color(0xFFF6C1E3).copy(alpha = 0.72f))
-                blob(w * 0.88f, h * 0.66f, w * 0.48f, Color(0xFFD6EEFF).copy(alpha = 0.68f))
-                blob(w * 0.46f, h * 0.52f, w * 0.46f, Color(0xFFE0D4FF).copy(alpha = 0.52f))
-            }
-
+            val tint = if (t.isDark) Color(0xFF0A84FF).copy(alpha = 0.14f) else Color(0xFF007AFF).copy(alpha = 0.08f)
             drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.58f to Color.Transparent,
-                        0.88f to t.pageBg.copy(alpha = 0.78f),
-                        1.0f to t.pageBg
-                    )
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(0f to tint, 1f to Color.Transparent),
+                    center = Offset(w * 0.5f, h * 0.25f),
+                    radius = w * 0.55f
                 )
             )
         }
@@ -306,8 +486,8 @@ fun HyperHeroBanner(
         ) {
             Text(
                 text = title,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp,
                 color = t.textPrimary,
                 textAlign = TextAlign.Center
@@ -316,9 +496,11 @@ fun HyperHeroBanner(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = t.textSecondary,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        color = t.textMuted,
+                        fontFeatureSettings = "tnum"
+                    ),
                     textAlign = TextAlign.Center
                 )
             }
@@ -326,9 +508,7 @@ fun HyperHeroBanner(
     }
 }
 
-/**
- * 设置左侧列表图标容器：30dp 圆角矩形中性单色底 + 黑白简笔线框图标。
- */
+/** 设置左侧列表图标容器：极简中性单色线框图标 */
 @Composable
 fun HyperIconBadge(
     icon: ImageVector,
@@ -340,7 +520,7 @@ fun HyperIconBadge(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(backgroundColor),
         contentAlignment = Alignment.Center
     ) {
@@ -348,7 +528,7 @@ fun HyperIconBadge(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(size * 0.58f)
+            modifier = Modifier.size(size * 0.60f)
         )
     }
 }
@@ -385,7 +565,7 @@ fun HyperSpecItem(
     }
 }
 
-/** 键值对设置行：54dp 舒展行高 */
+/** iPadOS Inset Grouped 键值对行：52dp 舒展行高 */
 @Composable
 fun HyperKeyValueRow(
     title: String,
@@ -398,7 +578,7 @@ fun HyperKeyValueRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
+            .heightIn(min = 52.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -407,7 +587,7 @@ fun HyperKeyValueRow(
         Text(
             text = title,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Normal,
             color = t.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -430,11 +610,11 @@ fun HyperKeyValueRow(
                 )
             }
             if (showChevron) {
-                Text(
-                    text = "›",
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = t.textMuted.copy(alpha = 0.65f)
+                Icon(
+                    imageVector = MonoIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = t.textMuted.copy(alpha = 0.65f),
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -447,7 +627,7 @@ fun WideSubTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         fontSize = 12.5.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         color = t.textMuted,
         modifier = modifier
     )
@@ -483,27 +663,30 @@ fun WideHairline(modifier: Modifier = Modifier) {
     )
 }
 
-/** 液态玻璃柔和小按钮：支持按压微缩放、可选简笔前导图标 */
+/**
+ * 胶囊按钮（iPadOS 风格）：
+ * `primary = true` 仅用克制中性反色或系统蓝，全胶囊圆角 + 按压物理微缩。
+ */
 @Composable
 fun WideChip(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
-    height: Dp = 32.dp,
+    height: Dp = 34.dp,
     enabled: Boolean = true,
     color: Color? = null,
     leadingIcon: ImageVector? = null
 ) {
     val t = rememberWideTokens()
-    val shape = RoundedCornerShape(11.dp)
+    val shape = RoundedCornerShape(999.dp)
     val bg by animateColorAsState(
         targetValue = if (primary) t.accent else t.pill,
         animationSpec = tween(160),
         label = "chipBg"
     )
     val fg = color ?: if (primary) t.onAccent else t.textPrimary
-    val contentColor = if (enabled) fg else fg.copy(alpha = 0.38f)
+    val contentColor = if (enabled) fg else fg.copy(alpha = 0.36f)
 
     Row(
         modifier = modifier
@@ -512,7 +695,7 @@ fun WideChip(
             .clip(shape)
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (leadingIcon != null) 10.dp else 12.dp),
+            .padding(horizontal = if (leadingIcon != null) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -535,7 +718,7 @@ fun WideChip(
     }
 }
 
-/** 液态玻璃图标按钮：用于工具栏、浮窗顶栏与输入区动作，自带按压弹簧 */
+/** 轻量图标按钮（用于列表卡片与次级操作） */
 @Composable
 fun WideIconButton(
     icon: ImageVector,
@@ -546,11 +729,10 @@ fun WideIconButton(
     primary: Boolean = false,
     enabled: Boolean = true,
     size: Dp = 34.dp,
-    iconSize: Dp = 17.dp,
+    iconSize: Dp = 18.dp,
     tintOverride: Color? = null
 ) {
     val t = rememberWideTokens()
-    val shape = RoundedCornerShape(11.dp)
     val bg by animateColorAsState(
         targetValue = when {
             primary -> t.accent
@@ -567,9 +749,9 @@ fun WideIconButton(
     }
     Box(
         modifier = modifier
-            .widePressScale(enabled = enabled, pressedScale = 0.93f)
+            .widePressScale(enabled = enabled, pressedScale = 0.92f)
             .size(size)
-            .clip(shape)
+            .clip(CircleShape)
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -577,7 +759,7 @@ fun WideIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (enabled) fg else fg.copy(alpha = 0.35f),
+            tint = if (enabled) fg else fg.copy(alpha = 0.34f),
             modifier = Modifier.size(iconSize)
         )
     }
@@ -585,20 +767,20 @@ fun WideIconButton(
 
 enum class WideTagKind { Normal, Urgent, Ok }
 
-/** 小标签：柔和圆角胶囊 */
+/** 小标签：柔和低饱和胶囊 */
 @Composable
 fun WideTagChip(text: String, modifier: Modifier = Modifier, kind: WideTagKind = WideTagKind.Normal) {
     val t = rememberWideTokens()
     val (bg, fg) = when (kind) {
-        WideTagKind.Normal -> t.accentSoft to t.accentText
+        WideTagKind.Normal -> t.pill to t.textSecondary
         WideTagKind.Urgent -> t.dangerSoft to t.danger
         WideTagKind.Ok -> t.okSoft to t.ok
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .padding(horizontal = 9.dp, vertical = 3.5.dp),
+            .padding(horizontal = 10.dp, vertical = 3.5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -615,7 +797,7 @@ fun WideTagChip(text: String, modifier: Modifier = Modifier, kind: WideTagKind =
     }
 }
 
-/** 筛选/开关胶囊：带平滑颜色过渡与按压微缩 */
+/** 筛选/建议胶囊：克制中性选中态 */
 @Composable
 fun WideFilterPill(
     text: String,
@@ -625,14 +807,16 @@ fun WideFilterPill(
     leadingIcon: ImageVector? = null
 ) {
     val t = rememberWideTokens()
-    val shape = RoundedCornerShape(99.dp)
+    val shape = RoundedCornerShape(999.dp)
+    val selectedBg = if (t.isDark) Color(0xFFF5F5F7) else Color(0xFF111111)
+    val selectedFg = if (t.isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
     val bg by animateColorAsState(
-        targetValue = if (selected) t.accent else t.pill,
+        targetValue = if (selected) selectedBg else t.pill,
         animationSpec = tween(160),
         label = "filterPillBg"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) t.onAccent else t.textSecondary,
+        targetValue = if (selected) selectedFg else t.textSecondary,
         animationSpec = tween(160),
         label = "filterPillFg"
     )
@@ -642,7 +826,7 @@ fun WideFilterPill(
             .clip(shape)
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 13.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -665,7 +849,7 @@ fun WideFilterPill(
     }
 }
 
-/** 统一空态组件（单色简笔图标圆徽 + 主副文案 + 可选主行动按钮） */
+/** 极简 Apple 风格居中空态（单色简笔图标 + 一句话 + 可选轻量行动按钮） */
 @Composable
 fun WideEmptyState(
     icon: ImageVector,
@@ -682,25 +866,16 @@ fun WideEmptyState(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(horizontal = 24.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(t.pill)
-                    .border(0.75.dp, t.cardBorder, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = t.textSecondary,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = t.textMuted,
+                modifier = Modifier.size(34.dp)
+            )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = title,
-                fontSize = 17.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = t.textPrimary,
                 textAlign = TextAlign.Center
@@ -713,7 +888,7 @@ fun WideEmptyState(
                 textAlign = TextAlign.Center
             )
             if (actionText != null && onAction != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 WideChip(
                     text = actionText,
                     primary = true,
@@ -731,7 +906,7 @@ fun WideProgress(
     fraction: Float,
     modifier: Modifier = Modifier,
     color: Color? = null,
-    height: Dp = 6.dp
+    height: Dp = 5.dp
 ) {
     val t = rememberWideTokens()
     val pct = fraction.coerceIn(0f, 1f)
@@ -739,14 +914,14 @@ fun WideProgress(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(99.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(t.pill)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(pct)
                 .height(height)
-                .clip(RoundedCornerShape(99.dp))
+                .clip(RoundedCornerShape(999.dp))
                 .background(color ?: t.accent)
         )
     }
@@ -769,7 +944,7 @@ fun WideFieldBox(
         modifier = modifier
             .then(if (boxHeight != null) Modifier.height(boxHeight) else Modifier)
             .clip(shape)
-            .background(t.pill)
+            .background(t.pill.copy(alpha = 0.65f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center
     ) {
@@ -789,7 +964,7 @@ fun WideFieldBox(
     }
 }
 
-/** 柔和液态玻璃分段控件：选中项纯白微浮 + 平滑颜色过渡 */
+/** iPadOS 风格分段控件：胶囊轨道 + 纯色微浮选中块 */
 @Composable
 fun <T> WideSegmented(
     options: List<Pair<String, T>>,
@@ -798,7 +973,7 @@ fun <T> WideSegmented(
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
-    val outer = RoundedCornerShape(12.dp)
+    val outer = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
             .clip(outer)
@@ -809,7 +984,7 @@ fun <T> WideSegmented(
     ) {
         options.forEach { (label, value) ->
             val active = value == selected
-            val itemShape = RoundedCornerShape(9.dp)
+            val itemShape = RoundedCornerShape(999.dp)
             val textColor by animateColorAsState(
                 targetValue = if (active) t.textPrimary else t.textSecondary,
                 animationSpec = tween(150),
@@ -821,8 +996,8 @@ fun <T> WideSegmented(
                     .clip(itemShape)
                     .then(
                         if (active) Modifier
-                            .shadow(1.5.dp, itemShape, clip = false, ambientColor = Color(0x16000000), spotColor = Color(0x16000000))
-                            .background(t.cardSolid)
+                            .shadow(1.5.dp, itemShape, clip = false, ambientColor = Color(0x18000000), spotColor = Color(0x18000000))
+                            .background(if (t.isDark) Color(0xFF3A3A3C) else Color.White)
                         else Modifier
                     )
                     .clickable { onSelect(value) }
@@ -831,7 +1006,7 @@ fun <T> WideSegmented(
             ) {
                 Text(
                     text = label,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                     color = textColor,
                     maxLines = 1,
@@ -842,7 +1017,7 @@ fun <T> WideSegmented(
     }
 }
 
-/** 设置行：54dp 舒展行高，15sp 主标题，柔和极细分隔线 */
+/** 设置行：52dp 舒展行高，克制极细分隔线 */
 @Composable
 fun WideSettingRow(
     title: String,
@@ -856,7 +1031,7 @@ fun WideSettingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp)
+                .heightIn(min = 52.dp)
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -865,16 +1040,16 @@ fun WideSettingRow(
                 Text(
                     text = title,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                     color = t.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (subtitle != null) {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         color = t.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -887,7 +1062,6 @@ fun WideSettingRow(
     }
 }
 
-/** 宽屏页面根容器统一底色 */
 @Composable
 fun WidePageModifier(modifier: Modifier = Modifier): Modifier {
     val t = rememberWideTokens()

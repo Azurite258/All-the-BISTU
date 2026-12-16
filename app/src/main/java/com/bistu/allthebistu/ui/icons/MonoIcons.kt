@@ -32,7 +32,7 @@ object MonoIcons {
                 pathFillType = PathFillType.NonZero,
                 fill = null,
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.85f,
+                strokeLineWidth = 1.65f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             )
@@ -271,13 +271,15 @@ object MonoIcons {
         "M8.5,16c-1.8,1 -2,3 -0.5,3.8s3.2,-0.3 3,-2.3"
     )
 
-    /** 即圈即问（圈选 + 闪光） */
+    /** 即圈即问（圆角选区四角框 + 中心微星芒，与 1.65f 线框族严格一致） */
     val InstantAsk: ImageVector = strokeIcon(
         "MonoInstantAsk",
-        "M11,18.5a7.5,7.5 0 1,1 5.8,-12.2",
-        "M18.5,9v5",
-        "M16,11.5h5",
-        "M15,17.5l3.5,3.5"
+        "M4.5,8.5V6.5a2,2 0 0,1 2,-2h2",
+        "M15.5,4.5h2a2,2 0 0,1 2,2v2",
+        "M19.5,15.5v2a2,2 0 0,1 -2,2h-2",
+        "M8.5,19.5h-2a2,2 0 0,1 -2,-2v-2",
+        "M12,8.5v7",
+        "M8.5,12h7"
     )
 
     /** 拍照相机 */
@@ -329,5 +331,39 @@ object MonoIcons {
         "M9,19H5v-4",
         "M19,5l-5.5,5.5",
         "M5,19l5.5,-5.5"
+    )
+
+    /** 更多（水平三点，圆点直径 2.6dp 与 1.65f 线框族视觉等重） */
+    val MoreHoriz: ImageVector = ImageVector.Builder(
+        name = "MonoMoreHoriz",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        listOf(5.5f, 12f, 18.5f).forEach { cx ->
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M${cx - 1.35f},12a1.35,1.35 0 1,0 2.7,0a1.35,1.35 0 1,0 -2.7,0"
+                ).toNodes(),
+                fill = SolidColor(Color.Black)
+            )
+        }
+    }.build()
+
+    /** 轻提示 / 警告（圆圈叹号） */
+    val Warning: ImageVector = strokeIcon(
+        "MonoWarning",
+        "M12,20.5a8.5,8.5 0 1,0 0,-17a8.5,8.5 0 1,0 0,17z",
+        "M12,8v4.8",
+        "M12,16.2h0.01"
+    )
+
+    /** 清空 / 橡皮扫除 */
+    val ClearAll: ImageVector = strokeIcon(
+        "MonoClearAll",
+        "M4.5,6.5h15",
+        "M7.5,12h9",
+        "M10.5,17.5h3"
     )
 }

@@ -6,7 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,27 +84,40 @@ internal fun WideTextbookLibrary(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 顶栏 ──
+        // ── iPadOS 大标题顶栏 ──
         Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("电子课本", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+            Text(
+                text = "电子课本",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = t.textPrimary
+            )
             Spacer(Modifier.width(12.dp))
-            Text("共 ${textbooks.size} 本 PDF", fontSize = 13.sp, color = t.textMuted)
+            Text("${textbooks.size} 本 PDF", fontSize = 13.5.sp, color = t.textMuted)
             Spacer(Modifier.weight(1f))
             Row(
                 modifier = Modifier
-                    .width(240.dp)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(99.dp))
+                    .width(232.dp)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(t.searchBg)
                     .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Icon(
+                    imageVector = MonoIcons.Search,
+                    contentDescription = null,
+                    tint = t.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -119,12 +134,24 @@ internal fun WideTextbookLibrary(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            WideChip(
-                text = "+ 导入 PDF",
-                primary = true,
-                height = 36.dp,
-                onClick = { picker.launch(arrayOf("application/pdf")) }
-            )
+            Row(
+                modifier = Modifier
+                    .widePressScale()
+                    .height(40.dp)
+                    .appleGlass(t = t, shape = RoundedCornerShape(999.dp), elevated = false)
+                    .clickable { picker.launch(arrayOf("application/pdf")) }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = MonoIcons.Add,
+                    contentDescription = null,
+                    tint = t.textPrimary,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text("导入 PDF", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+            }
         }
 
         // ── 导入进度 ──

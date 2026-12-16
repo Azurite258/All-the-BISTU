@@ -117,6 +117,29 @@ object NoteGeometry {
     }
 
     /**
+     * 主题自适应墨色映射（仅用于画布渲染显示，不改原始存储数据）：
+     * - 深色画布下，纯黑/极暗墨迹自动反转为柔和纯白，避免深色下看不见；
+     * - 浅色画布下，纯白/极亮墨迹自动反转为深墨黑，避免白纸上看不见；
+     * - 彩色墨迹（蓝/红/绿/黄）保持原色。
+     */
+    fun displayStrokeColorArgb(storedArgb: Long, isDarkCanvas: Boolean): Long {
+        val r = ((storedArgb shr 16) and 0xFF).toInt()
+        val g = ((storedArgb shr 8) and 0xFF).toInt()
+        val b = (storedArgb and 0xFF).toInt()
+        val maxC = maxOf(r, g, b)
+        val minC = minOf(r, g, b)
+        // 放宽中性色容差到 45，涵盖早期 Slate-800（#1E293B 等深蓝黑默认墨迹）
+        val isNeutralOrNearBlack = (maxC - minC) <= 45
+        if (!isNeutralOrNearBlack) return storedArgb
+        val luma = (0.299f * r + 0.587f * g + 0.114f * b)
+        return when {
+            isDarkCanvas && luma < 84f -> NoteDefaults.INK_WHITE
+            !isDarkCanvas && luma > 215f -> NoteDefaults.INK_BLACK
+            else -> storedArgb
+        }
+    }
+
+    /**
      * 计算套索轨迹的外接矩形（归一化 0..1），附带少量边距。
      *
      * 点数不足或区域过小（疑似误触）时返回 null。

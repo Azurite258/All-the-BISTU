@@ -297,15 +297,15 @@ fun WideDockGhostPreview(
         ).value
     } else 0.9f
 
-    val shape = RoundedCornerShape(t.cardRadius)
+    val shape = RoundedCornerShape(22.dp)
     Box(
         modifier = modifier
             .width(width)
             .fillMaxHeight()
-            .padding(start = 12.dp, top = 10.dp, bottom = 12.dp)
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp)
             .clip(shape)
-            .background(t.accent.copy(alpha = 0.12f * pulse))
-            .border(1.5.dp, t.accent.copy(alpha = 0.55f * pulse), shape),
+            .background(t.accent.copy(alpha = 0.08f * pulse))
+            .border(1.25.dp, t.accent.copy(alpha = 0.45f * pulse), shape),
         contentAlignment = Alignment.Center
     ) {
         Column(

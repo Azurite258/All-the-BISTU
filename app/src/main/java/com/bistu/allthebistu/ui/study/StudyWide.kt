@@ -51,6 +51,7 @@ import com.bistu.allthebistu.data.event.UserEvent
 import com.bistu.allthebistu.ui.schedule.daysLeftText
 import com.bistu.allthebistu.ui.schedule.dueText
 import com.bistu.allthebistu.ui.schedule.sectionLabel
+import com.bistu.allthebistu.ui.wide.appleGlass
 import com.bistu.allthebistu.ui.wide.rememberWideTokens
 import com.bistu.allthebistu.ui.wide.wideCard
 import com.bistu.allthebistu.ui.wide.WideChip
@@ -102,19 +103,25 @@ internal fun StudyWideScreen(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 18.dp)
-            .padding(top = 12.dp, bottom = 16.dp)
+            .padding(horizontal = 24.dp)
+            .padding(top = 14.dp, bottom = 16.dp)
     ) {
-        // ── 顶栏：标题 + 周次 + 柔和 KPI 胶囊 ──
+        // ── iPadOS 顶栏：大标题 + 周次 + 悬浮 Liquid Glass KPI 胶囊 ──
         Row(
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("学习", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+            Text(
+                text = "学习",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = t.textPrimary
+            )
             Spacer(Modifier.width(12.dp))
             Text(
-                "第 $week / $totalWeeks 周",
-                fontSize = 13.sp,
+                text = "第 $week / $totalWeeks 周",
+                fontSize = 13.5.sp,
                 color = t.textMuted,
                 modifier = Modifier.align(Alignment.Bottom).padding(bottom = 6.dp)
             )
@@ -122,7 +129,7 @@ internal fun StudyWideScreen(
             Row(
                 modifier = Modifier
                     .height(42.dp)
-                    .wideCard(t, shape = RoundedCornerShape(99.dp))
+                    .appleGlass(t = t, shape = RoundedCornerShape(999.dp), elevated = false)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)

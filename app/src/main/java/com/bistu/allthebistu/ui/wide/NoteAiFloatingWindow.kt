@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,12 +64,12 @@ import com.bistu.allthebistu.data.ai.AiChatHistoryTrimmer
 import com.bistu.allthebistu.data.ai.AiChatMessage
 import com.bistu.allthebistu.data.ai.AiChatStore
 import com.bistu.allthebistu.data.ai.AiClient
+import com.bistu.allthebistu.data.ai.AiConfig
 import com.bistu.allthebistu.data.ai.AiResult
 import com.bistu.allthebistu.data.notes.NoteGeometry
 import com.bistu.allthebistu.data.notes.NotePoint
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.icons.MonoIcons
-import com.bistu.allthebistu.ui.theme.glassEdge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,6 +79,12 @@ import kotlin.math.roundToInt
 
 private const val NOTE_FLOAT_SYSTEM_PROMPT =
     "你是课堂笔记学习助手，擅长结合学生圈选或上传的板书、习题与手写笔记图片解答问题，回答简明清晰。"
+
+private val NOTE_AI_SUGGESTIONS = listOf(
+    "帮我整理这页要点",
+    "解释刚才推导的公式",
+    "出两道同类练习题"
+)
 
 /** 笔记页 AI 面板的三种展示形态 */
 internal enum class NoteAiMode {
@@ -95,10 +100,8 @@ internal enum class LassoRequestMode {
 }
 
 /**
- * 笔记页 AI 浮窗与左停靠分屏共享的会话控制器。
- *
- * 提升到 [NotebookDetailView] 层，确保在「浮窗 ↔ 左边缘停靠」切换过程中：
- * 消息列表、输入草稿、待发图片附件、发送状态 100% 原地保留不丢失。
+ * 笔记页 AI 浮窗与左边缘停靠分屏共享的会话控制器。
+ * 浮窗 ↔ 停靠切换时消息、输入草稿、待发多图附件 100% 保留。
  */
 @Stable
 internal class NoteAiSessionController(
@@ -146,11 +149,9 @@ internal class NoteAiSessionController(
         Toast.makeText(context, "已清空笔记 AI 对话与附件", Toast.LENGTH_SHORT).show()
     }
 
-    /**
-     * 发送当前输入（支持普通文本、拍照/相册多图、圈画附件，以及「即圈即问」一键直发）。
-     */
     fun send(
         settings: AppSettings,
+        overrideText: String? = null,
         instantAttachment: PendingImageAttachment? = null
     ) {
         if (sending) return
@@ -160,7 +161,7 @@ internal class NoteAiSessionController(
         } else {
             pendingAttachments
         }
-        val rawText = inputText.trim()
+        val rawText = (overrideText ?: inputText).trim()
         if (rawText.isEmpty() && allAttachments.isEmpty()) return
 
         val finalText = when {
@@ -181,7 +182,6 @@ internal class NoteAiSessionController(
         messages = afterUser
 
         val visionModel = settings.visionModel.trim()
-        // 带图消息必须校验视觉模型：未配置直接标红失败，绝不调用文本模型、绝不编造回答
         if (allAttachments.isNotEmpty() && visionModel.isEmpty()) {
             val failed = afterUser + AiChatMessage(
                 role = AiChatMessage.ROLE_ASSISTANT,
@@ -197,7 +197,7 @@ internal class NoteAiSessionController(
             val failed = afterUser + AiChatMessage(
                 role = AiChatMessage.ROLE_ASSISTANT,
                 content = "",
-                error = "未配置 API Key，请先配置后再提问"
+                error = "未配置 API Key，请前往 我的 → AI 与接口 填写"
             )
             messages = failed
             scope.launch { store.save(failed) }
@@ -235,7 +235,7 @@ internal class NoteAiSessionController(
                     )
                     is AiResult.Err -> {
                         val errText = if (result.detail.isNotBlank()) {
-                            "${result.message}\n${result.detail}"
+                            "${result.message}（${result.detail}）"
                         } else {
                             result.message
                         }
@@ -266,13 +266,13 @@ internal fun rememberNoteAiSession(): NoteAiSessionController {
     return controller
 }
 
-/** 左侧停靠面板的固定宽度 */
-internal val NOTE_DOCKED_PANEL_WIDTH = 368.dp
+/** 左侧停靠分屏面板宽度：精简至 312dp（约 24.4% 屏宽），把绝大部分面积留给手写画布 */
+internal val NOTE_DOCKED_PANEL_WIDTH = 312.dp
 
 /**
- * 笔记页 AI 半透明液态玻璃浮窗：
- * - 尺寸 372×500dp（最小化 220×48dp），拖动标题栏自由移动，自动边界钳制
- * - 拖至靠近屏幕左边缘（<= 32dp）时亮起吸附预览槽，松手自动停靠为左侧全高分屏面板
+ * Apple Liquid Glass 半透明 AI 浮窗：
+ * - 圆角 26dp、顶部拖拽胶囊 + 极简无堆砌头部
+ * - 向左拖至距左边缘 <= 36dp 触发预览光晕槽，松手丝滑停靠分屏
  */
 @Composable
 internal fun NoteAiFloatingWindow(
@@ -298,11 +298,11 @@ internal fun NoteAiFloatingWindow(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val parentWidthPx = with(density) { maxWidth.toPx() }
         val parentHeightPx = with(density) { maxHeight.toPx() }
-        val marginPx = with(density) { 12.dp.toPx() }
+        val marginPx = with(density) { 14.dp.toPx() }
         val dockTriggerPx = with(density) { 36.dp.toPx() }
 
-        val winWidthDp = if (minimized) 226.dp else 376.dp
-        val winHeightDp = if (minimized) 48.dp else 500.dp
+        val winWidthDp = if (minimized) 216.dp else 356.dp
+        val winHeightDp = if (minimized) 52.dp else 492.dp
         val winWidthPx = with(density) { winWidthDp.toPx() }
         val winHeightPx = with(density) { winHeightDp.toPx() }
 
@@ -310,7 +310,7 @@ internal fun NoteAiFloatingWindow(
             mutableFloatStateOf((parentWidthPx - winWidthPx - marginPx * 2).coerceAtLeast(marginPx))
         }
         var offsetY by remember {
-            mutableFloatStateOf(with(density) { 84.dp.toPx() })
+            mutableFloatStateOf(with(density) { 82.dp.toPx() })
         }
 
         val maxX = (parentWidthPx - winWidthPx - marginPx).coerceAtLeast(marginPx)
@@ -320,42 +320,24 @@ internal fun NoteAiFloatingWindow(
         if (clampedX != offsetX) offsetX = clampedX
         if (clampedY != offsetY) offsetY = clampedY
 
-        val shape = RoundedCornerShape(22.dp)
-        val bgColor = t.cardSolid.copy(alpha = 0.90f)
+        val shape = RoundedCornerShape(t.floatRadius)
 
         Column(
             modifier = Modifier
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 .size(width = winWidthDp, height = winHeightDp)
-                .shadow(
-                    elevation = 18.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color(0x28000000),
-                    spotColor = Color(0x38000000)
-                )
-                .clip(shape)
-                .background(bgColor)
-                .glassEdge(
-                    shape = shape,
-                    topAlpha = if (t.isDark) 0.20f else 0.90f,
-                    edgeAlpha = if (t.isDark) 0.06f else 0.26f,
-                    strokeWidth = 0.9.dp
-                )
+                .appleGlass(t = t, shape = shape, elevated = true)
         ) {
-            // ── 顶部可拖动标题栏（向左拖至左边缘自动吸附停靠）──
-            Row(
+            // ── 顶部可拖动把手与极简头栏 ──
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
                     .pointerInput(parentWidthPx, parentHeightPx, minimized) {
                         var nearLeft = false
                         detectDragGestures(
                             onDragEnd = {
                                 onDockPreviewChange(false)
-                                if (nearLeft) {
-                                    onDockLeft()
-                                }
+                                if (nearLeft) onDockLeft()
                                 nearLeft = false
                             },
                             onDragCancel = {
@@ -375,59 +357,62 @@ internal fun NoteAiFloatingWindow(
                             }
                         }
                     }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(top = 6.dp, start = 14.dp, end = 10.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // iPadOS 风格顶部拖拽小胶囊
                 Box(
                     modifier = Modifier
-                        .size(width = 4.dp, height = 18.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(t.accent.copy(alpha = 0.8f))
+                        .size(width = 34.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(t.textMuted.copy(alpha = 0.35f))
                 )
-                Icon(
-                    imageVector = MonoIcons.AiChat,
-                    contentDescription = null,
-                    tint = t.textPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "AI 助手",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = t.textPrimary
-                )
-                Spacer(Modifier.weight(1f))
-                WideIconButton(
-                    icon = MonoIcons.DockLeft,
-                    contentDescription = "停靠左侧分屏",
-                    size = 30.dp,
-                    iconSize = 15.dp,
-                    onClick = onDockLeft
-                )
-                WideIconButton(
-                    icon = if (minimized) MonoIcons.Expand else MonoIcons.Minimize,
-                    contentDescription = if (minimized) "展开浮窗" else "收起浮窗",
-                    size = 30.dp,
-                    iconSize = 15.dp,
-                    onClick = { minimized = !minimized }
-                )
-                WideIconButton(
-                    icon = MonoIcons.Close,
-                    contentDescription = "关闭浮窗",
-                    size = 30.dp,
-                    iconSize = 15.dp,
-                    onClick = onClose
-                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "AI 助手",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = t.textPrimary
+                    )
+                    Spacer(Modifier.weight(1f))
+                    AppleCircleButton(
+                        icon = MonoIcons.DockLeft,
+                        contentDescription = "停靠左侧分屏",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        onClick = onDockLeft
+                    )
+                    AppleCircleButton(
+                        icon = if (minimized) MonoIcons.Expand else MonoIcons.Minimize,
+                        contentDescription = if (minimized) "展开浮窗" else "收起浮窗",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        onClick = { minimized = !minimized }
+                    )
+                    AppleCircleButton(
+                        icon = MonoIcons.Delete,
+                        contentDescription = "清空对话",
+                        enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
+                        size = 32.dp,
+                        iconSize = 15.dp,
+                        onClick = { session.clearAll() }
+                    )
+                    AppleCircleButton(
+                        icon = MonoIcons.Close,
+                        contentDescription = "关闭浮窗",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        onClick = onClose
+                    )
+                }
             }
 
             if (!minimized) {
-                WideHairline()
-                NoteAiActionStrip(
-                    session = session,
-                    settings = settings,
-                    onRequestLasso = onRequestLasso
-                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -441,17 +426,17 @@ internal fun NoteAiFloatingWindow(
                         inputText = session.inputText,
                         onInputChange = { session.inputText = it },
                         onSend = { session.send(settings) },
+                        onSuggestionClick = { session.send(settings, overrideText = it) },
+                        suggestions = NOTE_AI_SUGGESTIONS,
                         hasApiKey = settings.hasAiKey,
                         onOpenAiSettings = onOpenAiSettings,
                         compact = true,
-                        placeholderText = if (session.pendingAttachments.isNotEmpty()) {
-                            "输入关于图片的问题（可留空）"
-                        } else {
-                            "拖至左边缘可分屏停靠…"
-                        },
+                        placeholderText = "发消息…",
                         pendingAttachments = session.pendingAttachments,
                         onRemoveAttachment = { session.removeAttachment(it) },
                         onRedrawLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
+                        onRequestInstantLasso = { onRequestLasso(LassoRequestMode.INSTANT_ASK) },
+                        onRequestAttachLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
                         onLaunchCamera = imagePickers.launchCamera,
                         onLaunchGallery = imagePickers.launchGallery
                     )
@@ -462,10 +447,9 @@ internal fun NoteAiFloatingWindow(
 }
 
 /**
- * 左边缘停靠态（类分屏）AI 面板：
- * - 左侧全高液态玻璃栏，与右侧笔记区自适应分屏
- * - 顶栏支持点击「恢复浮窗」或向右拖离 >56dp 解除停靠
- * - 与浮窗共用同一个 [NoteAiSessionController]，切换零丢失
+ * 左侧停靠分屏 AI 面板（对标 `apple-ref.jpg` 左半边 iPad ChatGPT）：
+ * - 纯黑（深色）/ 系统浅灰（浅色）底色，无外层卡片框、无多余方块按钮行
+ * - 顶栏仅留标题 + 模型小字 + 极轻圆形控制钮（恢复浮窗 / 清空 / 收起），右拖 >56dp 也可解除停靠
  */
 @Composable
 internal fun NoteAiDockedPanel(
@@ -480,6 +464,9 @@ internal fun NoteAiDockedPanel(
     val t = rememberWideTokens()
     val density = LocalDensity.current
     val undockThresholdPx = with(density) { 56.dp.toPx() }
+    val modelLabel = settings.visionModel.trim().ifEmpty {
+        settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }
+    }
 
     val imagePickers = rememberAiImagePickers(
         sessionTag = AiAttachmentStore.SESSION_NOTE_FLOAT,
@@ -491,21 +478,20 @@ internal fun NoteAiDockedPanel(
         modifier = modifier
             .width(NOTE_DOCKED_PANEL_WIDTH)
             .fillMaxHeight()
-            .wideCard(t, color = t.cardSolid.copy(alpha = 0.94f))
+            .background(t.aiPaneBg)
+            .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
     ) {
-        // ── 停靠态顶栏（向右拖动可解除停靠）──
+        // ── 极简顶栏（高度 44dp + 顶部 10dp 严格对齐右侧笔记悬浮胶囊的同一水平基线）──
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(44.dp)
                 .pointerInput(Unit) {
                     var totalDx = 0f
                     detectDragGestures(
                         onDragStart = { totalDx = 0f },
                         onDragEnd = {
-                            if (totalDx > undockThresholdPx) {
-                                onUndockToFloat()
-                            }
+                            if (totalDx > undockThresholdPx) onUndockToFloat()
                             totalDx = 0f
                         },
                         onDragCancel = { totalDx = 0f }
@@ -513,62 +499,58 @@ internal fun NoteAiDockedPanel(
                         change.consume()
                         totalDx += dragAmount.x
                     }
-                }
-                .padding(horizontal = 14.dp),
+                },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Icon(
-                imageVector = MonoIcons.AiChat,
-                contentDescription = null,
-                tint = t.accentText,
-                modifier = Modifier.size(18.dp)
-            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "AI 助手",
-                    fontSize = 14.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = t.textPrimary,
                     maxLines = 1
                 )
                 Text(
-                    text = "已左侧停靠 · 右拖可恢复浮窗",
+                    text = modelLabel,
                     fontSize = 11.sp,
                     color = t.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            WideIconButton(
-                icon = MonoIcons.UndockFloat,
-                contentDescription = "恢复浮窗",
-                size = 32.dp,
-                iconSize = 16.dp,
-                onClick = onUndockToFloat
-            )
-            WideIconButton(
-                icon = MonoIcons.Close,
-                contentDescription = "关闭面板",
-                size = 32.dp,
-                iconSize = 16.dp,
-                onClick = onClose
-            )
+            AppleGlassGroup(height = 36.dp, horizontalPadding = 3.dp, spacing = 1.dp) {
+                AppleCircleButton(
+                    icon = MonoIcons.UndockFloat,
+                    contentDescription = "恢复浮窗",
+                    size = 30.dp,
+                    iconSize = 15.dp,
+                    onClick = onUndockToFloat
+                )
+                AppleCircleButton(
+                    icon = MonoIcons.Delete,
+                    contentDescription = "清空对话",
+                    enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
+                    size = 30.dp,
+                    iconSize = 15.dp,
+                    onClick = { session.clearAll() }
+                )
+                AppleCircleButton(
+                    icon = MonoIcons.Close,
+                    contentDescription = "收起面板",
+                    size = 30.dp,
+                    iconSize = 15.dp,
+                    onClick = onClose
+                )
+            }
         }
 
-        WideHairline()
-
-        NoteAiActionStrip(
-            session = session,
-            settings = settings,
-            onRequestLasso = onRequestLasso
-        )
+        Spacer(Modifier.height(6.dp))
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
         ) {
             AiChatPanel(
                 messages = session.messages,
@@ -577,17 +559,17 @@ internal fun NoteAiDockedPanel(
                 inputText = session.inputText,
                 onInputChange = { session.inputText = it },
                 onSend = { session.send(settings) },
+                onSuggestionClick = { session.send(settings, overrideText = it) },
+                suggestions = NOTE_AI_SUGGESTIONS,
                 hasApiKey = settings.hasAiKey,
                 onOpenAiSettings = onOpenAiSettings,
                 compact = true,
-                placeholderText = if (session.pendingAttachments.isNotEmpty()) {
-                    "输入关于图片的问题（可留空）"
-                } else {
-                    "输入问题，或点上方「即圈即问」…"
-                },
+                placeholderText = "发消息…",
                 pendingAttachments = session.pendingAttachments,
                 onRemoveAttachment = { session.removeAttachment(it) },
                 onRedrawLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
+                onRequestInstantLasso = { onRequestLasso(LassoRequestMode.INSTANT_ASK) },
+                onRequestAttachLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
                 onLaunchCamera = imagePickers.launchCamera,
                 onLaunchGallery = imagePickers.launchGallery
             )
@@ -595,62 +577,8 @@ internal fun NoteAiDockedPanel(
     }
 }
 
-/** 浮窗与停靠面板共用的顶部快捷操作条：即圈即问 + 圈画附件 + 清空 */
-@Composable
-private fun NoteAiActionStrip(
-    session: NoteAiSessionController,
-    settings: AppSettings,
-    onRequestLasso: (LassoRequestMode) -> Unit
-) {
-    val t = rememberWideTokens()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        WideChip(
-            text = "即圈即问",
-            leadingIcon = MonoIcons.InstantAsk,
-            primary = true,
-            height = 30.dp,
-            enabled = !session.sending,
-            onClick = { onRequestLasso(LassoRequestMode.INSTANT_ASK) }
-        )
-        WideChip(
-            text = "圈画",
-            leadingIcon = MonoIcons.Lasso,
-            height = 30.dp,
-            enabled = !session.sending,
-            onClick = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) }
-        )
-        Spacer(Modifier.weight(1f))
-        val vModel = settings.visionModel.trim()
-        Text(
-            text = if (vModel.isNotEmpty()) vModel else "未设视觉模型",
-            fontSize = 11.sp,
-            color = t.textMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        WideIconButton(
-            icon = MonoIcons.Delete,
-            contentDescription = "清空对话",
-            enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
-            size = 30.dp,
-            iconSize = 15.dp,
-            onClick = { session.clearAll() }
-        )
-    }
-}
-
 /**
- * 圈画选区覆盖层（同时支持「圈画提问」与「即圈即问」）。
- *
- * 截取不含 AI 浮窗的底层 `GraphicsLayer` 快照，用户自由圈选后计算外接矩形裁剪、
- * 缩放到长边 <= 1024px 的 PNG 落盘到 `AiAttachmentStore` 并返回 [PendingImageAttachment]。
+ * 极简圈选覆盖层（支持「即圈即问」与「圈画附件」）。
  */
 @Composable
 internal fun LassoCaptureOverlay(
@@ -734,7 +662,7 @@ internal fun LassoCaptureOverlay(
                     }
                 }
         ) {
-            drawRect(color = Color.Black.copy(alpha = 0.30f))
+            drawRect(color = Color.Black.copy(alpha = 0.28f))
 
             if (lassoPoints.size >= 2) {
                 val path = Path().apply {
@@ -743,16 +671,15 @@ internal fun LassoCaptureOverlay(
                         lineTo(lassoPoints[i].x * size.width, lassoPoints[i].y * size.height)
                     }
                 }
-                // 外柔光 + 清晰蓝线
                 drawPath(
                     path = path,
-                    color = t.accent.copy(alpha = 0.28f),
+                    color = t.accent.copy(alpha = 0.30f),
                     style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
                 drawPath(
                     path = path,
                     color = t.accent,
-                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
                 val box = NoteGeometry.computeLassoBoundingBox(lassoPoints)
                 if (box != null) {
@@ -761,12 +688,12 @@ internal fun LassoCaptureOverlay(
                     val bw = box.width * size.width
                     val bh = box.height * size.height
                     drawRect(
-                        color = t.accent.copy(alpha = 0.14f),
+                        color = t.accent.copy(alpha = 0.12f),
                         topLeft = Offset(left, top),
                         size = Size(bw, bh)
                     )
                     drawRect(
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = Color.White.copy(alpha = 0.92f),
                         topLeft = Offset(left, top),
                         size = Size(bw, bh),
                         style = Stroke(
@@ -778,16 +705,12 @@ internal fun LassoCaptureOverlay(
             }
         }
 
-        // 顶部液态玻璃悬浮操作胶囊
-        val barShape = RoundedCornerShape(99.dp)
+        // 顶部极简 Liquid Glass 提示胶囊
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 24.dp)
-                .shadow(14.dp, barShape, clip = false, ambientColor = Color(0x28000000), spotColor = Color(0x38000000))
-                .clip(barShape)
-                .background(t.cardSolid.copy(alpha = 0.94f))
-                .border(0.75.dp, t.cardBorder, barShape)
+                .padding(top = 18.dp)
+                .appleGlass(t = t, shape = RoundedCornerShape(999.dp), elevated = true)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -795,31 +718,23 @@ internal fun LassoCaptureOverlay(
             Icon(
                 imageVector = if (mode == LassoRequestMode.INSTANT_ASK) MonoIcons.InstantAsk else MonoIcons.Lasso,
                 contentDescription = null,
-                tint = t.accentText,
+                tint = t.textPrimary,
                 modifier = Modifier.size(17.dp)
             )
             Text(
                 text = when {
                     processing -> "正在裁剪选区…"
-                    mode == LassoRequestMode.INSTANT_ASK -> "即圈即问 · 画一圈松手自动提问"
-                    else -> "圈画提问 · 画一圈框选笔记内容"
+                    mode == LassoRequestMode.INSTANT_ASK -> "画一圈松手即刻提问"
+                    else -> "画一圈框选笔记内容"
                 },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = t.textPrimary
             )
-            WideChip(
-                text = "重画",
-                height = 28.dp,
-                enabled = !processing && lassoPoints.isNotEmpty(),
-                onClick = { lassoPoints = emptyList() }
-            )
-            WideChip(
-                text = "取消",
-                height = 28.dp,
-                enabled = !processing,
-                onClick = onCancel
-            )
+            if (lassoPoints.isNotEmpty() && !processing) {
+                WideChip(text = "重画", height = 28.dp, onClick = { lassoPoints = emptyList() })
+            }
+            WideChip(text = "取消", height = 28.dp, enabled = !processing, onClick = onCancel)
         }
     }
 }

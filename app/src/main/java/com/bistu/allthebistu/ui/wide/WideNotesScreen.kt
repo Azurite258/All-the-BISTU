@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -21,7 +22,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +48,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -72,7 +75,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -81,6 +83,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerType
@@ -117,23 +120,24 @@ import kotlin.math.hypot
 
 private enum class NoteTool { PEN, ERASER }
 
+private enum class PenThickness(val label: String, val widthNorm: Float, val dotDp: Int) {
+    THIN("细", NoteDefaults.STROKE_WIDTH_THIN, 6),
+    MEDIUM("中", NoteDefaults.STROKE_WIDTH_MEDIUM, 10),
+    THICK("粗", NoteDefaults.STROKE_WIDTH_THICK, 14)
+}
+
 /** 编辑防抖保存间隔：1.2s，避免连续落笔时高频全量序列化写盘 */
 private const val AUTO_SAVE_DEBOUNCE_MS = 1200L
 
 /**
- * 平板宽屏一级功能「笔记」入口（iOS 液态玻璃统一风格，仅平板宽屏可见）。
- *
- * 包含：
- * - 页面 1：笔记本列表（新建 / 打开 / 长按或单色垃圾桶按钮直接删 + Toast）
- * - 页面 2：分页 A4 手写画布（committed 离屏位图烘焙 + wet 增量 Path + 手写笔压感、
- *   默认仅笔书写 + 持久化手指书写开关 + 双指取消落墨交滚动、按页撤销重做、整条橡皮、
- *   AI 半透明浮窗 ↔ 左边缘停靠分屏、拍照/相册上传、圈画提问、即圈即问）
+ * 平板宽屏一级功能「笔记」（Apple Notes / Freeform 原生风格，仅平板宽屏可见）。
  */
 @Composable
 fun WideNotesScreen(
     settings: AppSettings,
     onOpenAiSettings: () -> Unit,
     onFingerDrawChange: (Boolean) -> Unit = {},
+    onImmersiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -155,7 +159,15 @@ fun WideNotesScreen(
     }
 
     val opened = activeNotebook
-    if (activeNotebookId != null && opened != null) {
+    val isDetailOpen = activeNotebookId != null && opened != null
+    LaunchedEffect(isDetailOpen) {
+        onImmersiveChange(isDetailOpen)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onImmersiveChange(false) }
+    }
+
+    if (isDetailOpen && opened != null) {
         NotebookDetailView(
             initialNotebook = opened,
             store = store,
@@ -196,7 +208,7 @@ fun WideNotesScreen(
 }
 
 // ══════════════════════════════════════════════════════════════
-// 页面 1：笔记本列表（iOS 液态玻璃样板）
+// 页面 1：笔记本列表（iPadOS 大标题 + Inset Grouped 纯色列表卡片）
 // ══════════════════════════════════════════════════════════════
 
 @Composable
@@ -213,41 +225,64 @@ private fun NotesListView(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(t.pageBg)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // ── 顶栏 ──
         Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "笔记",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.4).sp,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
                 color = t.textPrimary
             )
-            WideTagChip(text = "共 ${summaries.size} 本")
-            Spacer(Modifier.weight(1f))
-            WideChip(
-                text = "新建笔记本",
-                leadingIcon = MonoIcons.Add,
-                primary = true,
-                height = 36.dp,
-                onClick = { showCreateDialog = true }
+            Text(
+                text = "${summaries.size} 本",
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    color = t.textMuted,
+                    fontFeatureSettings = "tnum"
+                )
             )
+            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .widePressScale()
+                    .height(40.dp)
+                    .appleGlass(t = t, shape = RoundedCornerShape(999.dp), elevated = false)
+                    .clickable { showCreateDialog = true }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = MonoIcons.Add,
+                    contentDescription = null,
+                    tint = t.textPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "新建笔记",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = t.textPrimary
+                )
+            }
         }
 
         if (summaries.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 WideEmptyState(
                     icon = MonoIcons.Notes,
-                    title = "还没有笔记本",
-                    subtitle = "新建一本 A4 纸笔记本，默认手写笔直接落墨、手指顺滑翻页，支持左停靠 AI 与即圈即问。",
-                    actionText = "新建笔记本",
+                    title = "还没有笔记",
+                    subtitle = "新建一本笔记，全屏铺满书写，支持左侧停靠 AI 与即圈即问。",
+                    actionText = "新建笔记",
                     onAction = { showCreateDialog = true }
                 )
             }
@@ -259,7 +294,7 @@ private fun NotesListView(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 summaries.chunked(3).forEachIndexed { rowIdx, rowItems ->
-                    WideEntrance(delayMillis = (rowIdx * 45).coerceAtMost(180)) {
+                    WideEntrance(delayMillis = (rowIdx * 40).coerceAtMost(160)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             rowItems.forEach { item ->
                                 NotebookSummaryCard(
@@ -307,43 +342,36 @@ private fun NotebookSummaryCard(
             .wideCard(t)
             .combinedClickable(onClick = onClick, onLongClick = onDelete)
             .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 封面色块 + 书脊细节
+            // 极简竖色标 + 圆角微卡
             Box(
                 modifier = Modifier
-                    .size(width = 44.dp, height = 56.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(width = 6.dp, height = 42.dp)
+                    .clip(CircleShape)
                     .background(coverColor)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.20f)
-                        .fillMaxHeight()
-                        .background(Color.Black.copy(alpha = 0.16f))
-                )
-            }
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = summary.title,
-                    fontSize = 15.5.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = t.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "共 ${summary.pageCount} 页 · $timeLabel",
+                    text = "${summary.pageCount} 页 · $timeLabel",
                     style = TextStyle(
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         color = t.textMuted,
                         fontFeatureSettings = "tnum"
                     ),
@@ -351,26 +379,12 @@ private fun NotebookSummaryCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-
-        WideHairline()
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "点击书写 · 长按删除",
-                fontSize = 11.5.sp,
-                color = t.textMuted
-            )
-            WideIconButton(
+            AppleCircleButton(
                 icon = MonoIcons.Delete,
                 contentDescription = "删除笔记本",
-                size = 30.dp,
-                iconSize = 15.dp,
-                tintOverride = t.danger,
+                size = 32.dp,
+                iconSize = 16.dp,
+                tintOverride = t.textMuted,
                 onClick = onDelete
             )
         }
@@ -394,34 +408,29 @@ private fun CreateNotebookDialog(
         onDismissRequest = onDismiss,
         containerColor = t.cardSolid,
         shape = RoundedCornerShape(22.dp),
-        title = { Text("新建笔记本", fontWeight = FontWeight.SemiBold, color = t.textPrimary) },
+        title = { Text("新建笔记", fontWeight = FontWeight.SemiBold, color = t.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(40) },
                     singleLine = true,
-                    placeholder = { Text("输入笔记本标题") },
-                    textStyle = TextStyle(fontSize = 14.sp, color = t.textPrimary),
+                    placeholder = { Text("输入标题") },
+                    textStyle = TextStyle(fontSize = 15.sp, color = t.textPrimary),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = t.searchBg,
-                        unfocusedContainerColor = t.searchBg,
+                        focusedContainerColor = t.pill,
+                        unfocusedContainerColor = t.pill,
                         focusedBorderColor = t.accent,
                         unfocusedBorderColor = Color.Transparent
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    text = "封面颜色",
-                    fontSize = 12.5.sp,
-                    color = t.textSecondary
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     NoteDefaults.COVER_COLORS.forEach { argb ->
                         val selected = argb == coverColor
                         val sizeDp by animateDpAsState(
-                            targetValue = if (selected) 30.dp else 26.dp,
+                            targetValue = if (selected) 28.dp else 22.dp,
                             animationSpec = WideMotion.springSnappy(),
                             label = "coverDot"
                         )
@@ -431,7 +440,7 @@ private fun CreateNotebookDialog(
                                 .clip(CircleShape)
                                 .background(Color(argb))
                                 .then(
-                                    if (selected) Modifier.border(2.5.dp, t.textPrimary, CircleShape)
+                                    if (selected) Modifier.border(2.dp, t.textPrimary, CircleShape)
                                     else Modifier
                                 )
                                 .clickable { coverColor = argb }
@@ -442,7 +451,7 @@ private fun CreateNotebookDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(title.ifBlank { defaultTitle }, coverColor) }) {
-                Text("创建", color = t.accent, fontWeight = FontWeight.SemiBold)
+                Text("创建", color = t.accentText, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -452,7 +461,7 @@ private fun CreateNotebookDialog(
 }
 
 // ══════════════════════════════════════════════════════════════
-// 页面 2：笔记本详情（分页画布 + 左边缘停靠分屏 + 浮窗 + 即圈即问）
+// 页面 2：全铺画布详情（Apple Notes / Freeform 风格）
 // ══════════════════════════════════════════════════════════════
 
 @Composable
@@ -478,10 +487,14 @@ private fun NotebookDetailView(
     val latestDirtyVersion by rememberUpdatedState(dirtyVersion)
     val latestSavedVersion by rememberUpdatedState(savedVersion)
 
-    // 工具状态（默认仅笔书写；fingerDrawEnabled 持久化在 DataStore）
+    // 工具状态：默认墨色跟随主题对比色（深色默认白墨，浅色默认黑墨）
     var tool by remember { mutableStateOf(NoteTool.PEN) }
-    var penColorArgb by remember { mutableLongStateOf(NoteDefaults.PEN_COLORS.first()) }
-    var thickPen by remember { mutableStateOf(false) }
+    var penColorArgb by remember(t.isDark) { mutableLongStateOf(NoteDefaults.defaultPenColor(t.isDark)) }
+    var penThickness by remember { mutableStateOf(PenThickness.MEDIUM) }
+    var showPenPopover by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var isWritingActive by remember { mutableStateOf(false) }
     val fingerDrawEnabled = settings.noteFingerDrawEnabled
 
     val historyByPage = remember(initialNotebook.id) {
@@ -507,6 +520,13 @@ private fun NotebookDetailView(
     val currentStack = currentPage?.let { historyByPage.getOrPut(it.id) { PageUndoRedoStack() } }
     val canUndo = remember(historyTick, currentPage?.id) { currentStack?.canUndo == true }
     val canRedo = remember(historyTick, currentPage?.id) { currentStack?.canRedo == true }
+
+    // 书写过程中工具栏柔和淡出减少干扰，抬笔瞬间恢复清晰
+    val toolbarAlpha by animateFloatAsState(
+        targetValue = if (isWritingActive) 0.24f else 1f,
+        animationSpec = if (motionEnabled) tween(180) else tween(0),
+        label = "noteToolbarAlpha"
+    )
 
     val saveScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
@@ -546,6 +566,7 @@ private fun NotebookDetailView(
                 capturedScreen = null
                 aiMode = preLassoMode
             }
+            showPenPopover -> showPenPopover = false
             aiMode != NoteAiMode.CLOSED -> aiMode = NoteAiMode.CLOSED
             else -> exitDetail()
         }
@@ -609,10 +630,18 @@ private fun NotebookDetailView(
         Toast.makeText(context, "已删除第 ${targetIdx + 1} 页", Toast.LENGTH_SHORT).show()
     }
 
+    fun clearCurrentPage() {
+        val page = currentPage ?: return
+        if (page.strokes.isEmpty()) return
+        mutatePage(page.id, recordHistory = true) { emptyList() }
+        Toast.makeText(context, "已清空第 ${currentPageIndex + 1} 页", Toast.LENGTH_SHORT).show()
+    }
+
     fun startLassoCapture(mode: LassoRequestMode) {
+        showPenPopover = false
+        showMoreMenu = false
         preLassoMode = if (aiMode == NoteAiMode.CLOSED) NoteAiMode.FLOATING else aiMode
         lassoMode = mode
-        // 浮窗态时先隐藏浮窗；停靠态时 captureLayer 仅包右侧笔记区，本身不含停靠面板
         if (aiMode == NoteAiMode.FLOATING) {
             aiMode = NoteAiMode.CLOSED
         }
@@ -629,9 +658,13 @@ private fun NotebookDetailView(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(t.noteCanvasBg)
+    ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // ── 左侧停靠分屏态 AI 面板（流畅弹簧展开/收起，与右侧笔记区自动让位）──
+            // ── 左侧停靠分屏态 AI 面板（312dp 纯净底 + Split View 极细分隔中缝）──
             AnimatedVisibility(
                 visible = aiMode == NoteAiMode.DOCKED_LEFT,
                 enter = if (motionEnabled) {
@@ -641,11 +674,11 @@ private fun NotebookDetailView(
                     shrinkHorizontally(animationSpec = WideMotion.springFluid()) + fadeOut(tween(120))
                 } else fadeOut(tween(0))
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxHeight()
+                        .background(t.aiPaneBg)
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(start = 14.dp, top = 10.dp, bottom = 12.dp)
                 ) {
                     NoteAiDockedPanel(
                         session = aiSession,
@@ -655,16 +688,19 @@ private fun NotebookDetailView(
                         onOpenAiSettings = onOpenAiSettings,
                         onClose = { aiMode = NoteAiMode.CLOSED }
                     )
+                    AppleSplitDivider()
                 }
             }
 
-            // ── 右侧笔记主区（GraphicsLayer 仅记录此区域：浮窗与停靠面板均不会混入截屏）──
+            // ── 右侧全铺满画布区（从边缘铺满四边，手写面积最大化）──
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .background(t.noteCanvasBg)
             ) {
-                Column(
+                // GraphicsLayer 记录带纸面底色的全铺画布，保证圈选 PNG 自带实底色、跨主题永不隐形
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithContent {
@@ -673,184 +709,28 @@ private fun NotebookDetailView(
                             }
                             drawLayer(captureLayer)
                         }
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .background(t.noteCanvasBg)
                 ) {
-                    // ── 液态玻璃工具栏（黑白简笔图标统一规范）──
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .wideCard(t)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        WideIconButton(
-                            icon = MonoIcons.ArrowBack,
-                            contentDescription = "返回笔记本列表",
-                            size = 34.dp,
-                            onClick = { exitDetail() }
-                        )
-
-                        Column(modifier = Modifier.widthIn(min = 76.dp, max = 160.dp)) {
-                            Text(
-                                text = notebook.title,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = t.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "第 ${currentPageIndex + 1} / ${notebook.pages.size} 页",
-                                style = TextStyle(
-                                    fontSize = 11.5.sp,
-                                    color = t.textMuted,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                maxLines = 1
-                            )
-                        }
-
-                        // 中间可横向滚动的工具组（停靠分屏收窄时自动优雅滚览不挤压）
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            WideIconButton(
-                                icon = MonoIcons.Pen,
-                                contentDescription = "手写笔",
-                                selected = tool == NoteTool.PEN,
-                                onClick = { tool = NoteTool.PEN }
-                            )
-                            WideIconButton(
-                                icon = MonoIcons.Eraser,
-                                contentDescription = "整条橡皮",
-                                selected = tool == NoteTool.ERASER,
-                                onClick = { tool = NoteTool.ERASER }
-                            )
-
-                            // 5 色圆点（选中弹性放大 + 高亮环）
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 2.dp)
-                            ) {
-                                NoteDefaults.PEN_COLORS.forEach { argb ->
-                                    val selected = tool == NoteTool.PEN && penColorArgb == argb
-                                    val dotSize by animateDpAsState(
-                                        targetValue = if (selected) 24.dp else 19.dp,
-                                        animationSpec = WideMotion.springSnappy(),
-                                        label = "penColorDot"
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(dotSize)
-                                            .clip(CircleShape)
-                                            .background(Color(argb))
-                                            .then(
-                                                if (selected) Modifier.border(2.5.dp, t.accent, CircleShape)
-                                                else Modifier.border(0.75.dp, t.divider, CircleShape)
-                                            )
-                                            .clickable {
-                                                penColorArgb = argb
-                                                tool = NoteTool.PEN
-                                            }
-                                    )
-                                }
-                            }
-
-                            WideSegmented(
-                                options = listOf("细" to false, "粗" to true),
-                                selected = thickPen,
-                                onSelect = {
-                                    thickPen = it
-                                    tool = NoteTool.PEN
-                                }
-                            )
-
-                            WideFilterPill(
-                                text = if (fingerDrawEnabled) "手指书写: 开" else "手指书写: 关",
-                                leadingIcon = MonoIcons.FingerTouch,
-                                selected = fingerDrawEnabled,
-                                onClick = {
-                                    val next = !fingerDrawEnabled
-                                    onFingerDrawChange(next)
-                                    Toast.makeText(
-                                        context,
-                                        if (next) "已开启手指书写（双指滑动翻页）" else "已关闭手指书写（仅手写笔落墨，手指翻页）",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            )
-
-                            WideIconButton(
-                                icon = MonoIcons.Undo,
-                                contentDescription = "撤销",
-                                enabled = canUndo,
-                                onClick = { performUndo() }
-                            )
-                            WideIconButton(
-                                icon = MonoIcons.Redo,
-                                contentDescription = "重做",
-                                enabled = canRedo,
-                                onClick = { performRedo() }
-                            )
-                            WideIconButton(
-                                icon = MonoIcons.AddPage,
-                                contentDescription = "添加一页",
-                                onClick = { addPage() }
-                            )
-                            WideIconButton(
-                                icon = MonoIcons.Delete,
-                                contentDescription = "删除当前页",
-                                enabled = notebook.pages.size > 1,
-                                tintOverride = if (notebook.pages.size > 1) t.danger else null,
-                                onClick = { deleteCurrentPage() }
-                            )
-                        }
-
-                        // 右侧 AI 助手开关
-                        WideChip(
-                            text = if (aiMode == NoteAiMode.CLOSED) "AI" else "收起 AI",
-                            leadingIcon = MonoIcons.AiChat,
-                            primary = aiMode == NoteAiMode.CLOSED,
-                            height = 34.dp,
-                            onClick = {
-                                aiMode = if (aiMode == NoteAiMode.CLOSED) NoteAiMode.FLOATING else NoteAiMode.CLOSED
-                            }
-                        )
-                    }
-
-                    // ── 竖向多页 A4 白纸画布（停靠分屏时自动居中缩放，归一化坐标重烘焙零跑位）──
+                    // 连续全铺书写页列（顶留极简安全空隙避开悬浮胶囊）
                     LazyColumn(
                         state = listState,
                         userScrollEnabled = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 68.dp, bottom = 48.dp)
                     ) {
                         itemsIndexed(notebook.pages, key = { _, page -> page.id }) { index, page ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 760.dp)
-                            ) {
-                                NoteA4PageCanvas(
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                NoteFullBleedPageCanvas(
                                     page = page,
+                                    isDarkCanvas = t.isDark,
                                     tool = tool,
                                     fingerDrawEnabled = fingerDrawEnabled,
                                     penColorArgb = penColorArgb,
-                                    penWidthNorm = if (thickPen) NoteDefaults.STROKE_WIDTH_THICK else NoteDefaults.STROKE_WIDTH_THIN,
+                                    penWidthNorm = penThickness.widthNorm,
+                                    onWritingActiveChange = { active ->
+                                        isWritingActive = active
+                                        if (active && showPenPopover) showPenPopover = false
+                                    },
                                     onTwoFingerScroll = { deltaY ->
                                         listState.dispatchRawDelta(-deltaY)
                                     },
@@ -864,20 +744,360 @@ private fun NotebookDetailView(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Text(
-                                    text = "第 ${index + 1} / ${notebook.pages.size} 页",
-                                    style = TextStyle(
-                                        fontSize = 11.5.sp,
-                                        color = t.textMuted,
-                                        fontFeatureSettings = "tnum"
-                                    )
-                                )
+
+                                // 分页用极克制发丝线 + 小号页码暗示，不画漂浮卡片框
+                                if (index < notebook.pages.lastIndex) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 28.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(Modifier.weight(1f).height(0.5.dp).background(t.divider))
+                                        Text(
+                                            text = "第 ${index + 2} 页",
+                                            style = TextStyle(
+                                                fontSize = 11.sp,
+                                                color = t.textMuted.copy(alpha = 0.7f),
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                        Box(Modifier.weight(1f).height(0.5.dp).background(t.divider))
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // ── 圈画 / 即圈即问覆盖层（精准覆盖被 captureLayer 截取的笔记区，停靠态也能无缝直圈！）──
+                // ── 顶部悬浮 Liquid Glass 分组胶囊工具栏（严格对标 apple-ref.jpg 右上角）──
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .graphicsLayer { alpha = toolbarAlpha },
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // 左组：独立圆形返回钮 + 轻量标题/页码（点标题可改名）
+                        AppleCircleButton(
+                            icon = MonoIcons.ArrowBack,
+                            contentDescription = "返回笔记列表",
+                            standaloneGlass = true,
+                            size = 42.dp,
+                            iconSize = 19.dp,
+                            onClick = { exitDetail() }
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showRenameDialog = true }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = notebook.title,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = t.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = buildString {
+                                    append("${currentPageIndex + 1} / ${notebook.pages.size} 页")
+                                    if (fingerDrawEnabled) append(" · 手指书写")
+                                },
+                                style = TextStyle(
+                                    fontSize = 11.5.sp,
+                                    color = t.textMuted,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                maxLines = 1
+                            )
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        // 中组：核心书写共享 Liquid Glass 胶囊（笔 / 橡皮 / 撤销 / 重做）
+                        AppleGlassGroup(height = 44.dp, horizontalPadding = 5.dp, spacing = 3.dp) {
+                            // 笔按钮（底部 12×2.5dp 细微墨色胶囊指示，取代突兀圆点补丁）
+                            Box(contentAlignment = Alignment.Center) {
+                                AppleCircleButton(
+                                    icon = MonoIcons.Pen,
+                                    contentDescription = "手写笔与调色",
+                                    selected = tool == NoteTool.PEN,
+                                    size = 38.dp,
+                                    iconSize = 18.dp,
+                                    onClick = {
+                                        if (tool == NoteTool.PEN) {
+                                            showPenPopover = !showPenPopover
+                                        } else {
+                                            tool = NoteTool.PEN
+                                            showPenPopover = false
+                                        }
+                                    }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 4.dp)
+                                        .size(width = 12.dp, height = 2.5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(NoteGeometry.displayStrokeColorArgb(penColorArgb, t.isDark)))
+                                )
+                            }
+
+                            AppleCircleButton(
+                                icon = MonoIcons.Eraser,
+                                contentDescription = "整条橡皮",
+                                selected = tool == NoteTool.ERASER,
+                                size = 38.dp,
+                                iconSize = 19.dp,
+                                onClick = {
+                                    tool = NoteTool.ERASER
+                                    showPenPopover = false
+                                }
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 2.dp)
+                                    .width(0.5.dp)
+                                    .height(20.dp)
+                                    .background(t.divider)
+                            )
+
+                            AppleCircleButton(
+                                icon = MonoIcons.Undo,
+                                contentDescription = "撤销",
+                                enabled = canUndo,
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                onClick = { performUndo() }
+                            )
+                            AppleCircleButton(
+                                icon = MonoIcons.Redo,
+                                contentDescription = "重做",
+                                enabled = canRedo,
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                onClick = { performRedo() }
+                            )
+                        }
+
+                        // 右组：「…」收纳次级操作 + 独立 AI 开关
+                        Box {
+                            AppleCircleButton(
+                                icon = MonoIcons.MoreHoriz,
+                                contentDescription = "更多笔记操作",
+                                standaloneGlass = true,
+                                size = 42.dp,
+                                iconSize = 20.dp,
+                                onClick = {
+                                    showPenPopover = false
+                                    showMoreMenu = true
+                                }
+                            )
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                                containerColor = t.cardSolid
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (fingerDrawEnabled) "手指书写：已开启" else "手指书写：已关闭",
+                                            fontSize = 14.sp,
+                                            color = t.textPrimary
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = MonoIcons.FingerTouch,
+                                            contentDescription = null,
+                                            tint = if (fingerDrawEnabled) t.accentText else t.textPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    trailingIcon = if (fingerDrawEnabled) {
+                                        {
+                                            Icon(
+                                                imageVector = MonoIcons.Check,
+                                                contentDescription = null,
+                                                tint = t.accentText,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        val next = !fingerDrawEnabled
+                                        showMoreMenu = false
+                                        onFingerDrawChange(next)
+                                        Toast.makeText(
+                                            context,
+                                            if (next) "已开启手指书写（双指滑动翻页）" else "已关闭手指书写（仅手写笔落墨）",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("添加一页", fontSize = 14.sp, color = t.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(MonoIcons.AddPage, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        addPage()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("清空当前页", fontSize = 14.sp, color = t.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(MonoIcons.ClearAll, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        clearCurrentPage()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "删除当前页",
+                                            fontSize = 14.sp,
+                                            color = if (notebook.pages.size > 1) t.danger else t.textMuted
+                                        )
+                                    },
+                                    enabled = notebook.pages.size > 1,
+                                    leadingIcon = {
+                                        Icon(
+                                            MonoIcons.Delete,
+                                            null,
+                                            tint = if (notebook.pages.size > 1) t.danger else t.textMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        deleteCurrentPage()
+                                    }
+                                )
+                            }
+                        }
+
+                        AppleCircleButton(
+                            icon = MonoIcons.AiChat,
+                            contentDescription = if (aiMode == NoteAiMode.CLOSED) "打开 AI 助手" else "收起 AI 助手",
+                            standaloneGlass = true,
+                            selected = aiMode != NoteAiMode.CLOSED,
+                            size = 42.dp,
+                            iconSize = 19.dp,
+                            onClick = {
+                                showPenPopover = false
+                                aiMode = if (aiMode == NoteAiMode.CLOSED) NoteAiMode.FLOATING else NoteAiMode.CLOSED
+                            }
+                        )
+                    }
+
+                    // ── 点「笔」展开的悬浮 Liquid Glass 调色 + 细/中/粗小浮层（不常驻占位）──
+                    AnimatedVisibility(
+                        visible = showPenPopover && !isWritingActive,
+                        enter = if (motionEnabled) {
+                            fadeIn(tween(150)) + scaleIn(initialScale = 0.94f, animationSpec = WideMotion.springSnappy())
+                        } else fadeIn(tween(0)),
+                        exit = if (motionEnabled) {
+                            fadeOut(tween(110)) + scaleOut(targetScale = 0.95f, animationSpec = tween(110))
+                        } else fadeOut(tween(0)),
+                        modifier = Modifier.align(Alignment.End).padding(end = 94.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .appleGlass(t = t, shape = RoundedCornerShape(999.dp), elevated = true)
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // 6 色圆点（克制低饱和色盘，选中态双环镂空，黑白圆点带极细对比环防隐身）
+                            NoteDefaults.PEN_COLORS.forEach { argb ->
+                                val selected = penColorArgb == argb
+                                val dotSize by animateDpAsState(
+                                    targetValue = if (selected) 24.dp else 20.dp,
+                                    animationSpec = WideMotion.springSnappy(),
+                                    label = "penPopoverColor"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(dotSize + 4.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(
+                                                    1.5.dp,
+                                                    t.textPrimary.copy(alpha = 0.72f),
+                                                    CircleShape
+                                                )
+                                            } else Modifier
+                                        )
+                                        .clickable {
+                                            penColorArgb = argb
+                                            tool = NoteTool.PEN
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(dotSize - 2.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(argb))
+                                            .border(0.75.dp, t.textPrimary.copy(alpha = 0.22f), CircleShape)
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .width(0.5.dp)
+                                    .height(20.dp)
+                                    .background(t.divider)
+                            )
+
+                            // 细 / 中 / 粗三档笔触圆点
+                            PenThickness.entries.forEach { level ->
+                                val selected = penThickness == level
+                                Box(
+                                    modifier = Modifier
+                                        .widePressScale(pressedScale = 0.90f)
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) t.pill else Color.Transparent)
+                                        .clickable {
+                                            penThickness = level
+                                            tool = NoteTool.PEN
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(level.dotDp.dp)
+                                            .clip(CircleShape)
+                                            .background(t.textPrimary)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── 圈画 / 即圈即问覆盖层（精准覆盖笔记全铺区，不含 AI 面板）──
                 capturedScreen?.let { shot ->
                     LassoCaptureOverlay(
                         screenshot = shot,
@@ -901,7 +1121,7 @@ private fun NotebookDetailView(
             }
         }
 
-        // ── 左边缘吸附预览光晕槽（拖近左边缘时呼吸显现）──
+        // ── 左边缘吸附预览槽 ──
         AnimatedVisibility(
             visible = showDockGhost && aiMode == NoteAiMode.FLOATING && capturedScreen == null,
             enter = fadeIn(tween(150)),
@@ -913,7 +1133,7 @@ private fun NotebookDetailView(
             WideDockGhostPreview(width = NOTE_DOCKED_PANEL_WIDTH)
         }
 
-        // ── 半透明 AI 浮窗（带柔和缩放淡入退出）──
+        // ── 半透明 Liquid Glass AI 浮窗 ──
         AnimatedVisibility(
             visible = aiMode == NoteAiMode.FLOATING && capturedScreen == null,
             enter = if (motionEnabled) {
@@ -940,33 +1160,89 @@ private fun NotebookDetailView(
             )
         }
     }
+
+    if (showRenameDialog) {
+        RenameNotebookDialog(
+            initialTitle = notebook.title,
+            onDismiss = { showRenameDialog = false },
+            onConfirm = { newTitle ->
+                showRenameDialog = false
+                if (newTitle.isNotBlank() && newTitle != notebook.title) {
+                    notebook = notebook.copy(title = newTitle, updatedAt = System.currentTimeMillis())
+                    dirtyVersion++
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RenameNotebookDialog(
+    initialTitle: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val t = rememberWideTokens()
+    var title by remember { mutableStateOf(initialTitle) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.cardSolid,
+        shape = RoundedCornerShape(22.dp),
+        title = { Text("重命名笔记", fontWeight = FontWeight.SemiBold, color = t.textPrimary) },
+        text = {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(40) },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 15.sp, color = t.textPrimary),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = t.pill,
+                    unfocusedContainerColor = t.pill,
+                    focusedBorderColor = t.accent,
+                    unfocusedBorderColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(title.trim()) }) {
+                Text("保存", color = t.accentText, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消", color = t.textSecondary) }
+        }
+    )
 }
 
 /**
- * 单页固定 A4 比例白纸画布（双层墨迹架构）：
- * - Committed Ink：已落定笔迹烘焙进离屏 `ARGB_8888` Bitmap，画布宽度随停靠分屏变化时按归一化坐标自动重烘焙对齐
- * - Wet Ink：可变 `ArrayList<NotePoint>` + 增量 `Path`，支持 `PointerType.Stylus` 压感线宽
- * - 交互：默认仅手写笔落墨、手指原生滚页；开启「手指书写」后单指落墨、双指取消落墨交滚动
+ * 全铺满画布单页（无白纸卡片框、无宽边距、主题跟随深/浅画布 + 主题自适应对比墨色）：
+ * - Committed Ink：离屏 ARGB_8888 位图烘焙，画布宽随停靠分屏改变时自动按归一化坐标重烘焙对齐
+ * - Wet Ink：可变 ArrayList + 增量 Path + 手写笔压感
+ * - 交互：默认仅手写笔落墨、手指原生滚页；手指书写开启后单指落墨、双指取消笔迹并交由列表滚动
  */
 @Composable
-private fun NoteA4PageCanvas(
+private fun NoteFullBleedPageCanvas(
     page: NotePage,
+    isDarkCanvas: Boolean,
     tool: NoteTool,
     fingerDrawEnabled: Boolean,
     penColorArgb: Long,
     penWidthNorm: Float,
+    onWritingActiveChange: (Boolean) -> Unit,
     onTwoFingerScroll: (deltaY: Float) -> Unit,
     onCommitStroke: (NoteStroke) -> Unit,
     onCommitErase: (beforeStrokes: List<NoteStroke>, afterStrokes: List<NoteStroke>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val paperShape = RoundedCornerShape(16.dp)
     val latestPage by rememberUpdatedState(page)
     val latestTool by rememberUpdatedState(tool)
     val latestFingerDraw by rememberUpdatedState(fingerDrawEnabled)
     val latestColor by rememberUpdatedState(penColorArgb)
     val latestWidth by rememberUpdatedState(penWidthNorm)
     val latestTwoFingerScroll by rememberUpdatedState(onTwoFingerScroll)
+    val latestWritingCb by rememberUpdatedState(onWritingActiveChange)
 
     var canvasSize by remember(page.id) { mutableStateOf(IntSize.Zero) }
     var erasingIds by remember(page.id) { mutableStateOf<Set<String>>(emptySet()) }
@@ -975,7 +1251,7 @@ private fun NoteA4PageCanvas(
     DisposableEffect(page.id) {
         onDispose { bakedHolder.release() }
     }
-    val bakedImage: ImageBitmap? = remember(page.strokes, erasingIds, canvasSize) {
+    val bakedImage: ImageBitmap? = remember(page.strokes, erasingIds, canvasSize, isDarkCanvas) {
         if (canvasSize.width <= 0 || canvasSize.height <= 0) {
             null
         } else {
@@ -983,7 +1259,8 @@ private fun NoteA4PageCanvas(
                 strokes = page.strokes,
                 hiddenIds = erasingIds,
                 widthPx = canvasSize.width,
-                heightPx = canvasSize.height
+                heightPx = canvasSize.height,
+                isDarkCanvas = isDarkCanvas
             )
         }
     }
@@ -1002,224 +1279,213 @@ private fun NoteA4PageCanvas(
         }
     }
 
-    Box(
+    Canvas(
         modifier = modifier
             .aspectRatio(NoteDefaults.A4_ASPECT_RATIO)
-            .shadow(
-                elevation = 5.dp,
-                shape = paperShape,
-                clip = false,
-                ambientColor = Color(0x1A0F172A),
-                spotColor = Color(0x220F172A)
-            )
-            .clip(paperShape)
-            .background(Color.White)
-            .border(0.5.dp, Color(0x160F172A), paperShape)
             .onSizeChanged { newSize ->
                 if (newSize != canvasSize) {
                     canvasSize = newSize
                 }
             }
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(page.id) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val isStylus = down.type == PointerType.Stylus
-                        if (!NoteGeometry.shouldAcceptInkPointer(isStylus, latestFingerDraw, activePointerCount = 1)) {
-                            return@awaitEachGesture
+            .pointerInput(page.id) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val isStylus = down.type == PointerType.Stylus
+                    if (!NoteGeometry.shouldAcceptInkPointer(isStylus, latestFingerDraw, activePointerCount = 1)) {
+                        return@awaitEachGesture
+                    }
+
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    val startX = (down.position.x / w).coerceIn(0f, 1f)
+                    val startY = (down.position.y / h).coerceIn(0f, 1f)
+
+                    if (latestTool == NoteTool.PEN) {
+                        down.consume()
+                        latestWritingCb(true)
+                        wetPoints.clear()
+                        wetPath.reset()
+                        wetPoints.add(NotePoint(startX, startY))
+                        wetPath.moveTo(startX * w, startY * h)
+                        wetColorArgb = latestColor
+                        var pressureSum = if (isStylus && down.pressure > 0f) down.pressure else 0f
+                        var pressureCount = if (isStylus && down.pressure > 0f) 1 else 0
+                        wetWidthNorm = if (isStylus) {
+                            NoteGeometry.pressureAdjustedWidth(latestWidth, down.pressure)
+                        } else {
+                            latestWidth
+                        }
+                        wetTick++
+
+                        var cancelledByMultiTouch = false
+                        var lastTwoFingerY: Float? = null
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressedChanges = event.changes.filter { it.pressed }
+
+                                if (!isStylus && pressedChanges.size > 1) {
+                                    if (!cancelledByMultiTouch) {
+                                        cancelledByMultiTouch = true
+                                        clearWetInk()
+                                        lastTwoFingerY = pressedChanges.map { it.position.y }.average().toFloat()
+                                    } else {
+                                        val avgY = pressedChanges.map { it.position.y }.average().toFloat()
+                                        val prevY = lastTwoFingerY
+                                        if (prevY != null) {
+                                            latestTwoFingerScroll(avgY - prevY)
+                                        }
+                                        lastTwoFingerY = avgY
+                                    }
+                                    pressedChanges.forEach { it.consume() }
+                                    continue
+                                }
+
+                                if (cancelledByMultiTouch) {
+                                    if (pressedChanges.isEmpty()) break
+                                    lastTwoFingerY = null
+                                    continue
+                                }
+
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                change.consume()
+
+                                val nx = (change.position.x / w).coerceIn(0f, 1f)
+                                val ny = (change.position.y / h).coerceIn(0f, 1f)
+                                val last = wetPoints.last()
+                                val distPx = hypot(((nx - last.x) * w).toDouble(), ((ny - last.y) * h).toDouble())
+                                if (distPx >= 1.5) {
+                                    val px = nx * w
+                                    val py = ny * h
+                                    if (wetPoints.size == 1) {
+                                        wetPath.lineTo(px, py)
+                                    } else {
+                                        val prevX = last.x * w
+                                        val prevY = last.y * h
+                                        wetPath.quadraticTo(prevX, prevY, (prevX + px) * 0.5f, (prevY + py) * 0.5f)
+                                    }
+                                    wetPoints.add(NotePoint(nx, ny))
+                                    if (isStylus && change.pressure > 0f) {
+                                        pressureSum += change.pressure
+                                        pressureCount++
+                                        wetWidthNorm = NoteGeometry.pressureAdjustedWidth(
+                                            latestWidth,
+                                            pressureSum / pressureCount
+                                        )
+                                    }
+                                    wetTick++
+                                }
+                            }
+                        } finally {
+                            latestWritingCb(false)
+                            if (!cancelledByMultiTouch && wetPoints.isNotEmpty()) {
+                                val finalWidth = if (isStylus && pressureCount > 0) {
+                                    NoteGeometry.pressureAdjustedWidth(latestWidth, pressureSum / pressureCount)
+                                } else {
+                                    latestWidth
+                                }
+                                val committed = NoteStroke(
+                                    id = NoteStore.newId(),
+                                    colorArgb = wetColorArgb,
+                                    widthNorm = finalWidth,
+                                    points = ArrayList(wetPoints)
+                                )
+                                clearWetInk()
+                                onCommitStroke(committed)
+                            } else {
+                                clearWetInk()
+                            }
+                        }
+                    } else {
+                        down.consume()
+                        latestWritingCb(true)
+                        val beforeStrokes = latestPage.strokes
+                        val hitSet = LinkedHashSet<String>()
+                        hitSet.addAll(NoteGeometry.findHitStrokeIds(beforeStrokes, startX, startY))
+                        if (hitSet.isNotEmpty()) {
+                            erasingIds = hitSet.toSet()
                         }
 
-                        val w = size.width.toFloat().coerceAtLeast(1f)
-                        val h = size.height.toFloat().coerceAtLeast(1f)
-                        val startX = (down.position.x / w).coerceIn(0f, 1f)
-                        val startY = (down.position.y / h).coerceIn(0f, 1f)
+                        var cancelledByMultiTouch = false
+                        var lastTwoFingerY: Float? = null
 
-                        if (latestTool == NoteTool.PEN) {
-                            down.consume()
-                            wetPoints.clear()
-                            wetPath.reset()
-                            wetPoints.add(NotePoint(startX, startY))
-                            wetPath.moveTo(startX * w, startY * h)
-                            wetColorArgb = latestColor
-                            var pressureSum = if (isStylus && down.pressure > 0f) down.pressure else 0f
-                            var pressureCount = if (isStylus && down.pressure > 0f) 1 else 0
-                            wetWidthNorm = if (isStylus) {
-                                NoteGeometry.pressureAdjustedWidth(latestWidth, down.pressure)
-                            } else {
-                                latestWidth
-                            }
-                            wetTick++
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressedChanges = event.changes.filter { it.pressed }
 
-                            var cancelledByMultiTouch = false
-                            var lastTwoFingerY: Float? = null
-
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val pressedChanges = event.changes.filter { it.pressed }
-
-                                    if (!isStylus && pressedChanges.size > 1) {
-                                        if (!cancelledByMultiTouch) {
-                                            cancelledByMultiTouch = true
-                                            clearWetInk()
-                                            lastTwoFingerY = pressedChanges.map { it.position.y }.average().toFloat()
-                                        } else {
-                                            val avgY = pressedChanges.map { it.position.y }.average().toFloat()
-                                            val prevY = lastTwoFingerY
-                                            if (prevY != null) {
-                                                latestTwoFingerScroll(avgY - prevY)
-                                            }
-                                            lastTwoFingerY = avgY
-                                        }
-                                        pressedChanges.forEach { it.consume() }
-                                        continue
-                                    }
-
-                                    if (cancelledByMultiTouch) {
-                                        if (pressedChanges.isEmpty()) break
-                                        lastTwoFingerY = null
-                                        continue
-                                    }
-
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    change.consume()
-
-                                    val nx = (change.position.x / w).coerceIn(0f, 1f)
-                                    val ny = (change.position.y / h).coerceIn(0f, 1f)
-                                    val last = wetPoints.last()
-                                    val distPx = hypot(((nx - last.x) * w).toDouble(), ((ny - last.y) * h).toDouble())
-                                    if (distPx >= 1.5) {
-                                        val px = nx * w
-                                        val py = ny * h
-                                        if (wetPoints.size == 1) {
-                                            wetPath.lineTo(px, py)
-                                        } else {
-                                            val prevX = last.x * w
-                                            val prevY = last.y * h
-                                            wetPath.quadraticTo(prevX, prevY, (prevX + px) * 0.5f, (prevY + py) * 0.5f)
-                                        }
-                                        wetPoints.add(NotePoint(nx, ny))
-                                        if (isStylus && change.pressure > 0f) {
-                                            pressureSum += change.pressure
-                                            pressureCount++
-                                            wetWidthNorm = NoteGeometry.pressureAdjustedWidth(
-                                                latestWidth,
-                                                pressureSum / pressureCount
-                                            )
-                                        }
-                                        wetTick++
-                                    }
-                                }
-                            } finally {
-                                if (!cancelledByMultiTouch && wetPoints.isNotEmpty()) {
-                                    val finalWidth = if (isStylus && pressureCount > 0) {
-                                        NoteGeometry.pressureAdjustedWidth(latestWidth, pressureSum / pressureCount)
+                                if (!isStylus && pressedChanges.size > 1) {
+                                    if (!cancelledByMultiTouch) {
+                                        cancelledByMultiTouch = true
+                                        erasingIds = emptySet()
+                                        hitSet.clear()
+                                        lastTwoFingerY = pressedChanges.map { it.position.y }.average().toFloat()
                                     } else {
-                                        latestWidth
-                                    }
-                                    val committed = NoteStroke(
-                                        id = NoteStore.newId(),
-                                        colorArgb = wetColorArgb,
-                                        widthNorm = finalWidth,
-                                        points = ArrayList(wetPoints)
-                                    )
-                                    clearWetInk()
-                                    onCommitStroke(committed)
-                                } else {
-                                    clearWetInk()
-                                }
-                            }
-                        } else {
-                            down.consume()
-                            val beforeStrokes = latestPage.strokes
-                            val hitSet = LinkedHashSet<String>()
-                            hitSet.addAll(NoteGeometry.findHitStrokeIds(beforeStrokes, startX, startY))
-                            if (hitSet.isNotEmpty()) {
-                                erasingIds = hitSet.toSet()
-                            }
-
-                            var cancelledByMultiTouch = false
-                            var lastTwoFingerY: Float? = null
-
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val pressedChanges = event.changes.filter { it.pressed }
-
-                                    if (!isStylus && pressedChanges.size > 1) {
-                                        if (!cancelledByMultiTouch) {
-                                            cancelledByMultiTouch = true
-                                            erasingIds = emptySet()
-                                            hitSet.clear()
-                                            lastTwoFingerY = pressedChanges.map { it.position.y }.average().toFloat()
-                                        } else {
-                                            val avgY = pressedChanges.map { it.position.y }.average().toFloat()
-                                            val prevY = lastTwoFingerY
-                                            if (prevY != null) {
-                                                latestTwoFingerScroll(avgY - prevY)
-                                            }
-                                            lastTwoFingerY = avgY
+                                        val avgY = pressedChanges.map { it.position.y }.average().toFloat()
+                                        val prevY = lastTwoFingerY
+                                        if (prevY != null) {
+                                            latestTwoFingerScroll(avgY - prevY)
                                         }
-                                        pressedChanges.forEach { it.consume() }
-                                        continue
+                                        lastTwoFingerY = avgY
                                     }
-
-                                    if (cancelledByMultiTouch) {
-                                        if (pressedChanges.isEmpty()) break
-                                        lastTwoFingerY = null
-                                        continue
-                                    }
-
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    change.consume()
-                                    val nx = (change.position.x / w).coerceIn(0f, 1f)
-                                    val ny = (change.position.y / h).coerceIn(0f, 1f)
-                                    val newlyHit = NoteGeometry.findHitStrokeIds(beforeStrokes, nx, ny)
-                                    if (newlyHit.isNotEmpty() && hitSet.addAll(newlyHit)) {
-                                        erasingIds = hitSet.toSet()
-                                    }
+                                    pressedChanges.forEach { it.consume() }
+                                    continue
                                 }
-                            } finally {
-                                erasingIds = emptySet()
-                                if (!cancelledByMultiTouch && hitSet.isNotEmpty()) {
-                                    val remaining = beforeStrokes.filterNot { it.id in hitSet }
-                                    onCommitErase(beforeStrokes, remaining)
+
+                                if (cancelledByMultiTouch) {
+                                    if (pressedChanges.isEmpty()) break
+                                    lastTwoFingerY = null
+                                    continue
                                 }
+
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                change.consume()
+                                val nx = (change.position.x / w).coerceIn(0f, 1f)
+                                val ny = (change.position.y / h).coerceIn(0f, 1f)
+                                val newlyHit = NoteGeometry.findHitStrokeIds(beforeStrokes, nx, ny)
+                                if (newlyHit.isNotEmpty() && hitSet.addAll(newlyHit)) {
+                                    erasingIds = hitSet.toSet()
+                                }
+                            }
+                        } finally {
+                            latestWritingCb(false)
+                            erasingIds = emptySet()
+                            if (!cancelledByMultiTouch && hitSet.isNotEmpty()) {
+                                val remaining = beforeStrokes.filterNot { it.id in hitSet }
+                                onCommitErase(beforeStrokes, remaining)
                             }
                         }
                     }
                 }
-        ) {
-            if (bakedImage != null) {
-                drawImage(bakedImage)
             }
+    ) {
+        if (bakedImage != null) {
+            drawImage(bakedImage)
+        }
 
-            val tick = wetTick
-            if (tick >= 0 && wetPoints.isNotEmpty()) {
-                val strokePx = (wetWidthNorm * size.width).coerceAtLeast(1.5f)
-                val color = Color(wetColorArgb)
-                if (wetPoints.size == 1) {
-                    drawCircle(
-                        color = color,
-                        radius = strokePx * 0.55f,
-                        center = Offset(wetPoints[0].x * size.width, wetPoints[0].y * size.height)
+        val tick = wetTick
+        if (tick >= 0 && wetPoints.isNotEmpty()) {
+            val strokePx = (wetWidthNorm * size.width).coerceAtLeast(1.5f)
+            val color = Color(NoteGeometry.displayStrokeColorArgb(wetColorArgb, isDarkCanvas))
+            if (wetPoints.size == 1) {
+                drawCircle(
+                    color = color,
+                    radius = strokePx * 0.55f,
+                    center = Offset(wetPoints[0].x * size.width, wetPoints[0].y * size.height)
+                )
+            } else {
+                drawPath(
+                    path = wetPath,
+                    color = color,
+                    style = Stroke(
+                        width = strokePx,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
                     )
-                } else {
-                    drawPath(
-                        path = wetPath,
-                        color = color,
-                        style = Stroke(
-                            width = strokePx,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-                }
+                )
             }
         }
     }
@@ -1243,7 +1509,8 @@ private class CommittedInkCache {
         strokes: List<NoteStroke>,
         hiddenIds: Set<String>,
         widthPx: Int,
-        heightPx: Int
+        heightPx: Int,
+        isDarkCanvas: Boolean
     ): ImageBitmap? {
         if (widthPx <= 0 || heightPx <= 0) return null
         val cur = bitmap
@@ -1265,7 +1532,7 @@ private class CommittedInkCache {
             val pts = stroke.points
             if (pts.isEmpty()) continue
             val strokePx = (stroke.widthNorm * w).coerceAtLeast(1.5f)
-            val argb = stroke.colorArgb.toInt()
+            val argb = NoteGeometry.displayStrokeColorArgb(stroke.colorArgb, isDarkCanvas).toInt()
             if (pts.size == 1) {
                 dotPaint.color = argb
                 canvas.drawCircle(pts[0].x * w, pts[0].y * h, strokePx * 0.55f, dotPaint)

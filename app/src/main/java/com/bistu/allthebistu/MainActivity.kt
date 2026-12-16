@@ -7,9 +7,12 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -568,6 +572,22 @@ private fun AppRoot(
         ThemeMode.DARK -> true
         else -> systemDark
     }
+    // 平板宽屏下实时同步状态栏文字浅/深色，杜绝「App 暗色但状态栏黑字」的反色冲突
+    val view = LocalView.current
+    val wideScreenNow = currentWindowWidthClass().isExpanded
+    SideEffect {
+        if (wideScreenNow) {
+            val window = (context as? android.app.Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !isDark
+                controller.isAppearanceLightNavigationBars = !isDark
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
+            }
+        }
+    }
 
     // 未实现功能的统一提示，避免点了没反应
     pendingFeature?.let { feature ->
@@ -625,19 +645,37 @@ private fun AppRoot(
     // 宽屏下每个 tab 都要吃满 1200dp：课表是「798 网格 + 356 概览栏」，
     // 学习是「60/40 双栏」，「我的」是「300 索引 + 内容」。840dp 装不下任何一套。
     // 手机档（Compact）根本不进这个分支，仍然是原来的单列铺满。
-    val contentMaxWidth =
-        if (widthClass.isExpanded) WideContentMaxWidth else ContentMaxWidth
+    // 宽屏下笔记与 AI 提问铺满侧栏右侧全部宽度（最大化手写面积）；其余页限宽 1200dp
+    val contentMaxWidth = when {
+        widthClass.isExpanded && (currentTab == MainTab.NOTES || currentTab == MainTab.AI_CHAT) ->
+            androidx.compose.ui.unit.Dp.Unspecified
+        widthClass.isExpanded -> WideContentMaxWidth
+        else -> ContentMaxWidth
+    }
+
+    // 笔记全铺画布打开时沉浸收起左侧 76dp 导航栏，把手写与停靠分屏面积最大化
+    var noteImmersive by remember { mutableStateOf(false) }
+    LaunchedEffect(currentTab) {
+        if (currentTab != MainTab.NOTES && noteImmersive) {
+            noteImmersive = false
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
 
             if (widthClass.usesNavRail) {
-                SideNavRail(
-                    currentTab = currentTab,
-                    onTabSelected = { currentTab = it },
-                    // v3 稿：导航栏全高直角栏，不再悬浮居中（背景/边框由 SideNavRail 自己铺）
-                    modifier = Modifier.fillMaxHeight()
-                )
+                AnimatedVisibility(
+                    visible = !(widthClass.isExpanded && currentTab == MainTab.NOTES && noteImmersive),
+                    enter = expandHorizontally(com.bistu.allthebistu.ui.wide.WideMotion.springFluid()) + fadeIn(),
+                    exit = shrinkHorizontally(com.bistu.allthebistu.ui.wide.WideMotion.springFluid()) + fadeOut()
+                ) {
+                    SideNavRail(
+                        currentTab = currentTab,
+                        onTabSelected = { currentTab = it },
+                        modifier = Modifier.fillMaxHeight()
+                    )
+                }
             }
 
             Box(
@@ -647,7 +685,7 @@ private fun AppRoot(
                     // 侧栏档没有悬浮底栏挡在下面，内容会一直铺到手势导航条下面，
                     // 卡片圆角贴着屏幕边、文字压在手势条上。这里让一块系统手势区。
                     .then(
-                        if (widthClass.usesNavRail) {
+                        if (widthClass.usesNavRail && !(widthClass.isExpanded && currentTab == MainTab.NOTES && noteImmersive)) {
                             Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                         } else {
                             Modifier
@@ -751,7 +789,8 @@ private fun AppRoot(
                         onOpenAiSettings = { showApiKeySheet = true },
                         onFingerDrawChange = { enabled ->
                             scope.launch { settingsStore.setNoteFingerDrawEnabled(enabled) }
-                        }
+                        },
+                        onImmersiveChange = { immersive -> noteImmersive = immersive }
                     )
                 }
 

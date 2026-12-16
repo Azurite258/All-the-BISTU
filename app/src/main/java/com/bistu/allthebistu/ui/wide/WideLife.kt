@@ -77,21 +77,27 @@ internal fun WideLifeScreen(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 标题行 ──
+        // ── iPadOS 大标题行 ──
         Row(
-            modifier = Modifier.height(44.dp),
+            modifier = Modifier.height(50.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            Text("生活", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = t.textPrimary)
+            Text(
+                text = "生活",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = t.textPrimary
+            )
             Spacer(Modifier.width(12.dp))
             Text(
                 "沙河校区 · 实时参考",
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 color = t.textMuted,
-                modifier = Modifier.padding(bottom = 5.dp)
+                modifier = Modifier.padding(bottom = 6.dp)
             )
         }
 

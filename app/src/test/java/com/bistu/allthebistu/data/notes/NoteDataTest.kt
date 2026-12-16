@@ -138,6 +138,21 @@ class NoteDataTest {
     }
 
     @Test
+    fun displayStrokeColor_adaptsNeutralInkToCanvasThemeAndPreservesColors() {
+        // 深色画布下：纯黑及旧默认 Slate-800 (#1E293B) 均自动提亮为纯白，防止深色画布隐身
+        assertEquals(NoteDefaults.INK_WHITE, NoteGeometry.displayStrokeColorArgb(NoteDefaults.INK_BLACK, isDarkCanvas = true))
+        assertEquals(NoteDefaults.INK_WHITE, NoteGeometry.displayStrokeColorArgb(0xFF1E293B, isDarkCanvas = true))
+        // 浅色画布下：纯白墨迹自动反转为深墨黑
+        assertEquals(NoteDefaults.INK_BLACK, NoteGeometry.displayStrokeColorArgb(NoteDefaults.INK_WHITE, isDarkCanvas = false))
+        // 彩色墨迹在浅/深色下保持原色
+        assertEquals(0xFF3A82F6, NoteGeometry.displayStrokeColorArgb(0xFF3A82F6, isDarkCanvas = true))
+        assertEquals(0xFFE5534B, NoteGeometry.displayStrokeColorArgb(0xFFE5534B, isDarkCanvas = false))
+        // 主题默认墨色取对比色
+        assertEquals(NoteDefaults.INK_WHITE, NoteDefaults.defaultPenColor(isDark = true))
+        assertEquals(NoteDefaults.INK_BLACK, NoteDefaults.defaultPenColor(isDark = false))
+    }
+
+    @Test
     fun noteStore_createSaveLoadAndDeleteRoundTrip() = runBlocking {
         val store = NoteStore(tempFolder.newFolder("notes"))
         val created = store.create("高数课堂笔记", 0xFF3B82F6, now = 1000L)

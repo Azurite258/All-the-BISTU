@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.textbook.Textbook
+import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.textbook.PdfBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -189,16 +190,13 @@ internal fun WideTextbookReader(
             }
         }
 
-        // ── 底部居中胶囊工具栏 ──
+        // ── 底部居中悬浮 Liquid Glass 胶囊工具栏 ──
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp)
-                .shadow(4.dp, RoundedCornerShape(99.dp))
-                .clip(RoundedCornerShape(99.dp))
-                .background(t.cardSolid)
-                .border(1.dp, t.cardBorder, RoundedCornerShape(99.dp))
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(bottom = 16.dp)
+                .appleGlass(t = t, shape = RoundedCornerShape(999.dp), elevated = true)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

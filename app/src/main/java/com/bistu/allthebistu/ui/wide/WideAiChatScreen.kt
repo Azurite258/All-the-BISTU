@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,12 +37,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,8 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +83,12 @@ import java.io.File
 private const val DEFAULT_SYSTEM_PROMPT =
     "你是北京信息科技大学学生的学习与日常提问助手，回答清晰、准确、简洁。"
 
+private val MAIN_AI_SUGGESTIONS = listOf(
+    "帮我梳理今天的课程重点",
+    "用通俗方式解释傅里叶变换",
+    "制定今晚两小时复习计划"
+)
+
 /** 待发送的图片附件（已压缩落盘，支持多张） */
 data class PendingImageAttachment(
     val path: String,
@@ -87,9 +96,7 @@ data class PendingImageAttachment(
     val isLasso: Boolean = false
 )
 
-/**
- * 统一的拍照 + 系统相册多图选择器（无需相机/存储运行时权限）。
- */
+/** 统一的拍照 + 系统相册多图选择器（无需相机/存储运行时权限） */
 internal class AiImagePickerHandle(
     val launchCamera: () -> Unit,
     val launchGallery: () -> Unit
@@ -222,9 +229,11 @@ internal fun rememberAiImagePickers(
 }
 
 /**
- * 平板宽屏独立「AI 提问」页面（侧栏第 6 项，iOS 液态玻璃统一风格）。
+ * 平板宽屏独立「AI 提问」页（Apple / iPadOS ChatGPT 极简风格）。
  *
- * 支持多轮上下文、拍照/相册多图提问（走 visionModel）、本地持久化与清空同时清附件。
+ * - 无外层大卡片框：深色纯黑 / 浅色分组灰直接承载阅读流
+ * - 居中舒适阅读列（最大宽 780dp），用户中性右对齐圆角气泡，AI 无气泡纯文本
+ * - 底部一条悬浮 Liquid Glass 毛玻璃输入胶囊
  */
 @Composable
 fun WideAiChatScreen(
@@ -257,8 +266,8 @@ fun WideAiChatScreen(
     val modelLabel = settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }
     val visionLabel = settings.visionModel.trim()
 
-    fun sendCurrent() {
-        val rawText = inputText.trim()
+    fun sendText(overrideText: String? = null) {
+        val rawText = (overrideText ?: inputText).trim()
         val atts = pendingAttachments
         if (sending) return
         if (rawText.isEmpty() && atts.isEmpty()) return
@@ -275,7 +284,6 @@ fun WideAiChatScreen(
         val afterUser = messages + userMsg
         messages = afterUser
 
-        // 带图消息必须配置视觉模型，不调用文本模型、不编造回答
         if (atts.isNotEmpty() && visionLabel.isEmpty()) {
             val failed = afterUser + AiChatMessage(
                 role = AiChatMessage.ROLE_ASSISTANT,
@@ -291,7 +299,7 @@ fun WideAiChatScreen(
             val failed = afterUser + AiChatMessage(
                 role = AiChatMessage.ROLE_ASSISTANT,
                 content = "",
-                error = "未配置 API Key，请先点击上方「去配置」完成填写"
+                error = "未配置 API Key，请前往 我的 → AI 与接口 填写"
             )
             messages = failed
             scope.launch { store.save(failed) }
@@ -324,7 +332,7 @@ fun WideAiChatScreen(
                     )
                     is AiResult.Err -> {
                         val errText = if (result.detail.isNotBlank()) {
-                            "${result.message}\n${result.detail}"
+                            "${result.message}（${result.detail}）"
                         } else {
                             result.message
                         }
@@ -343,86 +351,102 @@ fun WideAiChatScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
+            .background(t.aiPaneBg)
             .windowInsetsPadding(WindowInsets.statusBars)
             .imePadding()
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // ── 液态玻璃顶栏 ──
-        Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "AI 提问",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.4).sp,
-                color = t.textPrimary
-            )
-            Spacer(Modifier.weight(1f))
-            WideTagChip(text = modelLabel)
-            if (visionLabel.isNotEmpty()) {
-                WideTagChip(text = "视觉 · $visionLabel", kind = WideTagKind.Ok)
-            }
-            WideChip(
-                text = "清空对话",
-                leadingIcon = MonoIcons.Delete,
-                enabled = !sending && (messages.isNotEmpty() || pendingAttachments.isNotEmpty()),
-                onClick = {
-                    messages = emptyList()
-                    pendingAttachments = emptyList()
-                    scope.launch {
-                        store.clear()
-                        AiAttachmentStore.clearSession(context, AiAttachmentStore.SESSION_MAIN)
-                    }
-                    Toast.makeText(context, "已清空对话与附件", Toast.LENGTH_SHORT).show()
-                }
-            )
-        }
-
-        // ── 主对话液态玻璃卡 ──
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .wideCard(t)
-                .padding(18.dp)
+                .widthIn(max = 720.dp)
+                .fillMaxSize()
         ) {
+            // ── iPadOS 极简顶栏（wrapContentHeight 彻底避免副标题裁切，与正文同宽 720dp 对齐）──
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "AI 提问",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                        color = t.textPrimary
+                    )
+                    Text(
+                        text = if (visionLabel.isNotEmpty()) "$modelLabel · 视觉 $visionLabel" else modelLabel,
+                        fontSize = 12.5.sp,
+                        color = t.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                AppleCircleButton(
+                    icon = MonoIcons.Delete,
+                    contentDescription = "清空对话",
+                    standaloneGlass = true,
+                    enabled = !sending && (messages.isNotEmpty() || pendingAttachments.isNotEmpty()),
+                    size = 40.dp,
+                    iconSize = 18.dp,
+                    onClick = {
+                        messages = emptyList()
+                        pendingAttachments = emptyList()
+                        scope.launch {
+                            store.clear()
+                            AiAttachmentStore.clearSession(context, AiAttachmentStore.SESSION_MAIN)
+                        }
+                        Toast.makeText(context, "已清空对话与附件", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
             AiChatPanel(
                 messages = messages,
                 sending = sending,
                 thinkingLabel = "思考中…",
                 inputText = inputText,
                 onInputChange = { inputText = it },
-                onSend = { sendCurrent() },
+                onSend = { sendText() },
+                onSuggestionClick = { sendText(it) },
+                suggestions = MAIN_AI_SUGGESTIONS,
                 hasApiKey = settings.hasAiKey,
                 onOpenAiSettings = onOpenAiSettings,
                 compact = false,
-                placeholderText = if (pendingAttachments.isNotEmpty()) {
-                    "输入关于图片的问题（留空默认解释图片）…"
-                } else {
-                    "输入你的问题，支持多轮追问或上传图片…"
-                },
+                placeholderText = if (pendingAttachments.isNotEmpty()) "询问关于图片的问题…" else "发消息…",
                 pendingAttachments = pendingAttachments,
                 onRemoveAttachment = { att ->
                     pendingAttachments = pendingAttachments.filterNot { it.path == att.path }
                     AiAttachmentStore.deleteFileQuietly(att.path)
                 },
                 onLaunchCamera = imagePickers.launchCamera,
-                onLaunchGallery = imagePickers.launchGallery
+                onLaunchGallery = imagePickers.launchGallery,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
             )
         }
     }
 }
 
 /**
- * 共享液态玻璃聊天面板：供独立「AI 提问」页与笔记页 AI 浮窗 / 左侧停靠面板共用。
+ * Apple / iPadOS ChatGPT 风格共享聊天面板：
+ * 供独立「AI 提问」页、笔记左边缘停靠面板与半透明 AI 浮窗三处复用。
+ *
+ * - 无嵌套卡片、无红蓝大提示框
+ * - 用户消息右对齐中性圆角气泡；AI 回答左对齐无气泡纯文本
+ * - 底部一条悬浮 Liquid Glass 输入胶囊（圆形 + 菜单 / 无框输入 / 圆形上箭头发送）
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiChatPanel(
     messages: List<AiChatMessage>,
@@ -431,20 +455,24 @@ internal fun AiChatPanel(
     inputText: String,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onSuggestionClick: ((String) -> Unit)? = null,
+    suggestions: List<String> = emptyList(),
     hasApiKey: Boolean,
     onOpenAiSettings: () -> Unit,
     compact: Boolean,
-    placeholderText: String = "输入问题…",
+    placeholderText: String = "发消息…",
     pendingAttachments: List<PendingImageAttachment> = emptyList(),
     onRemoveAttachment: ((PendingImageAttachment) -> Unit)? = null,
     onRedrawLasso: (() -> Unit)? = null,
+    onRequestInstantLasso: (() -> Unit)? = null,
+    onRequestAttachLasso: (() -> Unit)? = null,
     onLaunchCamera: (() -> Unit)? = null,
     onLaunchGallery: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
     val listState = rememberLazyListState()
-    var showImageMenu by remember { mutableStateOf(false) }
+    var showPlusMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(messages.size, sending) {
         val total = messages.size + (if (sending) 1 else 0)
@@ -455,68 +483,76 @@ internal fun AiChatPanel(
 
     Column(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
     ) {
-        // 未配置 API Key 引导条
+        // 未配 API Key：内嵌一行轻提示 + 文字入口，不画蓝色大方框
         if (!hasApiKey) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(t.innerRadius))
-                    .background(t.accentSoft)
-                    .border(0.5.dp, t.accent.copy(alpha = 0.22f), RoundedCornerShape(t.innerRadius))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = MonoIcons.AiConfig,
-                    contentDescription = null,
-                    tint = t.accentText,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "尚未配置 API Key，配置后即可提问。",
-                    fontSize = if (compact) 12.sp else 13.sp,
-                    color = t.accentText,
-                    modifier = Modifier.weight(1f)
-                )
-                WideChip(
-                    text = "去配置",
-                    primary = true,
-                    height = 28.dp,
-                    onClick = onOpenAiSettings
-                )
-            }
+            AppleInlineNotice(
+                text = "尚未配置 API Key",
+                icon = MonoIcons.Warning,
+                isError = false,
+                actionText = "去配置",
+                onAction = onOpenAiSettings,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
         }
 
-        // ── 消息列表 ──
+        // ── 对话正文区（无边框直接铺在底色上）──
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         ) {
             if (messages.isEmpty() && !sending) {
-                WideEmptyState(
-                    icon = MonoIcons.AiChat,
-                    title = if (compact) "即圈即问，或直接提问" else "有什么可以帮你的？",
-                    subtitle = if (compact) {
-                        "点「即圈即问」画一圈自动向视觉模型提问，也可拍照或传图追问"
-                    } else {
-                        "支持多轮上下文追问、拍照与相册传图，所有记录保存在本机"
-                    },
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                WideEntrance(modifier = Modifier.align(Alignment.Center)) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = if (compact) "随时提问，或直接圈画笔记" else "有什么可以帮你的？",
+                            fontSize = if (compact) 16.sp else 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = t.textPrimary
+                        )
+                        if (suggestions.isNotEmpty() && onSuggestionClick != null) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                suggestions.forEach { s ->
+                                    Box(
+                                        modifier = Modifier
+                                            .widePressScale()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(t.pill.copy(alpha = if (t.isDark) 0.75f else 0.85f))
+                                            .clickable { onSuggestionClick(s) }
+                                            .padding(horizontal = 13.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = s,
+                                            fontSize = if (compact) 12.sp else 13.sp,
+                                            color = t.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 18.dp)
                 ) {
                     items(messages, key = { it.id }) { msg ->
                         WideEntrance {
-                            ChatMessageBubble(
+                            AppleChatMessageItem(
                                 msg = msg,
                                 t = t,
                                 compact = compact
@@ -527,144 +563,157 @@ internal fun AiChatPanel(
                         item(key = "thinking") {
                             WideEntrance {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Start
+                                    modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(t.pill)
-                                            .border(0.5.dp, t.cardBorder, RoundedCornerShape(16.dp))
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        WideThinkingDots(color = t.accent)
-                                        Text(
-                                            text = thinkingLabel,
-                                            fontSize = if (compact) 12.5.sp else 13.5.sp,
-                                            color = t.textSecondary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ── 待发送多图缩略图附件栏 ──
-        if (pendingAttachments.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(t.pill.copy(alpha = 0.85f))
-                    .border(0.5.dp, t.cardBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "已附加 ${pendingAttachments.size} / ${AiAttachmentStore.MAX_IMAGES_PER_MESSAGE} 张图片",
-                        style = TextStyle(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = t.textSecondary,
-                            fontFeatureSettings = "tnum"
-                        )
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (onRedrawLasso != null && pendingAttachments.any { it.isLasso }) {
-                        Text(
-                            text = "重画圈选",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = t.accentText,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onRedrawLasso)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(pendingAttachments, key = { it.path }) { att ->
-                        Box(modifier = Modifier.size(width = 74.dp, height = 56.dp)) {
-                            Image(
-                                bitmap = att.preview,
-                                contentDescription = "待发送图片",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(0.5.dp, t.divider, RoundedCornerShape(10.dp))
-                            )
-                            if (onRemoveAttachment != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(3.dp)
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.65f))
-                                        .clickable { onRemoveAttachment(att) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = MonoIcons.Close,
-                                        contentDescription = "移除图片",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(11.dp)
+                                    WideThinkingDots(color = t.textMuted, dotSize = 5.dp)
+                                    Text(
+                                        text = thinkingLabel,
+                                        fontSize = 13.sp,
+                                        color = t.textMuted
                                     )
                                 }
                             }
                         }
                     }
                 }
+                // 顶部柔和渐隐遮罩，杜绝消息滚到顶沿被生硬腰斩
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    (if (compact) Color.Transparent else t.aiPaneBg),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
             }
         }
 
-        WideHairline()
+        // ── 待发附件缩略图条（轻量紧贴输入胶囊上方，无大框包裹）──
+        if (pendingAttachments.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                contentPadding = PaddingValues(horizontal = 4.dp)
+            ) {
+                items(pendingAttachments, key = { it.path }) { att ->
+                    Box(modifier = Modifier.size(width = 66.dp, height = 52.dp)) {
+                        Image(
+                            bitmap = att.preview,
+                            contentDescription = "待发图片",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(0.5.dp, t.divider, RoundedCornerShape(12.dp))
+                        )
+                        if (onRemoveAttachment != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(3.dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.68f))
+                                    .clickable { onRemoveAttachment(att) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MonoIcons.Close,
+                                    contentDescription = "移除图片",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onRedrawLasso != null && pendingAttachments.any { it.isLasso }) {
+                    item(key = "redraw") {
+                        Text(
+                            text = "重画",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = t.accentText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(t.pill)
+                                .clickable(onClick = onRedrawLasso)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
 
-        // ── 底部输入栏：图片菜单（拍照/相册）+ 多行输入 + 发送 ──
+        // ── 底部悬浮 Liquid Glass 输入胶囊（严格对标 apple-ref.jpg）──
+        val hasMenuActions = onLaunchCamera != null || onLaunchGallery != null ||
+            onRequestInstantLasso != null || onRequestAttachLasso != null
+        val canSend = !sending && (inputText.isNotBlank() || pendingAttachments.isNotEmpty())
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .appleGlass(t = t, shape = RoundedCornerShape(24.dp), elevated = true)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (onLaunchCamera != null || onLaunchGallery != null) {
+            if (hasMenuActions) {
                 Box {
-                    WideIconButton(
-                        icon = MonoIcons.Gallery,
-                        contentDescription = "拍照或选择图片",
+                    AppleCircleButton(
+                        icon = MonoIcons.Add,
+                        contentDescription = "更多提问与图片选项",
                         enabled = !sending,
-                        size = if (compact) 40.dp else 44.dp,
-                        iconSize = 19.dp,
-                        onClick = { showImageMenu = true }
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        onClick = { showPlusMenu = true }
                     )
                     DropdownMenu(
-                        expanded = showImageMenu,
-                        onDismissRequest = { showImageMenu = false },
+                        expanded = showPlusMenu,
+                        onDismissRequest = { showPlusMenu = false },
                         containerColor = t.cardSolid
                     ) {
+                        if (onRequestInstantLasso != null) {
+                            DropdownMenuItem(
+                                text = { Text("即圈即问（松手自动发送）", fontSize = 13.5.sp, color = t.textPrimary) },
+                                leadingIcon = {
+                                    Icon(MonoIcons.InstantAsk, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showPlusMenu = false
+                                    onRequestInstantLasso()
+                                }
+                            )
+                        }
+                        if (onRequestAttachLasso != null) {
+                            DropdownMenuItem(
+                                text = { Text("圈画截屏作为附件", fontSize = 13.5.sp, color = t.textPrimary) },
+                                leadingIcon = {
+                                    Icon(MonoIcons.Lasso, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showPlusMenu = false
+                                    onRequestAttachLasso()
+                                }
+                            )
+                        }
                         if (onLaunchCamera != null) {
                             DropdownMenuItem(
                                 text = { Text("拍照提问", fontSize = 13.5.sp, color = t.textPrimary) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = MonoIcons.Camera,
-                                        contentDescription = null,
-                                        tint = t.textPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(MonoIcons.Camera, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
-                                    showImageMenu = false
+                                    showPlusMenu = false
                                     onLaunchCamera()
                                 }
                             )
@@ -673,15 +722,10 @@ internal fun AiChatPanel(
                             DropdownMenuItem(
                                 text = { Text("从相册选择", fontSize = 13.5.sp, color = t.textPrimary) },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = MonoIcons.Gallery,
-                                        contentDescription = null,
-                                        tint = t.textPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(MonoIcons.Gallery, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
-                                    showImageMenu = false
+                                    showPlusMenu = false
                                     onLaunchGallery()
                                 }
                             )
@@ -690,67 +734,77 @@ internal fun AiChatPanel(
                 }
             }
 
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = onInputChange,
-                enabled = !sending,
-                minLines = 1,
-                maxLines = if (compact) 3 else 4,
-                placeholder = {
-                    Text(
-                        text = placeholderText,
-                        fontSize = if (compact) 12.5.sp else 13.5.sp,
-                        color = t.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                textStyle = TextStyle(
-                    fontSize = if (compact) 13.sp else 14.sp,
-                    color = t.textPrimary,
-                    lineHeight = if (compact) 18.sp else 20.sp
-                ),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = t.searchBg,
-                    unfocusedContainerColor = t.searchBg,
-                    disabledContainerColor = t.searchBg.copy(alpha = 0.6f),
-                    focusedBorderColor = t.accent,
-                    unfocusedBorderColor = Color.Transparent,
-                    disabledBorderColor = Color.Transparent,
-                    cursorColor = t.accent
-                ),
+            // 笔记内 AI 面板保留一个零占用的一键「即圈即问」轻圆钮
+            if (onRequestInstantLasso != null) {
+                AppleCircleButton(
+                    icon = MonoIcons.InstantAsk,
+                    contentDescription = "即圈即问",
+                    enabled = !sending,
+                    size = 36.dp,
+                    iconSize = 17.dp,
+                    onClick = onRequestInstantLasso
+                )
+            }
+
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = if (compact) 40.dp else 46.dp)
-            )
+                    .heightIn(min = 36.dp, max = if (compact) 84.dp else 112.dp)
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = inputText,
+                    onValueChange = onInputChange,
+                    enabled = !sending,
+                    textStyle = TextStyle(
+                        fontSize = if (compact) 14.sp else 15.sp,
+                        lineHeight = if (compact) 20.sp else 21.sp,
+                        color = t.textPrimary
+                    ),
+                    cursorBrush = SolidColor(t.accent),
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        if (inputText.isEmpty()) {
+                            Text(
+                                text = placeholderText,
+                                fontSize = if (compact) 14.sp else 15.sp,
+                                color = t.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        inner()
+                    }
+                )
+            }
 
-            val canSend = !sending && (inputText.isNotBlank() || pendingAttachments.isNotEmpty())
-            WideIconButton(
+            AppleCircleButton(
                 icon = MonoIcons.Send,
                 contentDescription = "发送",
-                primary = true,
+                prominent = true,
                 enabled = canSend,
-                size = if (compact) 40.dp else 44.dp,
-                iconSize = 18.dp,
+                size = 36.dp,
+                iconSize = 17.dp,
                 onClick = onSend
             )
         }
     }
 }
 
+/**
+ * 对话单条消息排版（对标 `apple-ref.jpg` 左半边）：
+ * - 用户：靠右对齐中性圆角气泡（深灰 `#262629` / 浅灰 `#E9E9EE`），图片紧贴上方
+ * - AI：靠左对齐**无气泡纯文本**，宽行距舒适易读
+ * - 错误：内嵌小号灰红文字 + 小图标，不用大红框
+ */
 @Composable
-private fun ChatMessageBubble(
+private fun AppleChatMessageItem(
     msg: AiChatMessage,
     t: WideTokens,
     compact: Boolean
 ) {
-    val alignment = if (msg.isUser) Arrangement.End else Arrangement.Start
-    val bubbleBg = if (msg.isUser) t.accent else t.pill
-    val textColor = if (msg.isUser) t.onAccent else t.textPrimary
-    val maxBubbleWidth = if (compact) 290.dp else 720.dp
-
-    // 支持新版多图路径与兼容旧版 Base64 缩略图
     val bitmaps = remember(msg.imagePaths, msg.imageBase64) {
         buildList {
             msg.imagePaths.forEach { path ->
@@ -762,90 +816,88 @@ private fun ChatMessageBubble(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = alignment
-    ) {
-        Column(
-            modifier = Modifier.widthIn(max = maxBubbleWidth),
-            horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+    if (msg.isUser) {
+        val maxBubbleWidth = if (compact) 252.dp else 520.dp
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
         ) {
-            if (msg.content.isNotBlank() || bitmaps.isNotEmpty()) {
-                val shape = RoundedCornerShape(
-                    topStart = 18.dp,
-                    topEnd = 18.dp,
-                    bottomStart = if (msg.isUser) 18.dp else 6.dp,
-                    bottomEnd = if (msg.isUser) 6.dp else 18.dp
-                )
-                Column(
-                    modifier = Modifier
-                        .clip(shape)
-                        .background(bubbleBg)
-                        .then(
-                            if (!msg.isUser) Modifier.border(0.5.dp, t.cardBorder, shape)
-                            else Modifier
+            // 图文合一放进同一个中性圆角用户气泡，杜绝孤立亮块堆叠
+            Column(
+                modifier = Modifier
+                    .widthIn(max = maxBubbleWidth)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(t.userBubbleBg)
+                    .padding(
+                        horizontal = if (bitmaps.isNotEmpty()) 9.dp else if (compact) 14.dp else 16.dp,
+                        vertical = if (bitmaps.isNotEmpty()) 9.dp else if (compact) 9.dp else 10.dp
+                    ),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                if (bitmaps.isNotEmpty()) {
+                    if (bitmaps.size == 1) {
+                        Image(
+                            bitmap = bitmaps[0],
+                            contentDescription = "提问图片",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .widthIn(max = if (compact) 220.dp else 280.dp)
+                                .heightIn(max = if (compact) 136.dp else 200.dp)
+                                .clip(RoundedCornerShape(12.dp))
                         )
-                        .padding(
-                            horizontal = if (compact) 12.dp else 15.dp,
-                            vertical = if (compact) 9.dp else 11.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (bitmaps.isNotEmpty()) {
-                        if (bitmaps.size == 1) {
-                            Image(
-                                bitmap = bitmaps[0],
-                                contentDescription = "提问图片",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .widthIn(max = if (compact) 220.dp else 320.dp)
-                                    .heightIn(max = if (compact) 150.dp else 220.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                        } else {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(bitmaps.size) { idx ->
-                                    Image(
-                                        bitmap = bitmaps[idx],
-                                        contentDescription = "提问图片",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(width = if (compact) 92.dp else 120.dp, height = if (compact) 72.dp else 92.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                    )
-                                }
+                    } else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(bitmaps.size) { idx ->
+                                Image(
+                                    bitmap = bitmaps[idx],
+                                    contentDescription = "提问图片",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = if (compact) 84.dp else 112.dp, height = if (compact) 66.dp else 86.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
                             }
                         }
                     }
-                    if (msg.content.isNotBlank()) {
-                        SelectionContainer {
-                            Text(
-                                text = msg.content,
-                                fontSize = if (compact) 13.sp else 14.sp,
-                                lineHeight = if (compact) 19.sp else 21.sp,
-                                color = textColor
-                            )
-                        }
+                }
+                if (msg.content.isNotBlank()) {
+                    SelectionContainer {
+                        Text(
+                            text = msg.content,
+                            fontSize = if (compact) 14.sp else 15.sp,
+                            lineHeight = if (compact) 20.sp else 22.sp,
+                            color = t.userBubbleText,
+                            modifier = if (bitmaps.isNotEmpty()) Modifier.padding(horizontal = 4.dp) else Modifier
+                        )
                     }
                 }
             }
-
-            if (!msg.error.isNullOrBlank()) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(t.dangerSoft)
-                        .border(0.5.dp, t.danger.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 11.dp, vertical = 7.dp)
-                ) {
+        }
+    } else {
+        // AI 回复：无气泡、无外框，直接排版在纯净背景上
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (msg.content.isNotBlank()) {
+                SelectionContainer {
                     Text(
-                        text = msg.error,
-                        fontSize = if (compact) 11.5.sp else 12.5.sp,
-                        lineHeight = 17.sp,
-                        color = t.danger
+                        text = msg.content,
+                        fontSize = if (compact) 14.sp else 15.sp,
+                        lineHeight = if (compact) 21.5.sp else 23.sp,
+                        color = t.textPrimary
                     )
                 }
+            }
+            if (!msg.error.isNullOrBlank()) {
+                AppleInlineNotice(
+                    text = msg.error,
+                    icon = MonoIcons.Warning,
+                    isError = true
+                )
             }
         }
     }

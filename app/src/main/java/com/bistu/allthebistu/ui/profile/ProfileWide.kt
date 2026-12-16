@@ -160,8 +160,9 @@ internal fun ProfileWideScreen(
         ) {
             Text(
                 text = "设置",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
                 color = t.textPrimary,
                 modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
             )
