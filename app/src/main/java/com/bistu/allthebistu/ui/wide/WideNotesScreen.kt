@@ -88,12 +88,10 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.notes.NoteDefaults
@@ -1241,25 +1239,11 @@ private fun NoteFullBleedPageCanvas(
     val latestTwoFingerScroll by rememberUpdatedState(onTwoFingerScroll)
     val latestWritingCb by rememberUpdatedState(onWritingActiveChange)
 
-    var canvasSize by remember(page.id) { mutableStateOf(IntSize.Zero) }
     var erasingIds by remember(page.id) { mutableStateOf<Set<String>>(emptySet()) }
 
     val bakedHolder = remember(page.id) { CommittedInkCache() }
     DisposableEffect(page.id) {
         onDispose { bakedHolder.release() }
-    }
-    val bakedImage: ImageBitmap? = remember(page.strokes, erasingIds, canvasSize, isDarkCanvas) {
-        if (canvasSize.width <= 0 || canvasSize.height <= 0) {
-            null
-        } else {
-            bakedHolder.bake(
-                strokes = page.strokes,
-                hiddenIds = erasingIds,
-                widthPx = canvasSize.width,
-                heightPx = canvasSize.height,
-                isDarkCanvas = isDarkCanvas
-            )
-        }
     }
 
     val wetPoints = remember(page.id) { ArrayList<NotePoint>(128) }
@@ -1279,11 +1263,6 @@ private fun NoteFullBleedPageCanvas(
     Canvas(
         modifier = modifier
             .aspectRatio(NoteDefaults.A4_ASPECT_RATIO)
-            .onSizeChanged { newSize ->
-                if (newSize != canvasSize) {
-                    canvasSize = newSize
-                }
-            }
             .pointerInput(page.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -1449,18 +1428,33 @@ private fun NoteFullBleedPageCanvas(
                             }
                         } finally {
                             latestWritingCb(false)
-                            erasingIds = emptySet()
                             if (!cancelledByMultiTouch && hitSet.isNotEmpty()) {
                                 val remaining = beforeStrokes.filterNot { it.id in hitSet }
                                 onCommitErase(beforeStrokes, remaining)
                             }
+                            erasingIds = emptySet()
                         }
                     }
                 }
             }
     ) {
-        if (bakedImage != null) {
-            drawImage(bakedImage)
+        // 在绘制阶段读取 erasingIds，橡皮拖动命中新笔迹时直接令本 Canvas 失效重绘（即时预览）
+        val hiddenNow = erasingIds
+        val widthPx = size.width.toInt()
+        val heightPx = size.height.toInt()
+        val bakedNow = if (widthPx > 0 && heightPx > 0) {
+            bakedHolder.imageFor(
+                strokes = page.strokes,
+                hiddenIds = hiddenNow,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                isDarkCanvas = isDarkCanvas
+            )
+        } else {
+            null
+        }
+        if (bakedNow != null) {
+            drawImage(bakedNow)
         }
 
         val tick = wetTick
@@ -1492,6 +1486,11 @@ private class CommittedInkCache {
     private var bitmap: Bitmap? = null
     private var imageBitmap: ImageBitmap? = null
     private var androidCanvas: android.graphics.Canvas? = null
+    private var cachedStrokes: List<NoteStroke>? = null
+    private var cachedHiddenIds: Set<String>? = null
+    private var cachedWidthPx: Int = -1
+    private var cachedHeightPx: Int = -1
+    private var cachedDark: Boolean? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -1501,6 +1500,32 @@ private class CommittedInkCache {
         style = Paint.Style.FILL
     }
     private val reusablePath = android.graphics.Path()
+
+    /** 绘制阶段入口：仅在笔迹/擦除隐藏集/尺寸/主题变化时重烘焙，拖动橡皮时命中变化立即复写位图。 */
+    fun imageFor(
+        strokes: List<NoteStroke>,
+        hiddenIds: Set<String>,
+        widthPx: Int,
+        heightPx: Int,
+        isDarkCanvas: Boolean
+    ): ImageBitmap? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        if (strokes === cachedStrokes &&
+            hiddenIds == cachedHiddenIds &&
+            widthPx == cachedWidthPx &&
+            heightPx == cachedHeightPx &&
+            isDarkCanvas == cachedDark
+        ) {
+            return imageBitmap
+        }
+        val result = bake(strokes, hiddenIds, widthPx, heightPx, isDarkCanvas)
+        cachedStrokes = strokes
+        cachedHiddenIds = hiddenIds
+        cachedWidthPx = widthPx
+        cachedHeightPx = heightPx
+        cachedDark = isDarkCanvas
+        return result
+    }
 
     fun bake(
         strokes: List<NoteStroke>,
@@ -1562,6 +1587,11 @@ private class CommittedInkCache {
         bitmap = null
         imageBitmap = null
         androidCanvas = null
+        cachedStrokes = null
+        cachedHiddenIds = null
+        cachedWidthPx = -1
+        cachedHeightPx = -1
+        cachedDark = null
     }
 }
 
