@@ -361,49 +361,7 @@ internal fun ProfileWideScreen(
                             }
 
                             ProfileSection.APPEARANCE -> {
-                                WideSectionSubtitle("界面风格")
-                                // 平板宽屏统一保留「iOS 液态玻璃」唯一视觉语言（手机端风格设置不受影响）
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .wideCard(t)
-                                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    StyleSwatchCard(
-                                        style = UiStyle.IOS,
-                                        isDark = isDark,
-                                        selected = true,
-                                        onClick = { onUiStyleChange(UiStyle.IOS) },
-                                        modifier = Modifier.width(172.dp)
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "iOS 液态玻璃",
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = t.textPrimary
-                                            )
-                                            WideTagChip("平板统一风格", kind = WideTagKind.Normal)
-                                        }
-                                        Text(
-                                            text = "平板宽屏全页统一采用通透液态玻璃与黑白简笔图标体系，浅/深色跟随下方主题模式自动适配。",
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 19.sp,
-                                            color = t.textSecondary
-                                        )
-                                    }
-                                }
-
-                                WideSectionSubtitle("主题与显示", modifier = Modifier.padding(top = 6.dp))
+                                WideSectionSubtitle("主题与显示")
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1055,94 +1013,6 @@ private fun WideSectionSubtitle(text: String, modifier: Modifier = Modifier) {
         color = t.textMuted,
         modifier = modifier.padding(start = 6.dp)
     )
-}
-
-@Composable
-private fun StyleSwatchCard(
-    style: Int,
-    isDark: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val t = rememberWideTokens(isDark = isDark)
-    val accent = remember(style, isDark) { wideTokens(style, isDark).accent }
-    val shape = RoundedCornerShape(18.dp)
-    val name = when (style) {
-        UiStyle.IOS -> "iOS 液态玻璃"
-        UiStyle.ORIGINAL -> "原版"
-        else -> "极简"
-    }
-    val bgBrush = when (style) {
-        UiStyle.IOS -> if (isDark) {
-            Brush.linearGradient(listOf(Color(0xFF1E2A44), Color(0xFF3A2234)))
-        } else {
-            Brush.linearGradient(listOf(Color(0xFFD6E4FF), Color(0xFFFCE3F3)))
-        }
-        UiStyle.ORIGINAL -> Brush.linearGradient(
-            listOf(if (isDark) Color(0xFF232C3A) else Color(0xFFEEF1F6), if (isDark) Color(0xFF232C3A) else Color(0xFFEEF1F6))
-        )
-        else -> Brush.linearGradient(
-            listOf(if (isDark) Color(0xFF1A1A1A) else Color(0xFFF5F5F5), if (isDark) Color(0xFF1A1A1A) else Color(0xFFF5F5F5))
-        )
-    }
-
-    Column(
-        modifier = modifier
-            .wideCard(t, shape = shape)
-            .then(
-                if (selected) Modifier.border(1.5.dp, t.accent, shape) else Modifier
-            )
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(bgBrush)
-                .padding(8.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.52f)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(accent)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.80f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0x48808080))
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = name,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = t.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (selected) {
-                WideTagChip("当前")
-            }
-        }
-    }
 }
 
 @Composable
