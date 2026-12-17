@@ -51,19 +51,22 @@ class ScheduleOverviewTest {
     }
 
     @Test
-    fun `待交作业按传入顺序取前两条并带上最近一条`() {
+    fun `待交作业按传入顺序取前三条并带上最近一条`() {
         val a = work("作业 A", now + 2 * hour)
         val b = work("作业 B", now + 5 * hour)
         val c = work("作业 C", now + 9 * hour)
+        val d = work("作业 D", now + 12 * hour)
+        val e = work("作业 E", now + 15 * hour)
+        val f = work("作业 F", now + 18 * hour)
         val summary = buildOverviewSummary(
-            pendingWorks = listOf(a, b, c),
+            pendingWorks = listOf(a, b, c, d, e, f),
             exams = emptyList(),
             weekCourseCount = 0,
             now = now,
         )
-        assertEquals(3, summary.pendingCount)
+        assertEquals(6, summary.pendingCount)
         assertEquals(a, summary.nearestWork)
-        assertEquals(listOf(a, b), summary.upcomingWorks)
+        assertEquals(listOf(a, b, c), summary.upcomingWorks)
     }
 
     @Test

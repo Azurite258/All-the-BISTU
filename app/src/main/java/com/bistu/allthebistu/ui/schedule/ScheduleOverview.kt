@@ -17,7 +17,7 @@ data class OverviewSummary(
     val pendingCount: Int = 0,
     /** 最早到期的那条作业，用于 Hero 上方的一行提示 */
     val nearestWork: ChaoxingWork? = null,
-    /** 即将截止列表，最多两条 */
+    /** 即将截止列表，最多三条（宽屏右栏放得下且还能露出近期考试；手机端面板自行截到两条） */
     val upcomingWorks: List<ChaoxingWork> = emptyList(),
     /** 最近一场还没开考的教务考试 */
     val nearestExam: ExamArrangement? = null,
@@ -99,7 +99,7 @@ fun buildOverviewSummary(
     return OverviewSummary(
         pendingCount = pending.size,
         nearestWork = pending.firstOrNull(),
-        upcomingWorks = pending.take(2),
+        upcomingWorks = pending.take(3),
         nearestExam = futureExams.firstOrNull(),
         upcomingExams = futureExams.take(2),
         allExams = exams.sortedWith(compareBy({ if (it.hasTime) 0 else 1 }, { it.startAt })),

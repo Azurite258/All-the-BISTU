@@ -512,7 +512,7 @@ private fun WideScheduleOverview(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
         // 标题行
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -520,7 +520,7 @@ private fun WideScheduleOverview(
             Spacer(Modifier.weight(1f))
             Text("$dayName · 第 $currentWeek/$totalWeeks 周", fontSize = 11.5.sp, color = t.textMuted)
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
 
         // Hero
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -538,18 +538,18 @@ private fun WideScheduleOverview(
             if (chipText.isNotBlank()) WideTagChip(chipText)
         }
         if (nextClass == null) {
-            Spacer(Modifier.height(10.dp))
-            Text("今天没有课了", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = t.accentText)
             Spacer(Modifier.height(8.dp))
+            Text("今天没有课了", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = t.accentText)
+            Spacer(Modifier.height(6.dp))
         } else {
             Text(
                 text = if (nextClass.isRunning) countdownText(0L) else countdownText(nextClass.startsInMillis),
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp,
-                lineHeight = 37.sp,
+                lineHeight = 35.sp,
                 color = t.accentText,
-                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                modifier = Modifier.padding(top = 2.dp, bottom = 0.dp)
             )
             Text(
                 text = nextClass.courseName,
@@ -567,23 +567,23 @@ private fun WideScheduleOverview(
                 } else null
             ).joinToString(" · ")
             if (meta.isNotBlank()) {
-                Text(meta, fontSize = 11.5.sp, color = t.textMuted, modifier = Modifier.padding(top = 2.dp))
+                Text(meta, fontSize = 11.5.sp, color = t.textMuted, modifier = Modifier.padding(top = 1.dp))
             }
             val frac = if (nextClass.isRunning) classProgress(nextClass) else 0f
-            WideProgress(frac, modifier = Modifier.padding(top = 10.dp))
+            WideProgress(frac, modifier = Modifier.padding(top = 7.dp))
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         WideHairline()
 
         // KPI
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text("超星待交作业", fontSize = 11.5.sp, color = t.textMuted)
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) {
-                    Text(summary.pendingCountText, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp, color = t.textPrimary)
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp, bottom = 0.dp)) {
+                    Text(summary.pendingCountText, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, color = t.textPrimary)
                     if (summary.hasReport) {
                         Spacer(Modifier.width(2.dp))
                         Text("项", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.textMuted)
@@ -603,12 +603,12 @@ private fun WideScheduleOverview(
                     color = if (urgent) Color(0xFFDC2626) else t.textMuted
                 )
             }
-            Box(modifier = Modifier.width(1.dp).height(64.dp).background(t.divider))
+            Box(modifier = Modifier.width(1.dp).height(56.dp).background(t.divider))
             Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text("最近考试", fontSize = 11.5.sp, color = t.textMuted)
                 val exam = summary.nearestExam
                 val days = exam?.let { ((it.startAt - now) / dayMs).toInt() }
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp, bottom = 0.dp)) {
                     Text(
                         text = when {
                             exam == null -> "0"
@@ -617,7 +617,7 @@ private fun WideScheduleOverview(
                         },
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
-                        lineHeight = 30.sp,
+                        lineHeight = 28.sp,
                         color = t.textPrimary
                     )
                     if (exam != null && days != null && days > 0) {
@@ -640,7 +640,7 @@ private fun WideScheduleOverview(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(top = 12.dp)
+                .padding(top = 8.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
@@ -649,14 +649,14 @@ private fun WideScheduleOverview(
                 fontWeight = FontWeight.SemiBold,
                 color = t.textMuted,
                 letterSpacing = 0.3.sp,
-                modifier = Modifier.padding(bottom = 2.dp)
+                modifier = Modifier.padding(bottom = 1.dp)
             )
             if (summary.upcomingWorks.isEmpty()) {
-                Text("暂无待交作业", fontSize = 12.sp, color = t.textMuted, modifier = Modifier.padding(vertical = 7.dp))
+                Text("暂无待交作业", fontSize = 12.sp, color = t.textMuted, modifier = Modifier.padding(vertical = 4.dp))
             } else {
-                summary.upcomingWorks.take(2).forEach { w ->
+                summary.upcomingWorks.forEach { w ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -680,12 +680,12 @@ private fun WideScheduleOverview(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenWorks(1) }
-                    .padding(bottom = 2.dp),
+                    .padding(bottom = 1.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -703,12 +703,12 @@ private fun WideScheduleOverview(
                 )
             }
             if (summary.allExams.isEmpty()) {
-                Text("暂无考试安排", fontSize = 12.sp, color = t.textMuted, modifier = Modifier.padding(vertical = 7.dp))
+                Text("暂无考试安排", fontSize = 12.sp, color = t.textMuted, modifier = Modifier.padding(vertical = 4.dp))
             } else {
                 summary.allExams.forEach { e ->
                     val finished = e.isFinished(now)
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -742,12 +742,13 @@ private fun WideScheduleOverview(
                     }
                 }
             }
+            Spacer(Modifier.height(4.dp))
         }
 
         // 底部状态条
-        WideHairline(modifier = Modifier.padding(top = 10.dp))
+        WideHairline(modifier = Modifier.padding(top = 6.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("本周 ${summary.weekCourseCount} 节", fontSize = 11.sp, color = t.textMuted)
