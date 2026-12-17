@@ -62,6 +62,28 @@ data class AiConfig(
     }
 }
 
+/** 「思考」档位：对应 DeepSeek Chat Completions 的 reasoning_effort（none 关闭思考） */
+object AiThinking {
+    const val OFF = "none"
+    const val LOW = "low"
+    const val HIGH = "high"
+    const val MAX = "max"
+    const val DEFAULT = HIGH
+
+    val ALL: List<Pair<String, String>> = listOf(
+        "关" to OFF,
+        "低" to LOW,
+        "高" to HIGH,
+        "最高" to MAX
+    )
+
+    fun sanitize(value: String?): String =
+        ALL.firstOrNull { it.second == value }?.second ?: DEFAULT
+
+    fun labelOf(value: String?): String =
+        ALL.firstOrNull { it.second == value }?.first ?: "高"
+}
+
 /** 服务商预设：下拉里那一行，换一个就同时把地址和模型带过去 */
 data class AiProvider(
     val name: String,
@@ -81,7 +103,8 @@ object AiProviders {
             baseUrl = AiConfig.DEFAULT_BASE_URL,
             model = AiConfig.DEFAULT_MODEL,
             note = "国内直连，按量计费，一次问答约一分钱",
-            maxOutputTokens = 393216
+            maxOutputTokens = 393216,
+            models = listOf("deepseek-flash", "deepseek-v4-pro")
         ),
         AiProvider(
             name = "OpenCode Go",

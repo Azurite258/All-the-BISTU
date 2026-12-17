@@ -179,7 +179,8 @@ object AiClient {
         messages: List<AiChatMessage>,
         system: String? = null,
         modelOverride: String? = null,
-        maxTokens: Int = MAX_OUTPUT_TOKENS
+        maxTokens: Int = MAX_OUTPUT_TOKENS,
+        thinking: String? = null
     ): AiResult = withContext(Dispatchers.IO) {
         if (!config.configured) {
             return@withContext AiResult.Err("还没有配置 API Key", "去「我的 → AI 与接口」里填一个")
@@ -191,11 +192,14 @@ object AiClient {
         } else {
             maxTokens
         }
+        val base = AiConfig.sanitizeBaseUrl(config.baseUrl)
+        val supportsThinking = base.contains("deepseek.com") || base.contains("opencode.ai")
         val payload = buildChatPayload(
             model = effectiveModel,
             system = system,
             messages = messages,
             maxTokens = effectiveMaxTokens,
+            thinking = thinking?.takeIf { supportsThinking }?.let { AiThinking.sanitize(it) },
             imagePathToDataUri = { path -> AiAttachmentStore.readAsDataUri(path) }
         )
         executePayload(config, payload)
@@ -212,6 +216,7 @@ object AiClient {
         messages: List<AiChatMessage>,
         maxTokens: Int = MAX_OUTPUT_TOKENS,
         temperature: Double = 0.5,
+        thinking: String? = null,
         imagePathToDataUri: (String) -> String? = { path ->
             if (path.startsWith("data:image/")) path else null
         }
@@ -219,6 +224,7 @@ object AiClient {
         put("model", model)
         put("temperature", temperature)
         put("max_tokens", maxTokens)
+        if (thinking != null) put("reasoning_effort", thinking)
         put("stream", false)
         put(
             "messages",

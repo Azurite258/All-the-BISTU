@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +76,9 @@ import com.bistu.allthebistu.data.ai.AiClient
 import com.bistu.allthebistu.data.ai.AiConfig
 import com.bistu.allthebistu.data.ai.AiConversation
 import com.bistu.allthebistu.data.ai.AiConversationStore
+import com.bistu.allthebistu.data.ai.AiProviders
 import com.bistu.allthebistu.data.ai.AiResult
+import com.bistu.allthebistu.data.ai.AiThinking
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import androidx.compose.ui.window.Dialog
@@ -259,9 +262,17 @@ fun WideAiChatScreen(
     var inputText by remember { mutableStateOf("") }
     var pendingAttachments by remember { mutableStateOf<List<PendingImageAttachment>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
+    var selectedModel by rememberSaveable {
+        mutableStateOf(settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL })
+    }
+    var thinkingLevel by rememberSaveable { mutableStateOf(AiThinking.DEFAULT) }
 
     LaunchedEffect(currentConvId) {
         messages = store.load()
+    }
+    // 设置里换了服务商/模型时，输入栏的模型选择跟着回到当前配置的模型
+    LaunchedEffect(settings.aiBaseUrl, settings.aiModel) {
+        selectedModel = settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }
     }
 
     fun switchToConversation(targetId: String) {
@@ -317,7 +328,15 @@ fun WideAiChatScreen(
         }
     )
 
-    val modelLabel = settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }
+    val providerIndex = AiProviders.matchOf(settings.aiConfig)
+    val provider = AiProviders.ALL[providerIndex]
+    val availableModels = remember(providerIndex, settings.aiModel, selectedModel) {
+        val preset = provider.models.ifEmpty {
+            listOf(settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL })
+        }
+        if (selectedModel in preset) preset else preset + selectedModel
+    }
+    val modelLabel = selectedModel.ifBlank { settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL } }
     val subtitleLabel = remember(currentConv?.title, modelLabel) {
         val convTitle = currentConv?.title?.takeIf { it.isNotBlank() && it != "新对话" }
         if (convTitle != null) "$convTitle · $modelLabel" else modelLabel
@@ -367,7 +386,8 @@ fun WideAiChatScreen(
                     config = settings.aiConfig,
                     messages = trimmed,
                     system = null,
-                    modelOverride = null
+                    modelOverride = selectedModel,
+                    thinking = thinkingLevel
                 )
                 val next = when (result) {
                     is AiResult.Ok -> afterUser + AiChatMessage(
@@ -543,6 +563,12 @@ fun WideAiChatScreen(
                 },
                 onLaunchCamera = imagePickers.launchCamera,
                 onLaunchGallery = imagePickers.launchGallery,
+                modelProviderName = provider.name,
+                selectedModel = selectedModel,
+                availableModels = availableModels,
+                onModelSelect = { selectedModel = it },
+                thinkingLevel = thinkingLevel,
+                onThinkingSelect = { thinkingLevel = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -809,6 +835,12 @@ internal fun AiChatPanel(
     onRequestAttachLasso: (() -> Unit)? = null,
     onLaunchCamera: (() -> Unit)? = null,
     onLaunchGallery: (() -> Unit)? = null,
+    modelProviderName: String? = null,
+    selectedModel: String? = null,
+    availableModels: List<String> = emptyList(),
+    onModelSelect: ((String) -> Unit)? = null,
+    thinkingLevel: String? = null,
+    onThinkingSelect: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
@@ -998,100 +1030,14 @@ internal fun AiChatPanel(
         val hasMenuActions = onLaunchCamera != null || onLaunchGallery != null ||
             onRequestInstantLasso != null || onRequestAttachLasso != null
         val canSend = !sending && (inputText.isNotBlank() || pendingAttachments.isNotEmpty())
+        val hasModelPicker = selectedModel != null && onModelSelect != null
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .appleGlass(t = t, shape = RoundedCornerShape(24.dp), elevated = true)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (hasMenuActions) {
-                Box {
-                    AppleCircleButton(
-                        icon = MonoIcons.Add,
-                        contentDescription = "更多提问与图片选项",
-                        enabled = !sending,
-                        size = 36.dp,
-                        iconSize = 18.dp,
-                        onClick = { showPlusMenu = true }
-                    )
-                    DropdownMenu(
-                        expanded = showPlusMenu,
-                        onDismissRequest = { showPlusMenu = false },
-                        containerColor = t.cardSolid
-                    ) {
-                        if (onRequestInstantLasso != null) {
-                            DropdownMenuItem(
-                                text = { Text("即圈即问（松手自动发送）", fontSize = 13.5.sp, color = t.textPrimary) },
-                                leadingIcon = {
-                                    Icon(MonoIcons.InstantAsk, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showPlusMenu = false
-                                    onRequestInstantLasso()
-                                }
-                            )
-                        }
-                        if (onRequestAttachLasso != null) {
-                            DropdownMenuItem(
-                                text = { Text("圈画截屏作为附件", fontSize = 13.5.sp, color = t.textPrimary) },
-                                leadingIcon = {
-                                    Icon(MonoIcons.Lasso, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showPlusMenu = false
-                                    onRequestAttachLasso()
-                                }
-                            )
-                        }
-                        if (onLaunchCamera != null) {
-                            DropdownMenuItem(
-                                text = { Text("拍照提问", fontSize = 13.5.sp, color = t.textPrimary) },
-                                leadingIcon = {
-                                    Icon(MonoIcons.Camera, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showPlusMenu = false
-                                    onLaunchCamera()
-                                }
-                            )
-                        }
-                        if (onLaunchGallery != null) {
-                            DropdownMenuItem(
-                                text = { Text("从相册选择", fontSize = 13.5.sp, color = t.textPrimary) },
-                                leadingIcon = {
-                                    Icon(MonoIcons.Gallery, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showPlusMenu = false
-                                    onLaunchGallery()
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 笔记内 AI 面板保留一个零占用的一键「即圈即问」轻圆钮
-            if (onRequestInstantLasso != null) {
-                AppleCircleButton(
-                    icon = MonoIcons.InstantAsk,
-                    contentDescription = "即圈即问",
-                    enabled = !sending,
-                    size = 36.dp,
-                    iconSize = 17.dp,
-                    onClick = onRequestInstantLasso
-                )
-            }
-
+        @Composable
+        fun ComposerInput(modifier: Modifier) {
             Box(
-                modifier = Modifier
-                    .weight(1f)
+                modifier = modifier
                     .heightIn(min = 36.dp, max = if (compact) 84.dp else 112.dp)
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 BasicTextField(
@@ -1120,16 +1066,299 @@ internal fun AiChatPanel(
                     }
                 )
             }
+        }
 
-            AppleCircleButton(
-                icon = MonoIcons.Send,
-                contentDescription = "发送",
-                prominent = true,
-                enabled = canSend,
-                size = 36.dp,
-                iconSize = 17.dp,
-                onClick = onSend
-            )
+        if (hasModelPicker) {
+            // 两行式输入框：上行正文，下行操作条（+ / 模型 / 思考 / 发送），对标桌面 Agent
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .appleGlass(t = t, shape = RoundedCornerShape(24.dp), elevated = true)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                ComposerInput(Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (hasMenuActions) {
+                        AiComposerPlusMenuButton(
+                            t = t,
+                            sending = sending,
+                            expanded = showPlusMenu,
+                            onExpandedChange = { showPlusMenu = it },
+                            onRequestInstantLasso = onRequestInstantLasso,
+                            onRequestAttachLasso = onRequestAttachLasso,
+                            onLaunchCamera = onLaunchCamera,
+                            onLaunchGallery = onLaunchGallery
+                        )
+                    }
+                    if (onRequestInstantLasso != null) {
+                        AppleCircleButton(
+                            icon = MonoIcons.InstantAsk,
+                            contentDescription = "即圈即问",
+                            enabled = !sending,
+                            size = 36.dp,
+                            iconSize = 17.dp,
+                            onClick = onRequestInstantLasso
+                        )
+                    }
+
+                    // 模型选择器：显示「服务商 / 当前模型」
+                    var modelMenuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = !sending) { modelMenuOpen = true }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = listOfNotNull(
+                                    modelProviderName?.takeIf { it.isNotBlank() },
+                                    selectedModel
+                                ).joinToString(" / "),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = t.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 210.dp)
+                            )
+                            Text("▾", fontSize = 11.sp, color = t.textMuted)
+                        }
+                        DropdownMenu(
+                            expanded = modelMenuOpen,
+                            onDismissRequest = { modelMenuOpen = false },
+                            containerColor = t.cardSolid
+                        ) {
+                            availableModels.forEach { id ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = id,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (id == selectedModel) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (id == selectedModel) t.accentText else t.textPrimary
+                                        )
+                                    },
+                                    trailingIcon = if (id == selectedModel) {
+                                        {
+                                            Icon(
+                                                MonoIcons.Check,
+                                                contentDescription = null,
+                                                tint = t.accent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        modelMenuOpen = false
+                                        onModelSelect?.invoke(id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // 思考强度选择器
+                    if (thinkingLevel != null && onThinkingSelect != null) {
+                        var thinkingMenuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !sending) { thinkingMenuOpen = true }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "思考：${AiThinking.labelOf(thinkingLevel)}",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = t.textPrimary
+                                )
+                                Text("▾", fontSize = 11.sp, color = t.textMuted)
+                            }
+                            DropdownMenu(
+                                expanded = thinkingMenuOpen,
+                                onDismissRequest = { thinkingMenuOpen = false },
+                                containerColor = t.cardSolid
+                            ) {
+                                AiThinking.ALL.forEach { (label, value) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = label,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (value == thinkingLevel) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (value == thinkingLevel) t.accentText else t.textPrimary
+                                            )
+                                        },
+                                        trailingIcon = if (value == thinkingLevel) {
+                                            {
+                                                Icon(
+                                                    MonoIcons.Check,
+                                                    contentDescription = null,
+                                                    tint = t.accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        onClick = {
+                                            thinkingMenuOpen = false
+                                            onThinkingSelect(value)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    AppleCircleButton(
+                        icon = MonoIcons.Send,
+                        contentDescription = "发送",
+                        prominent = true,
+                        enabled = canSend,
+                        size = 36.dp,
+                        iconSize = 17.dp,
+                        onClick = onSend
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .appleGlass(t = t, shape = RoundedCornerShape(24.dp), elevated = true)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (hasMenuActions) {
+                    AiComposerPlusMenuButton(
+                        t = t,
+                        sending = sending,
+                        expanded = showPlusMenu,
+                        onExpandedChange = { showPlusMenu = it },
+                        onRequestInstantLasso = onRequestInstantLasso,
+                        onRequestAttachLasso = onRequestAttachLasso,
+                        onLaunchCamera = onLaunchCamera,
+                        onLaunchGallery = onLaunchGallery
+                    )
+                }
+
+                // 笔记内 AI 面板保留一个零占用的一键「即圈即问」轻圆钮
+                if (onRequestInstantLasso != null) {
+                    AppleCircleButton(
+                        icon = MonoIcons.InstantAsk,
+                        contentDescription = "即圈即问",
+                        enabled = !sending,
+                        size = 36.dp,
+                        iconSize = 17.dp,
+                        onClick = onRequestInstantLasso
+                    )
+                }
+
+                ComposerInput(Modifier.weight(1f))
+
+                AppleCircleButton(
+                    icon = MonoIcons.Send,
+                    contentDescription = "发送",
+                    prominent = true,
+                    enabled = canSend,
+                    size = 36.dp,
+                    iconSize = 17.dp,
+                    onClick = onSend
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiComposerPlusMenuButton(
+    t: WideTokens,
+    sending: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onRequestInstantLasso: (() -> Unit)?,
+    onRequestAttachLasso: (() -> Unit)?,
+    onLaunchCamera: (() -> Unit)?,
+    onLaunchGallery: (() -> Unit)?
+) {
+    Box {
+        AppleCircleButton(
+            icon = MonoIcons.Add,
+            contentDescription = "更多提问与图片选项",
+            enabled = !sending,
+            size = 36.dp,
+            iconSize = 18.dp,
+            onClick = { onExpandedChange(true) }
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            containerColor = t.cardSolid
+        ) {
+            if (onRequestInstantLasso != null) {
+                DropdownMenuItem(
+                    text = { Text("即圈即问（松手自动发送）", fontSize = 13.5.sp, color = t.textPrimary) },
+                    leadingIcon = {
+                        Icon(MonoIcons.InstantAsk, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        onRequestInstantLasso()
+                    }
+                )
+            }
+            if (onRequestAttachLasso != null) {
+                DropdownMenuItem(
+                    text = { Text("圈画截屏作为附件", fontSize = 13.5.sp, color = t.textPrimary) },
+                    leadingIcon = {
+                        Icon(MonoIcons.Lasso, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        onRequestAttachLasso()
+                    }
+                )
+            }
+            if (onLaunchCamera != null) {
+                DropdownMenuItem(
+                    text = { Text("拍照提问", fontSize = 13.5.sp, color = t.textPrimary) },
+                    leadingIcon = {
+                        Icon(MonoIcons.Camera, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        onLaunchCamera()
+                    }
+                )
+            }
+            if (onLaunchGallery != null) {
+                DropdownMenuItem(
+                    text = { Text("从相册选择", fontSize = 13.5.sp, color = t.textPrimary) },
+                    leadingIcon = {
+                        Icon(MonoIcons.Gallery, null, tint = t.textPrimary, modifier = Modifier.size(18.dp))
+                    },
+                    onClick = {
+                        onExpandedChange(false)
+                        onLaunchGallery()
+                    }
+                )
+            }
         }
     }
 }
