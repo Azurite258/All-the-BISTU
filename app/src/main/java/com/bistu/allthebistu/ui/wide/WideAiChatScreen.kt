@@ -7,10 +7,15 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +48,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,15 +61,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -330,7 +340,16 @@ fun WideAiChatScreen(
         }
     )
 
-    val providerIndex = AiProviders.matchOf(settings.aiConfig)
+    val providerIndex = remember(settings.aiBaseUrl, settings.aiModel) {
+        val exact = AiProviders.matchOf(settings.aiConfig)
+        if (AiProviders.ALL[exact].models.isNotEmpty()) {
+            exact
+        } else {
+            val base = AiConfig.sanitizeBaseUrl(settings.aiConfig.baseUrl)
+            AiProviders.ALL.indexOfFirst { it.models.isNotEmpty() && it.baseUrl == base }
+                .takeIf { it >= 0 } ?: exact
+        }
+    }
     val provider = AiProviders.ALL[providerIndex]
     val availableModels = remember(providerIndex, settings.aiModel, selectedModel) {
         val preset = provider.models.ifEmpty {
@@ -1221,114 +1240,14 @@ internal fun AiChatPanel(
                         }
                     }
 
-                    // 思考强度：dsh-codex-effort-slider 风格滑块弹层
+                    // 思考强度：常驻 ChatGPT / Codex 风格紧凑滑动条（一步点选或拖动切换 关/低/高/最高）
                     if (thinkingLevel != null && onThinkingSelect != null) {
-                        var thinkingMenuOpen by remember { mutableStateOf(false) }
-                        val entries = AiThinking.ALL
-                        val currentIndex = entries.indexOfFirst { it.second == thinkingLevel }
-                            .takeIf { it >= 0 } ?: entries.indexOfFirst { it.second == AiThinking.DEFAULT }
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(enabled = !sending) { thinkingMenuOpen = true }
-                                    .padding(horizontal = 4.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "思考",
-                                    fontSize = 12.sp,
-                                    color = t.textMuted
-                                )
-                                Text(
-                                    text = AiThinking.labelOf(thinkingLevel),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = t.accentText
-                                )
-                                Text(
-                                    text = if (thinkingMenuOpen) "⌃" else "⌄",
-                                    fontSize = 12.sp,
-                                    color = t.textMuted
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = thinkingMenuOpen,
-                                onDismissRequest = { thinkingMenuOpen = false },
-                                containerColor = t.cardSolid,
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .width(236.dp)
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "思考强度",
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = t.textPrimary,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = AiThinking.labelOf(thinkingLevel),
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = t.accentText
-                                        )
-                                    }
-                                    Spacer(Modifier.height(2.dp))
-                                    Slider(
-                                        value = currentIndex.toFloat(),
-                                        onValueChange = { raw ->
-                                            val idx = raw.toInt().coerceIn(0, entries.lastIndex)
-                                            val value = entries[idx].second
-                                            if (value != thinkingLevel) onThinkingSelect(value)
-                                        },
-                                        valueRange = 0f..entries.lastIndex.toFloat(),
-                                        steps = (entries.size - 2).coerceAtLeast(0),
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = t.accent,
-                                            activeTrackColor = t.accent,
-                                            inactiveTrackColor = t.divider,
-                                            activeTickColor = t.onAccent,
-                                            inactiveTickColor = t.textMuted.copy(alpha = 0.5f)
-                                        )
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        entries.forEachIndexed { idx, (label, _) ->
-                                            val selected = idx == currentIndex
-                                            Text(
-                                                text = label,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (selected) t.accentText else t.textMuted
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = when (entries[currentIndex].second) {
-                                            AiThinking.OFF -> "关闭思考，直接输出最终回答，更快"
-                                            AiThinking.LOW -> "轻度思考，适合简单问题"
-                                            AiThinking.MAX -> "最强思考，适合复杂推导，耗时更长"
-                                            else -> "默认强度，兼顾速度与准确率"
-                                        },
-                                        fontSize = 11.sp,
-                                        lineHeight = 16.sp,
-                                        color = t.textMuted
-                                    )
-                                }
-                            }
-                        }
+                        CodexEffortSlider(
+                            thinkingLevel = thinkingLevel,
+                            enabled = !sending,
+                            t = t,
+                            onSelect = onThinkingSelect
+                        )
                     }
 
                     // DSH 风格圆形发送按钮
@@ -1621,6 +1540,158 @@ private fun AppleChatMessageItem(
                 )
             }
         }
+    }
+}
+
+/**
+ * ChatGPT / Codex 风格常驻思考强度滑动条：
+ * 一眼可见当前档位，支持在轨道上直接点击或左右拖动切换 关 / 低 / 高 / 最高，
+ * 点击右侧档位标签也可循环切换，无多余弹层与说明文字。
+ */
+@Composable
+private fun CodexEffortSlider(
+    thinkingLevel: String,
+    enabled: Boolean,
+    t: WideTokens,
+    onSelect: (String) -> Unit
+) {
+    val entries = AiThinking.ALL
+    val lastIdx = (entries.size - 1).coerceAtLeast(1)
+    val currentIndex = entries.indexOfFirst { it.second == thinkingLevel }
+        .takeIf { it >= 0 } ?: entries.indexOfFirst { it.second == AiThinking.DEFAULT }.coerceAtLeast(0)
+    val isOff = entries[currentIndex].second == AiThinking.OFF
+    val activeColor = if (isOff) t.textMuted else t.accent
+    val pillShape = RoundedCornerShape(999.dp)
+
+    val animatedFraction by animateFloatAsState(
+        targetValue = currentIndex.toFloat() / lastIdx.toFloat(),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 560f),
+        label = "codexEffortThumb"
+    )
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestLevel by rememberUpdatedState(thinkingLevel)
+
+    fun selectByFraction(fraction: Float) {
+        val idx = kotlin.math.round(fraction.coerceIn(0f, 1f) * lastIdx).toInt().coerceIn(0, lastIdx)
+        val value = entries[idx].second
+        if (value != latestLevel) latestOnSelect(value)
+    }
+
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(pillShape)
+            .background(t.pill)
+            .border(0.5.dp, t.cardBorder, pillShape)
+            .padding(horizontal = 9.dp)
+            .semantics {
+                contentDescription = "思考强度 ${AiThinking.labelOf(thinkingLevel)}"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text(
+            text = "思考",
+            fontSize = 11.5.sp,
+            color = t.textMuted,
+            modifier = Modifier.clickable(enabled = enabled) {
+                val nextIdx = (currentIndex + 1) % entries.size
+                onSelect(entries[nextIdx].second)
+            }
+        )
+
+        Canvas(
+            modifier = Modifier
+                .width(56.dp)
+                .height(22.dp)
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectTapGestures { offset ->
+                        val pad = 6.dp.toPx()
+                        val usable = (size.width - pad * 2f).coerceAtLeast(1f)
+                        selectByFraction((offset.x - pad) / usable)
+                    }
+                }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val pad = 6.dp.toPx()
+                        val usable = (size.width - pad * 2f).coerceAtLeast(1f)
+                        selectByFraction((change.position.x - pad) / usable)
+                    }
+                }
+        ) {
+            val pad = 6.dp.toPx()
+            val startX = pad
+            val endX = (size.width - pad).coerceAtLeast(startX + 1f)
+            val cy = size.height / 2f
+            val trackStroke = 3.dp.toPx()
+            val inactiveColor = t.textMuted.copy(alpha = if (t.isDark) 0.30f else 0.24f)
+
+            // 底层轨道
+            drawLine(
+                color = inactiveColor,
+                start = Offset(startX, cy),
+                end = Offset(endX, cy),
+                strokeWidth = trackStroke,
+                cap = StrokeCap.Round
+            )
+
+            // 激活进度轨道
+            val thumbX = startX + (endX - startX) * animatedFraction
+            if (animatedFraction > 0.001f) {
+                drawLine(
+                    color = activeColor,
+                    start = Offset(startX, cy),
+                    end = Offset(thumbX, cy),
+                    strokeWidth = trackStroke,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // 4 个档位刻度点
+            val dotRadius = 1.6.dp.toPx()
+            for (i in 0..lastIdx) {
+                val fx = i.toFloat() / lastIdx.toFloat()
+                val x = startX + (endX - startX) * fx
+                val reached = fx <= animatedFraction + 0.01f
+                drawCircle(
+                    color = if (reached && !isOff) activeColor else t.textMuted.copy(alpha = 0.50f),
+                    radius = dotRadius,
+                    center = Offset(x, cy)
+                )
+            }
+
+            // 滑动圆形指示钮
+            val thumbRadius = 5.dp.toPx()
+            drawCircle(
+                color = t.cardSolid,
+                radius = thumbRadius,
+                center = Offset(thumbX, cy)
+            )
+            drawCircle(
+                color = activeColor,
+                radius = thumbRadius,
+                center = Offset(thumbX, cy),
+                style = Stroke(width = 2.dp.toPx())
+            )
+        }
+
+        Text(
+            text = AiThinking.labelOf(thinkingLevel),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isOff) t.textMuted else t.accentText,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier
+                .widthIn(min = 24.dp)
+                .clickable(enabled = enabled) {
+                    val nextIdx = (currentIndex + 1) % entries.size
+                    onSelect(entries[nextIdx].second)
+                }
+        )
     }
 }
 
