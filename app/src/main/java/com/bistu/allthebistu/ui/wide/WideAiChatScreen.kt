@@ -1723,13 +1723,13 @@ private fun ModelAndEffortPopoverControl(
                 val outerBorder = if (t.isDark) Color.White.copy(alpha = 0.11f) else t.cardBorder
                 Column(
                     modifier = Modifier
-                        .width(if (pickingModel) 440.dp else 304.dp)
+                        .width(304.dp)
                         .shadow(20.dp, outerShape, clip = false)
                         .clip(outerShape)
                         .background(outerBg)
                         .border(1.dp, outerBorder, outerShape)
-                        .padding(if (pickingModel) 0.dp else 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (pickingModel) 0.dp else 10.dp)
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (pickingModel) {
                         // DSH 模型选择浮层：搜索 + 分组标题 + 展示名/徽标 + 选中对勾 + 细滚动条
@@ -1737,20 +1737,20 @@ private fun ModelAndEffortPopoverControl(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                                    .padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 1.dp)
                             ) {
                                 BasicTextField(
                                     value = modelQuery,
                                     onValueChange = { modelQuery = it },
                                     singleLine = true,
-                                    textStyle = TextStyle(fontSize = 15.5.sp, color = t.textPrimary),
+                                    textStyle = TextStyle(fontSize = 14.5.sp, color = t.textPrimary),
                                     cursorBrush = SolidColor(t.accent),
                                     modifier = Modifier.fillMaxWidth(),
                                     decorationBox = { inner ->
                                         if (modelQuery.isEmpty()) {
                                             Text(
                                                 text = "搜索模型...",
-                                                fontSize = 15.5.sp,
+                                                fontSize = 14.5.sp,
                                                 color = t.textMuted,
                                                 maxLines = 1
                                             )
@@ -1770,21 +1770,21 @@ private fun ModelAndEffortPopoverControl(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 430.dp)
+                                    .heightIn(max = 350.dp)
                             ) {
                                 val viewportHeight = maxHeight
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .verticalScroll(scrollState)
-                                        .padding(bottom = 10.dp)
+                                        .padding(bottom = 4.dp)
                                 ) {
                                     if (filteredModels.isEmpty()) {
                                         Text(
                                             text = "没有找到匹配的模型",
-                                            fontSize = 14.sp,
+                                            fontSize = 13.sp,
                                             color = t.textMuted,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
                                         )
                                     } else {
                                         val groupTitle = when (val p = modelProviderName) {
@@ -1794,10 +1794,10 @@ private fun ModelAndEffortPopoverControl(
                                         }
                                         Text(
                                             text = groupTitle,
-                                            fontSize = 12.5.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = t.textMuted,
-                                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)
+                                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 1.dp, bottom = 1.dp)
                                         )
                                         filteredModels.forEach { id ->
                                             val info = modelDisplay(id)
@@ -1810,8 +1810,8 @@ private fun ModelAndEffortPopoverControl(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 8.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .padding(horizontal = 1.dp)
+                                                    .clip(RoundedCornerShape(9.dp))
                                                     .background(rowBg)
                                                     .clickable {
                                                         onModelSelect?.invoke(id)
@@ -1819,12 +1819,12 @@ private fun ModelAndEffortPopoverControl(
                                                         pickingModel = false
                                                         popoverOpen = false
                                                     }
-                                                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                                                    .padding(horizontal = 8.dp, vertical = 7.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
                                                     text = info.name,
-                                                    fontSize = 15.sp,
+                                                    fontSize = 14.5.sp,
                                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                                     color = t.textPrimary,
                                                     maxLines = 1,
@@ -1832,26 +1832,26 @@ private fun ModelAndEffortPopoverControl(
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 if (info.badge != null) {
-                                                    Spacer(Modifier.width(8.dp))
+                                                    Spacer(Modifier.width(6.dp))
                                                     Text(
                                                         text = info.badge,
-                                                        fontSize = 11.sp,
+                                                        fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = if (t.isDark) Color(0xFF6EA8FF) else t.accentText,
                                                         maxLines = 1,
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(999.dp))
                                                             .background(if (t.isDark) Color(0xFF1E2C45) else t.accentSoft)
-                                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
                                                     )
                                                 }
                                                 if (active) {
-                                                    Spacer(Modifier.width(10.dp))
+                                                    Spacer(Modifier.width(7.dp))
                                                     Icon(
                                                         imageVector = MonoIcons.Check,
                                                         contentDescription = "当前模型",
                                                         tint = if (t.isDark) Color(0xFFE5E5EA) else t.textSecondary,
-                                                        modifier = Modifier.size(16.dp)
+                                                        modifier = Modifier.size(15.dp)
                                                     )
                                                 }
                                             }
@@ -1888,31 +1888,31 @@ private fun ModelAndEffortPopoverControl(
                                     modelQuery = ""
                                     pickingModel = true
                                 }
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                .padding(horizontal = 7.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "模型",
-                                fontSize = 15.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = t.textPrimary
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(10.dp))
                             Text(
-                                text = selectedModel,
-                                fontSize = 14.sp,
+                                text = selectedInfo.name,
+                                fontSize = 13.5.sp,
                                 color = t.textSecondary,
                                 textAlign = TextAlign.End,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(3.dp))
                             Icon(
                                 imageVector = MonoIcons.ChevronRight,
                                 contentDescription = null,
                                 tint = t.textMuted,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
 
@@ -1928,8 +1928,8 @@ private fun ModelAndEffortPopoverControl(
                                     .clip(subShape)
                                     .background(subBg)
                                     .border(1.2.dp, subBorder, subShape)
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1944,23 +1944,23 @@ private fun ModelAndEffortPopoverControl(
                                 ) {
                                     Text(
                                         text = "推理等级",
-                                        fontSize = 15.sp,
+                                        fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Normal,
                                         color = t.textPrimary,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text(
                                         text = tierLabel,
-                                        fontSize = 14.5.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = tierColor
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(3.dp))
                                     Icon(
                                         imageVector = MonoIcons.ChevronRight,
                                         contentDescription = null,
                                         tint = t.textMuted,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
 
