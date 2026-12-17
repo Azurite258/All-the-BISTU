@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -1182,6 +1184,7 @@ internal fun AiChatPanel(
                     // 统一模型 + 推理等级选择器（1:1 复刻示例：底栏 [模型名 + 彩色等级 + ⌄]，点开浮层含模型行与发光推理等级滑条）
                     ModelAndEffortPopoverControl(
                         selectedModel = selectedModel,
+                        modelProviderName = modelProviderName,
                         availableModels = availableModels,
                         thinkingLevel = thinkingLevel,
                         enabled = !sending,
@@ -1585,6 +1588,42 @@ private fun effortFillEndColor(pct: Float): Color {
     }
 }
 
+private data class ModelDisplayInfo(
+    val name: String,
+    val badge: String? = null
+)
+
+/** 模型 ID → DSH 风格展示名与可选版本徽标 */
+private fun modelDisplay(id: String): ModelDisplayInfo {
+    val preset = mapOf(
+        "deepseek-flash" to ModelDisplayInfo("DeepSeek-V4.1-Flash", "1214"),
+        "deepseek-v4.1-flash" to ModelDisplayInfo("DeepSeek-V4.1-Flash", "1214"),
+        "deepseek-v4.1-flash-fast" to ModelDisplayInfo("DeepSeek-V4.1-Flash-Fast"),
+        "deepseek-v4-pro" to ModelDisplayInfo("DeepSeek-V4-Pro"),
+        "glm-5.4" to ModelDisplayInfo("GLM-5.4"),
+        "glm-5.3" to ModelDisplayInfo("GLM-5.3"),
+        "glm-5.3-flash" to ModelDisplayInfo("GLM-5.3-Flash"),
+        "kimi-k3.1-pro" to ModelDisplayInfo("Kimi-K3.1-Pro"),
+        "kimi-k3" to ModelDisplayInfo("Kimi-K3"),
+        "mimo-v2.6-pro" to ModelDisplayInfo("MiMo-V2.6-Pro"),
+        "mimo-v2.6-flash" to ModelDisplayInfo("MiMo-V2.6-Flash"),
+        "minimax-m4" to ModelDisplayInfo("MiniMax-M4"),
+        "minimax-m3.1-flash" to ModelDisplayInfo("MiniMax-M3.1-Flash"),
+        "longcat-2.5" to ModelDisplayInfo("LongCat-2.5"),
+        "step-5" to ModelDisplayInfo("Step-5"),
+        "hy4" to ModelDisplayInfo("Hy4"),
+        "qwen-plus" to ModelDisplayInfo("Qwen-Plus"),
+        "qwen-turbo" to ModelDisplayInfo("Qwen-Turbo"),
+        "qwen-max" to ModelDisplayInfo("Qwen-Max"),
+        "qwen-long" to ModelDisplayInfo("Qwen-Long")
+    )
+    preset[id]?.let { return it }
+    val pretty = id.split("-").joinToString("-") { part ->
+        part.replaceFirstChar { ch -> ch.uppercaseChar() }
+    }
+    return ModelDisplayInfo(pretty)
+}
+
 /**
  * 1:1 复刻示例图：
  * - 收起态：输入框右下角「模型名 + 彩色推理等级(Off/Low/High/Max) + ⌄」
@@ -1593,6 +1632,7 @@ private fun effortFillEndColor(pct: Float): Color {
 @Composable
 private fun ModelAndEffortPopoverControl(
     selectedModel: String,
+    modelProviderName: String? = null,
     availableModels: List<String>,
     thinkingLevel: String?,
     enabled: Boolean,
@@ -1602,9 +1642,11 @@ private fun ModelAndEffortPopoverControl(
 ) {
     var popoverOpen by remember { mutableStateOf(false) }
     var pickingModel by remember { mutableStateOf(false) }
+    var modelQuery by remember { mutableStateOf("") }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val tierColor = effortAccentColor(thinkingLevel, t.isDark)
     val tierLabel = effortDisplayLabel(thinkingLevel)
+    val selectedInfo = modelDisplay(selectedModel)
 
     Box {
         // 底栏统一触发器（例如：deepseek-flash  High  ⌄）
@@ -1626,8 +1668,21 @@ private fun ModelAndEffortPopoverControl(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (selectedInfo.badge != null) {
+                Text(
+                    text = selectedInfo.badge,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (t.isDark) Color(0xFF6EA8FF) else t.accentText,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (t.isDark) Color(0xFF1E2C45) else t.accentSoft)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
             Text(
-                text = selectedModel,
+                text = selectedInfo.name,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Normal,
                 color = t.textPrimary,
@@ -1668,76 +1723,158 @@ private fun ModelAndEffortPopoverControl(
                 val outerBorder = if (t.isDark) Color.White.copy(alpha = 0.11f) else t.cardBorder
                 Column(
                     modifier = Modifier
-                        .width(304.dp)
+                        .width(if (pickingModel) 440.dp else 304.dp)
                         .shadow(20.dp, outerShape, clip = false)
                         .clip(outerShape)
                         .background(outerBg)
                         .border(1.dp, outerBorder, outerShape)
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(if (pickingModel) 0.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (pickingModel) 0.dp else 10.dp)
                 ) {
                     if (pickingModel) {
-                        // 子视图：切换当前服务商模型列表
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { pickingModel = false }
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = MonoIcons.ChevronLeft,
-                                contentDescription = "返回",
-                                tint = t.textMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "选择模型",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = t.textPrimary
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            availableModels.forEach { id ->
-                                val active = id == selectedModel
-                                Row(
+                        // DSH 模型选择浮层：搜索 + 分组标题 + 展示名/徽标 + 选中对勾 + 细滚动条
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                            ) {
+                                BasicTextField(
+                                    value = modelQuery,
+                                    onValueChange = { modelQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(fontSize = 15.5.sp, color = t.textPrimary),
+                                    cursorBrush = SolidColor(t.accent),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    decorationBox = { inner ->
+                                        if (modelQuery.isEmpty()) {
+                                            Text(
+                                                text = "搜索模型...",
+                                                fontSize = 15.5.sp,
+                                                color = t.textMuted,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                )
+                            }
+                            val filteredModels = availableModels.filter { id ->
+                                if (modelQuery.isBlank()) true else {
+                                    val info = modelDisplay(id)
+                                    info.name.contains(modelQuery.trim(), ignoreCase = true) ||
+                                        id.contains(modelQuery.trim(), ignoreCase = true)
+                                }
+                            }
+                            val scrollState = rememberScrollState()
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 430.dp)
+                            ) {
+                                val viewportHeight = maxHeight
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (active) t.accentSoft else Color.Transparent)
-                                        .clickable {
-                                            onModelSelect?.invoke(id)
-                                            pickingModel = false
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .verticalScroll(scrollState)
+                                        .padding(bottom = 10.dp)
                                 ) {
-                                    Text(
-                                        text = id,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (active) t.accentText else t.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (active) {
-                                        Icon(
-                                            imageVector = MonoIcons.Check,
-                                            contentDescription = null,
-                                            tint = t.accent,
-                                            modifier = Modifier.size(16.dp)
+                                    if (filteredModels.isEmpty()) {
+                                        Text(
+                                            text = "没有找到匹配的模型",
+                                            fontSize = 14.sp,
+                                            color = t.textMuted,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)
                                         )
+                                    } else {
+                                        val groupTitle = when (val p = modelProviderName) {
+                                            null, "" -> "模型"
+                                            "DeepSeek" -> "DeepSeek 账号"
+                                            else -> p
+                                        }
+                                        Text(
+                                            text = groupTitle,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = t.textMuted,
+                                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)
+                                        )
+                                        filteredModels.forEach { id ->
+                                            val info = modelDisplay(id)
+                                            val active = id == selectedModel
+                                            val rowBg = when {
+                                                active && t.isDark -> Color(0xFF2E2E32)
+                                                active -> Color(0xFFECECEF)
+                                                else -> Color.Transparent
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 8.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(rowBg)
+                                                    .clickable {
+                                                        onModelSelect?.invoke(id)
+                                                        modelQuery = ""
+                                                        pickingModel = false
+                                                        popoverOpen = false
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = info.name,
+                                                    fontSize = 15.sp,
+                                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = t.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (info.badge != null) {
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        text = info.badge,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (t.isDark) Color(0xFF6EA8FF) else t.accentText,
+                                                        maxLines = 1,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .background(if (t.isDark) Color(0xFF1E2C45) else t.accentSoft)
+                                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                                if (active) {
+                                                    Spacer(Modifier.width(10.dp))
+                                                    Icon(
+                                                        imageVector = MonoIcons.Check,
+                                                        contentDescription = "当前模型",
+                                                        tint = if (t.isDark) Color(0xFFE5E5EA) else t.textSecondary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
+                                }
+                                if (scrollState.maxValue > 0) {
+                                    val totalDp = with(density) { scrollState.maxValue.toDp() } + viewportHeight
+                                    val thumbHeight = (viewportHeight * (viewportHeight / totalDp)).coerceAtLeast(36.dp)
+                                    val progress = scrollState.value.toFloat() / scrollState.maxValue
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 4.dp, end = 4.dp)
+                                            .offset(y = (viewportHeight - thumbHeight) * progress)
+                                            .width(3.5.dp)
+                                            .height(thumbHeight)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(
+                                                if (t.isDark) Color.White.copy(alpha = 0.28f)
+                                                else Color.Black.copy(alpha = 0.20f)
+                                            )
+                                    )
                                 }
                             }
                         }
@@ -1747,7 +1884,10 @@ private fun ModelAndEffortPopoverControl(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { pickingModel = true }
+                                .clickable {
+                                    modelQuery = ""
+                                    pickingModel = true
+                                }
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
