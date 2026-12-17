@@ -43,6 +43,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1069,21 +1071,55 @@ internal fun AiChatPanel(
         }
 
         if (hasModelPicker) {
-            // 两行式输入框：上行正文，下行操作条（+ / 模型 / 思考 / 发送），对标桌面 Agent
+            // DSH 风格输入框：扁平深色圆角卡片，上行输入，下行左侧 +、右侧模型/思考与发送
+            val composerShape = RoundedCornerShape(22.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .appleGlass(t = t, shape = RoundedCornerShape(24.dp), elevated = true)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .clip(composerShape)
+                    .background(t.cardSolid.copy(alpha = if (t.isDark) 0.94f else 0.97f))
+                    .border(0.75.dp, t.cardBorder, composerShape),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                ComposerInput(Modifier.fillMaxWidth())
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp, max = 120.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    BasicTextField(
+                        value = inputText,
+                        onValueChange = onInputChange,
+                        enabled = !sending,
+                        textStyle = TextStyle(
+                            fontSize = if (compact) 14.sp else 15.5.sp,
+                            lineHeight = if (compact) 20.sp else 22.sp,
+                            color = t.textPrimary
+                        ),
+                        cursorBrush = SolidColor(t.accent),
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { inner ->
+                            if (inputText.isEmpty()) {
+                                Text(
+                                    text = placeholderText,
+                                    fontSize = if (compact) 14.sp else 15.5.sp,
+                                    color = t.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            inner()
+                        }
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 2.dp),
+                        .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (hasMenuActions) {
                         AiComposerPlusMenuButton(
@@ -1102,48 +1138,66 @@ internal fun AiChatPanel(
                             icon = MonoIcons.InstantAsk,
                             contentDescription = "即圈即问",
                             enabled = !sending,
-                            size = 36.dp,
-                            iconSize = 17.dp,
+                            size = 34.dp,
+                            iconSize = 16.dp,
                             onClick = onRequestInstantLasso
                         )
                     }
 
-                    // 模型选择器：显示「服务商 / 当前模型」
+                    Spacer(Modifier.weight(1f))
+
+                    // 模型选择器（DSH 右下角样式：小徽标 + 模型名 + 下拉）
                     var modelMenuOpen by remember { mutableStateOf(false) }
                     Box {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(999.dp))
                                 .clickable(enabled = !sending) { modelMenuOpen = true }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .padding(horizontal = 4.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            val badge = modelProviderName?.takeIf { it.isNotBlank() }
+                            if (badge != null) {
+                                Text(
+                                    text = badge,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = t.accentText,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(t.accentSoft)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
                             Text(
-                                text = listOfNotNull(
-                                    modelProviderName?.takeIf { it.isNotBlank() },
-                                    selectedModel
-                                ).joinToString(" / "),
+                                text = selectedModel,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = t.textPrimary,
+                                color = if (modelMenuOpen) t.accentText else t.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 210.dp)
+                                modifier = Modifier.widthIn(max = 172.dp)
                             )
-                            Text("▾", fontSize = 11.sp, color = t.textMuted)
+                            Text(
+                                text = if (modelMenuOpen) "⌃" else "⌄",
+                                fontSize = 12.sp,
+                                color = t.textMuted
+                            )
                         }
                         DropdownMenu(
                             expanded = modelMenuOpen,
                             onDismissRequest = { modelMenuOpen = false },
-                            containerColor = t.cardSolid
+                            containerColor = t.cardSolid,
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             availableModels.forEach { id ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
                                             text = id,
-                                            fontSize = 13.sp,
+                                            fontSize = 13.5.sp,
                                             fontWeight = if (id == selectedModel) FontWeight.SemiBold else FontWeight.Normal,
                                             color = if (id == selectedModel) t.accentText else t.textPrimary
                                         )
@@ -1167,72 +1221,132 @@ internal fun AiChatPanel(
                         }
                     }
 
-                    // 思考强度选择器
+                    // 思考强度：dsh-codex-effort-slider 风格滑块弹层
                     if (thinkingLevel != null && onThinkingSelect != null) {
                         var thinkingMenuOpen by remember { mutableStateOf(false) }
+                        val entries = AiThinking.ALL
+                        val currentIndex = entries.indexOfFirst { it.second == thinkingLevel }
+                            .takeIf { it >= 0 } ?: entries.indexOfFirst { it.second == AiThinking.DEFAULT }
                         Box {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(999.dp))
                                     .clickable(enabled = !sending) { thinkingMenuOpen = true }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 4.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "思考：${AiThinking.labelOf(thinkingLevel)}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = t.textPrimary
+                                    text = "思考",
+                                    fontSize = 12.sp,
+                                    color = t.textMuted
                                 )
-                                Text("▾", fontSize = 11.sp, color = t.textMuted)
+                                Text(
+                                    text = AiThinking.labelOf(thinkingLevel),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = t.accentText
+                                )
+                                Text(
+                                    text = if (thinkingMenuOpen) "⌃" else "⌄",
+                                    fontSize = 12.sp,
+                                    color = t.textMuted
+                                )
                             }
                             DropdownMenu(
                                 expanded = thinkingMenuOpen,
                                 onDismissRequest = { thinkingMenuOpen = false },
-                                containerColor = t.cardSolid
+                                containerColor = t.cardSolid,
+                                shape = RoundedCornerShape(16.dp)
                             ) {
-                                AiThinking.ALL.forEach { (label, value) ->
-                                    DropdownMenuItem(
-                                        text = {
+                                Column(
+                                    modifier = Modifier
+                                        .width(236.dp)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "思考强度",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = t.textPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = AiThinking.labelOf(thinkingLevel),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = t.accentText
+                                        )
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Slider(
+                                        value = currentIndex.toFloat(),
+                                        onValueChange = { raw ->
+                                            val idx = raw.toInt().coerceIn(0, entries.lastIndex)
+                                            val value = entries[idx].second
+                                            if (value != thinkingLevel) onThinkingSelect(value)
+                                        },
+                                        valueRange = 0f..entries.lastIndex.toFloat(),
+                                        steps = (entries.size - 2).coerceAtLeast(0),
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = t.accent,
+                                            activeTrackColor = t.accent,
+                                            inactiveTrackColor = t.divider,
+                                            activeTickColor = t.onAccent,
+                                            inactiveTickColor = t.textMuted.copy(alpha = 0.5f)
+                                        )
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        entries.forEachIndexed { idx, (label, _) ->
+                                            val selected = idx == currentIndex
                                             Text(
                                                 text = label,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (value == thinkingLevel) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (value == thinkingLevel) t.accentText else t.textPrimary
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) t.accentText else t.textMuted
                                             )
-                                        },
-                                        trailingIcon = if (value == thinkingLevel) {
-                                            {
-                                                Icon(
-                                                    MonoIcons.Check,
-                                                    contentDescription = null,
-                                                    tint = t.accent,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        onClick = {
-                                            thinkingMenuOpen = false
-                                            onThinkingSelect(value)
                                         }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = when (entries[currentIndex].second) {
+                                            AiThinking.OFF -> "关闭思考，直接输出最终回答，更快"
+                                            AiThinking.LOW -> "轻度思考，适合简单问题"
+                                            AiThinking.MAX -> "最强思考，适合复杂推导，耗时更长"
+                                            else -> "默认强度，兼顾速度与准确率"
+                                        },
+                                        fontSize = 11.sp,
+                                        lineHeight = 16.sp,
+                                        color = t.textMuted
                                     )
                                 }
                             }
                         }
                     }
 
-                    Spacer(Modifier.weight(1f))
-
-                    AppleCircleButton(
-                        icon = MonoIcons.Send,
-                        contentDescription = "发送",
-                        prominent = true,
-                        enabled = canSend,
-                        size = 36.dp,
-                        iconSize = 17.dp,
-                        onClick = onSend
-                    )
+                    // DSH 风格圆形发送按钮
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (canSend) t.accent else t.pill)
+                            .then(if (canSend) Modifier.clickable(onClick = onSend) else Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = MonoIcons.Send,
+                            contentDescription = "发送",
+                            tint = if (canSend) t.onAccent else t.textMuted,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
         } else {
