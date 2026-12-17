@@ -16,6 +16,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,23 +54,32 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -78,8 +89,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.bistu.allthebistu.data.ai.AiAttachmentStore
 import com.bistu.allthebistu.data.ai.AiChatHistoryTrimmer
 import com.bistu.allthebistu.data.ai.AiChatMessage
@@ -1165,90 +1179,16 @@ internal fun AiChatPanel(
 
                     Spacer(Modifier.weight(1f))
 
-                    // 模型选择器（DSH 右下角样式：小徽标 + 模型名 + 下拉）
-                    var modelMenuOpen by remember { mutableStateOf(false) }
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(enabled = !sending) { modelMenuOpen = true }
-                                .padding(horizontal = 4.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val badge = modelProviderName?.takeIf { it.isNotBlank() }
-                            if (badge != null) {
-                                Text(
-                                    text = badge,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = t.accentText,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(t.accentSoft)
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                            Text(
-                                text = selectedModel,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (modelMenuOpen) t.accentText else t.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 172.dp)
-                            )
-                            Text(
-                                text = if (modelMenuOpen) "⌃" else "⌄",
-                                fontSize = 12.sp,
-                                color = t.textMuted
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = modelMenuOpen,
-                            onDismissRequest = { modelMenuOpen = false },
-                            containerColor = t.cardSolid,
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            availableModels.forEach { id ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = id,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = if (id == selectedModel) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (id == selectedModel) t.accentText else t.textPrimary
-                                        )
-                                    },
-                                    trailingIcon = if (id == selectedModel) {
-                                        {
-                                            Icon(
-                                                MonoIcons.Check,
-                                                contentDescription = null,
-                                                tint = t.accent,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        modelMenuOpen = false
-                                        onModelSelect?.invoke(id)
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    // 思考强度：常驻 ChatGPT / Codex 风格紧凑滑动条（一步点选或拖动切换 关/低/高/最高）
-                    if (thinkingLevel != null && onThinkingSelect != null) {
-                        CodexEffortSlider(
-                            thinkingLevel = thinkingLevel,
-                            enabled = !sending,
-                            t = t,
-                            onSelect = onThinkingSelect
-                        )
-                    }
+                    // 统一模型 + 推理等级选择器（1:1 复刻示例：底栏 [模型名 + 彩色等级 + ⌄]，点开浮层含模型行与发光推理等级滑条）
+                    ModelAndEffortPopoverControl(
+                        selectedModel = selectedModel,
+                        availableModels = availableModels,
+                        thinkingLevel = thinkingLevel,
+                        enabled = !sending,
+                        t = t,
+                        onModelSelect = onModelSelect,
+                        onThinkingSelect = onThinkingSelect
+                    )
 
                     // DSH 风格圆形发送按钮
                     Box(
@@ -1543,15 +1483,370 @@ private fun AppleChatMessageItem(
     }
 }
 
+private fun effortDisplayLabel(level: String?): String = when (AiThinking.sanitize(level)) {
+    AiThinking.OFF -> "Off"
+    AiThinking.LOW -> "Low"
+    AiThinking.HIGH -> "High"
+    AiThinking.MAX -> "Max"
+    else -> "High"
+}
+
+private fun effortAccentColor(level: String?, isDark: Boolean): Color = when (AiThinking.sanitize(level)) {
+    AiThinking.OFF -> if (isDark) Color(0xFF9CA3AF) else Color(0xFF6B7280)
+    AiThinking.LOW -> Color(0xFF4D93F8)
+    AiThinking.HIGH -> Color(0xFF6C77F7)
+    AiThinking.MAX -> Color(0xFF8B5CF6)
+    else -> Color(0xFF6C77F7)
+}
+
+private data class StarParticle(
+    val yFrac: Float,
+    val phase: Float,
+    val brightness: Float,
+    val durationSec: Float
+)
+
+private fun starHash01(index: Int, salt: Int): Float {
+    val value = ((index + 1).toLong() * salt.toLong() * 2654435761L) and 0xFFFFFFFFL
+    return (((value ushr 8) % 1000L).toFloat()) / 1000f
+}
+
 /**
- * ChatGPT / Codex 风格常驻思考强度滑动条：
- * 一眼可见当前档位，支持在轨道上直接点击或左右拖动切换 关 / 低 / 高 / 最高，
- * 点击右侧档位标签也可循环切换，无多余弹层与说明文字。
+ * 与 dsh-codex-effort-slider 2.0.4 完全一致的 22 颗低差异黄金比星空粒子表：
+ * 相位按黄金比铺开、相位相邻粒子纵向至少间隔 3 槽，每颗亮度/大小与横穿时长略有错峰。
+ */
+private val EFFORT_STAR_PARTICLES: List<StarParticle> = run {
+    val count = 22
+    val golden = 0.6180339887498949
+    val phases = DoubleArray(count) { i -> ((i + 1) * golden) % 1.0 }
+    val byPhase = (0 until count).sortedBy { phases[it] }
+    var slots: List<Int>? = null
+    for (salt in 71 until 4000) {
+        val candidate = (0 until count).sortedWith { a, b ->
+            val ha = starHash01(a, salt)
+            val hb = starHash01(b, salt)
+            if (ha == hb) a.compareTo(b) else ha.compareTo(hb)
+        }
+        var ok = true
+        for (k in 1 until count) {
+            if (kotlin.math.abs(candidate[k] - candidate[k - 1]) < 3) {
+                ok = false
+                break
+            }
+        }
+        if (ok) {
+            slots = candidate
+            break
+        }
+    }
+    val finalSlots = slots ?: List(count) { (it * 5) % count }
+    val yFracs = FloatArray(count)
+    for (rank in 0 until count) {
+        yFracs[byPhase[rank]] = (0.08f + (finalSlots[rank].toFloat() / (count - 1)) * 0.84f)
+    }
+    List(count) { i ->
+        val b = 0.5f + 0.5f * starHash01(i, 61)
+        val spread = 0.92f + 0.16f * starHash01(i, 29)
+        val jitter = starHash01(i, 53) * 0.03f
+        StarParticle(
+            yFrac = yFracs[i],
+            phase = ((phases[i].toFloat() + jitter) % 1f),
+            brightness = b,
+            durationSec = 2.0f * spread
+        )
+    }
+}
+
+private fun lerpColorRgb(from: Color, to: Color, t: Float): Color {
+    val k = t.coerceIn(0f, 1f)
+    return Color(
+        red = from.red + (to.red - from.red) * k,
+        green = from.green + (to.green - from.green) * k,
+        blue = from.blue + (to.blue - from.blue) * k,
+        alpha = 1f
+    )
+}
+
+private fun effortEnergyFor(pct: Float): Float =
+    ((pct.coerceIn(0f, 1f) - (1f / 3f)) / (2f / 3f)).coerceIn(0f, 1f)
+
+private fun effortSpeedFor(pct: Float): Float =
+    (3f * pct.coerceIn(0f, 1f) - 1f).coerceIn(0.55f, 2.0f)
+
+private fun effortFillEndColor(pct: Float): Color {
+    val p = pct.coerceIn(0f, 1f)
+    val cBlue = Color(0xFF4D93F8)
+    val cViolet = Color(0xFF9333EA)
+    val cDeep = Color(0xFF4C1D95)
+    return when {
+        p <= 1f / 3f -> cBlue
+        p <= 2f / 3f -> lerpColorRgb(cBlue, cViolet, (p - 1f / 3f) / (1f / 3f))
+        else -> lerpColorRgb(cViolet, cDeep, (p - 2f / 3f) / (1f / 3f))
+    }
+}
+
+/**
+ * 1:1 复刻示例图：
+ * - 收起态：输入框右下角「模型名 + 彩色推理等级(Off/Low/High/Max) + ⌄」
+ * - 展开态：上方弹出深色圆角卡片，上栏「模型  <当前模型> ›」，下栏带彩色描边的「推理等级  <等级> ›」+ 粗圆角发光粒子滑条与白色圆角方钮
  */
 @Composable
-private fun CodexEffortSlider(
-    thinkingLevel: String,
+private fun ModelAndEffortPopoverControl(
+    selectedModel: String,
+    availableModels: List<String>,
+    thinkingLevel: String?,
     enabled: Boolean,
+    t: WideTokens,
+    onModelSelect: ((String) -> Unit)?,
+    onThinkingSelect: ((String) -> Unit)?
+) {
+    var popoverOpen by remember { mutableStateOf(false) }
+    var pickingModel by remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val tierColor = effortAccentColor(thinkingLevel, t.isDark)
+    val tierLabel = effortDisplayLabel(thinkingLevel)
+
+    Box {
+        // 底栏统一触发器（例如：deepseek-flash  High  ⌄）
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = enabled) {
+                    pickingModel = false
+                    popoverOpen = !popoverOpen
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .semantics {
+                    contentDescription = if (thinkingLevel != null) {
+                        "$selectedModel 推理等级 $tierLabel"
+                    } else {
+                        selectedModel
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = selectedModel,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Normal,
+                color = t.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 190.dp)
+            )
+            if (thinkingLevel != null && onThinkingSelect != null) {
+                Text(
+                    text = tierLabel,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = tierColor,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = if (popoverOpen) "⌃" else "⌄",
+                fontSize = 12.sp,
+                color = t.textMuted
+            )
+        }
+
+        if (popoverOpen) {
+            val yOffsetPx = with(density) { (-46).dp.roundToPx() }
+            val xOffsetPx = with(density) { 8.dp.roundToPx() }
+            Popup(
+                alignment = Alignment.BottomEnd,
+                offset = IntOffset(x = xOffsetPx, y = yOffsetPx),
+                onDismissRequest = {
+                    popoverOpen = false
+                    pickingModel = false
+                },
+                properties = PopupProperties(focusable = true)
+            ) {
+                val outerShape = RoundedCornerShape(18.dp)
+                val outerBg = if (t.isDark) Color(0xFF232327) else Color(0xFFFFFFFF)
+                val outerBorder = if (t.isDark) Color.White.copy(alpha = 0.11f) else t.cardBorder
+                Column(
+                    modifier = Modifier
+                        .width(304.dp)
+                        .shadow(20.dp, outerShape, clip = false)
+                        .clip(outerShape)
+                        .background(outerBg)
+                        .border(1.dp, outerBorder, outerShape)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (pickingModel) {
+                        // 子视图：切换当前服务商模型列表
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { pickingModel = false }
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = MonoIcons.ChevronLeft,
+                                contentDescription = "返回",
+                                tint = t.textMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "选择模型",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = t.textPrimary
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            availableModels.forEach { id ->
+                                val active = id == selectedModel
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) t.accentSoft else Color.Transparent)
+                                        .clickable {
+                                            onModelSelect?.invoke(id)
+                                            pickingModel = false
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = id,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (active) t.accentText else t.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (active) {
+                                        Icon(
+                                            imageVector = MonoIcons.Check,
+                                            contentDescription = null,
+                                            tint = t.accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // 上栏：模型行（左「模型」，右「模型名 ›」）
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { pickingModel = true }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "模型",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = t.textPrimary
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = selectedModel,
+                                fontSize = 14.sp,
+                                color = t.textSecondary,
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = MonoIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = t.textMuted,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+
+                        // 下栏：带当前等级彩色描边的「推理等级」子卡片 + 发光粒子滑条
+                        if (thinkingLevel != null && onThinkingSelect != null) {
+                            val subShape = RoundedCornerShape(14.dp)
+                            val isOff = AiThinking.sanitize(thinkingLevel) == AiThinking.OFF
+                            val subBg = if (t.isDark) Color(0xFF1E1E22) else t.pill.copy(alpha = 0.55f)
+                            val subBorder = tierColor.copy(alpha = if (isOff) 0.35f else 0.72f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(subShape)
+                                    .background(subBg)
+                                    .border(1.2.dp, subBorder, subShape)
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            val entries = AiThinking.ALL
+                                            val idx = entries.indexOfFirst { it.second == thinkingLevel }
+                                                .takeIf { it >= 0 } ?: 0
+                                            onThinkingSelect(entries[(idx + 1) % entries.size].second)
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "推理等级",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = t.textPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = tierLabel,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = tierColor
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = MonoIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = t.textMuted,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+
+                                EffortSparkleSlider(
+                                    thinkingLevel = thinkingLevel,
+                                    t = t,
+                                    onSelect = onThinkingSelect
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 1:1 复刻 dsh-codex-effort-slider 2.0.4 的粗圆角发光粒子推理等级滑条：
+ * - 蓝(#4D93F8) → 紫(#9333EA) → 深紫(#4C1D95) 连续渐变 + 最高档紫色星云能量层
+ * - 22 颗黄金比星尘粒子从右向左连续横穿流动（速度随档位 0.55×~2× 平滑变化，单调时间积分绝不回退）
+ * - 2.4s 周期斜向白色扫光 + 白色圆角方钮，支持点击跳转与连续跟手拖动
+ */
+@Composable
+private fun EffortSparkleSlider(
+    thinkingLevel: String,
     t: WideTokens,
     onSelect: (String) -> Unit
 ) {
@@ -1559,138 +1854,238 @@ private fun CodexEffortSlider(
     val lastIdx = (entries.size - 1).coerceAtLeast(1)
     val currentIndex = entries.indexOfFirst { it.second == thinkingLevel }
         .takeIf { it >= 0 } ?: entries.indexOfFirst { it.second == AiThinking.DEFAULT }.coerceAtLeast(0)
-    val isOff = entries[currentIndex].second == AiThinking.OFF
-    val activeColor = if (isOff) t.textMuted else t.accent
-    val pillShape = RoundedCornerShape(999.dp)
+    val targetFraction = currentIndex.toFloat() / lastIdx.toFloat()
 
-    val animatedFraction by animateFloatAsState(
-        targetValue = currentIndex.toFloat() / lastIdx.toFloat(),
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 560f),
-        label = "codexEffortThumb"
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val snappedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+        label = "effortSparkleThumb"
     )
+    val liveFraction = dragFraction ?: snappedFraction
+    val energy = effortEnergyFor(liveFraction)
+    val speedFactor = effortSpeedFor(liveFraction)
+
+    // 单调累加的星尘时间积分器（对应原版 playbackRate 缩放，调速时粒子相位连续、绝不回退）
+    var starClockSec by remember { mutableFloatStateOf(0f) }
+    var sweepClockSec by remember { mutableFloatStateOf(0f) }
+    val latestSpeed by rememberUpdatedState(speedFactor)
+    val latestEnergy by rememberUpdatedState(energy)
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (lastNanos != 0L) {
+                    val dt = ((now - lastNanos) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
+                    if (latestEnergy > 0.001f) {
+                        starClockSec += dt * latestSpeed
+                        sweepClockSec = (sweepClockSec + dt) % 2.4f
+                    }
+                }
+                lastNanos = now
+            }
+        }
+    }
+
     val latestOnSelect by rememberUpdatedState(onSelect)
     val latestLevel by rememberUpdatedState(thinkingLevel)
+    val isOff = liveFraction < 0.05f
+    val trackBorderColor = effortAccentColor(thinkingLevel, t.isDark).copy(alpha = if (isOff) 0.25f else 0.48f)
 
-    fun selectByFraction(fraction: Float) {
-        val idx = kotlin.math.round(fraction.coerceIn(0f, 1f) * lastIdx).toInt().coerceIn(0, lastIdx)
+    fun fracAt(x: Float, width: Float, thumbWidthPx: Float): Float {
+        val usable = (width - thumbWidthPx).coerceAtLeast(1f)
+        return ((x - thumbWidthPx / 2f) / usable).coerceIn(0f, 1f)
+    }
+
+    fun commitFraction(frac: Float) {
+        val idx = kotlin.math.round(frac * lastIdx).toInt().coerceIn(0, lastIdx)
         val value = entries[idx].second
         if (value != latestLevel) latestOnSelect(value)
     }
 
-    Row(
+    Canvas(
         modifier = Modifier
-            .height(30.dp)
-            .clip(pillShape)
-            .background(t.pill)
-            .border(0.5.dp, t.cardBorder, pillShape)
-            .padding(horizontal = 9.dp)
+            .fillMaxWidth()
+            .height(38.dp)
             .semantics {
-                contentDescription = "思考强度 ${AiThinking.labelOf(thinkingLevel)}"
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                contentDescription = "推理等级滑条 ${effortDisplayLabel(thinkingLevel)}"
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    commitFraction(fracAt(offset.x, size.width.toFloat(), 36.dp.toPx()))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val f = fracAt(offset.x, size.width.toFloat(), 36.dp.toPx())
+                        dragFraction = f
+                        commitFraction(f)
+                    },
+                    onDragEnd = {
+                        dragFraction?.let { commitFraction(it) }
+                        dragFraction = null
+                    },
+                    onDragCancel = {
+                        dragFraction = null
+                    }
+                ) { change, _ ->
+                    change.consume()
+                    val f = fracAt(change.position.x, size.width.toFloat(), 36.dp.toPx())
+                    dragFraction = f
+                    commitFraction(f)
+                }
+            }
     ) {
-        Text(
-            text = "思考",
-            fontSize = 11.5.sp,
-            color = t.textMuted,
-            modifier = Modifier.clickable(enabled = enabled) {
-                val nextIdx = (currentIndex + 1) % entries.size
-                onSelect(entries[nextIdx].second)
-            }
-        )
+        val trackRadius = 14.dp.toPx()
+        val thumbW = 36.dp.toPx()
+        val thumbH = size.height
+        val thumbRadius = 13.dp.toPx()
+        val maxThumbLeft = (size.width - thumbW).coerceAtLeast(0f)
+        val thumbLeft = maxThumbLeft * liveFraction
+        val fillRight = (thumbLeft + thumbW * 0.65f).coerceIn(0f, size.width)
 
-        Canvas(
-            modifier = Modifier
-                .width(56.dp)
-                .height(22.dp)
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    detectTapGestures { offset ->
-                        val pad = 6.dp.toPx()
-                        val usable = (size.width - pad * 2f).coerceAtLeast(1f)
-                        selectByFraction((offset.x - pad) / usable)
-                    }
-                }
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        val pad = 6.dp.toPx()
-                        val usable = (size.width - pad * 2f).coerceAtLeast(1f)
-                        selectByFraction((change.position.x - pad) / usable)
-                    }
-                }
-        ) {
-            val pad = 6.dp.toPx()
-            val startX = pad
-            val endX = (size.width - pad).coerceAtLeast(startX + 1f)
-            val cy = size.height / 2f
-            val trackStroke = 3.dp.toPx()
-            val inactiveColor = t.textMuted.copy(alpha = if (t.isDark) 0.30f else 0.24f)
-
-            // 底层轨道
-            drawLine(
-                color = inactiveColor,
-                start = Offset(startX, cy),
-                end = Offset(endX, cy),
-                strokeWidth = trackStroke,
-                cap = StrokeCap.Round
-            )
-
-            // 激活进度轨道
-            val thumbX = startX + (endX - startX) * animatedFraction
-            if (animatedFraction > 0.001f) {
-                drawLine(
-                    color = activeColor,
-                    start = Offset(startX, cy),
-                    end = Offset(thumbX, cy),
-                    strokeWidth = trackStroke,
-                    cap = StrokeCap.Round
+        val trackPath = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    rect = Rect(Offset.Zero, size),
+                    cornerRadius = CornerRadius(trackRadius, trackRadius)
                 )
-            }
-
-            // 4 个档位刻度点
-            val dotRadius = 1.6.dp.toPx()
-            for (i in 0..lastIdx) {
-                val fx = i.toFloat() / lastIdx.toFloat()
-                val x = startX + (endX - startX) * fx
-                val reached = fx <= animatedFraction + 0.01f
-                drawCircle(
-                    color = if (reached && !isOff) activeColor else t.textMuted.copy(alpha = 0.50f),
-                    radius = dotRadius,
-                    center = Offset(x, cy)
-                )
-            }
-
-            // 滑动圆形指示钮
-            val thumbRadius = 5.dp.toPx()
-            drawCircle(
-                color = t.cardSolid,
-                radius = thumbRadius,
-                center = Offset(thumbX, cy)
-            )
-            drawCircle(
-                color = activeColor,
-                radius = thumbRadius,
-                center = Offset(thumbX, cy),
-                style = Stroke(width = 2.dp.toPx())
             )
         }
 
-        Text(
-            text = AiThinking.labelOf(thinkingLevel),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isOff) t.textMuted else t.accentText,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier
-                .widthIn(min = 24.dp)
-                .clickable(enabled = enabled) {
-                    val nextIdx = (currentIndex + 1) % entries.size
-                    onSelect(entries[nextIdx].second)
+        // 1) 轨道底色
+        drawRoundRect(
+            color = if (t.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f),
+            cornerRadius = CornerRadius(trackRadius, trackRadius)
+        )
+
+        // 2) 裁剪到圆角轨道内部绘制蓝→紫渐变、能量星云层、扫光与 22 颗流动星尘粒子
+        clipPath(trackPath) {
+            if (fillRight > 1f) {
+                // 基础填充：左端恒蓝(#4D93F8) → 右端随位置蓝→紫→深紫
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color(0xFF4D93F8), effortFillEndColor(liveFraction)),
+                        startX = 0f,
+                        endX = fillRight.coerceAtLeast(1f)
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(fillRight, size.height)
+                )
+
+                // 能量星云层（High 档 0.5 透明度渐入，Max 档 1.0 全亮）
+                if (energy > 0.001f) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color(0xFF3B1178).copy(alpha = energy),
+                                0.30f to Color(0xFF6D28D9).copy(alpha = energy),
+                                0.62f to Color(0xFF9333EA).copy(alpha = energy),
+                                1.00f to Color(0xFFC084FC).copy(alpha = energy)
+                            ),
+                            startX = 0f,
+                            endX = fillRight.coerceAtLeast(1f)
+                        ),
+                        topLeft = Offset.Zero,
+                        size = Size(fillRight, size.height)
+                    )
+
+                    // 2.4s 周期右→左斜向扫光（.ces-energy__sweep）
+                    val sweepProgress = sweepClockSec / 2.4f
+                    val sweepCenter = size.width * (1.3f - 1.6f * sweepProgress)
+                    val sweepHalf = size.width * 0.28f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.28f * energy),
+                                Color.Transparent
+                            ),
+                            start = Offset(sweepCenter - sweepHalf, 0f),
+                            end = Offset(sweepCenter + sweepHalf, size.height)
+                        ),
+                        topLeft = Offset.Zero,
+                        size = Size(fillRight, size.height)
+                    )
+
+                    // 22 颗黄金比星尘粒子（从右向左连续横穿，两端 6% 柔和淡入淡出）
+                    val visibleCount = kotlin.math.round(energy * EFFORT_STAR_PARTICLES.size).toInt()
+                        .coerceIn(0, EFFORT_STAR_PARTICLES.size)
+                    val layerAlpha = 0.6f + 0.4f * energy
+                    val starColor = if (t.isDark) Color(0xFFF5F3FF) else Color.White
+                    val glowColor = if (t.isDark) Color(0xFFD8B4FE) else Color.White
+
+                    for (i in 0 until visibleCount) {
+                        val sp = EFFORT_STAR_PARTICLES[i]
+                        val p = ((starClockSec / sp.durationSec) + sp.phase) % 1f
+                        val edgeFade = when {
+                            p < 0.06f -> p / 0.06f
+                            p > 0.94f -> (1f - p) / 0.06f
+                            else -> 1f
+                        }
+                        val x = size.width * (1f - p)
+                        if (x > fillRight) continue
+                        val y = size.height * sp.yFrac
+                        val alpha = (sp.brightness * layerAlpha * edgeFade).coerceIn(0f, 1f)
+                        val r = (1.6f * sp.brightness).dp.toPx()
+
+                        drawCircle(
+                            color = glowColor.copy(alpha = alpha * 0.42f),
+                            radius = r * 2.2f,
+                            center = Offset(x, y)
+                        )
+                        drawCircle(
+                            color = starColor.copy(alpha = alpha),
+                            radius = r,
+                            center = Offset(x, y)
+                        )
+                    }
                 }
+            }
+
+            // 3) 4 个档位刻度小圆点
+            val dotRadius = 2.0.dp.toPx()
+            val cy = size.height / 2f
+            for (i in 0..lastIdx) {
+                val fx = i.toFloat() / lastIdx.toFloat()
+                val cx = thumbW / 2f + maxThumbLeft * fx
+                val reached = fx <= liveFraction + 0.01f
+                if (!reached) {
+                    drawCircle(
+                        color = if (t.isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.22f),
+                        radius = dotRadius,
+                        center = Offset(cx, cy)
+                    )
+                } else {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.50f),
+                        radius = dotRadius,
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+        }
+
+        // 4) 轨道细描边
+        drawRoundRect(
+            color = trackBorderColor,
+            cornerRadius = CornerRadius(trackRadius, trackRadius),
+            style = Stroke(width = 1.dp.toPx())
+        )
+
+        // 5) 白色圆角方钮（带柔和阴影）
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.24f),
+            topLeft = Offset(thumbLeft - 0.5.dp.toPx(), 1.dp.toPx()),
+            size = Size(thumbW + 1.dp.toPx(), thumbH),
+            cornerRadius = CornerRadius(thumbRadius, thumbRadius)
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(thumbLeft, 0f),
+            size = Size(thumbW, thumbH),
+            cornerRadius = CornerRadius(thumbRadius, thumbRadius)
         )
     }
 }
