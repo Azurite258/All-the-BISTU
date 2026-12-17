@@ -413,21 +413,49 @@ fun WideAiChatScreen(
             return
         }
 
+        val assistantId = AiChatMessage.newMessageId()
+        val replyContent = StringBuilder()
+        val replyReasoning = StringBuilder()
+
         sending = true
         scope.launch {
             try {
                 targetStore.save(afterUser)
                 val trimmed = AiChatHistoryTrimmer.trim(afterUser)
 
+                suspend fun publishStreaming() {
+                    val contentNow = replyContent.toString()
+                    val reasoningNow = replyReasoning.toString()
+                    withContext(Dispatchers.Main.immediate) {
+                        if (currentConvId == targetConvId) {
+                            messages = afterUser + AiChatMessage(
+                                id = assistantId,
+                                role = AiChatMessage.ROLE_ASSISTANT,
+                                content = contentNow,
+                                reasoning = reasoningNow.takeIf { it.isNotBlank() }
+                            )
+                        }
+                    }
+                }
+
                 val result = AiClient.chatMessages(
                     config = settings.aiConfig,
                     messages = trimmed,
                     system = null,
                     modelOverride = selectedModel,
-                    thinking = thinkingLevel
+                    thinking = thinkingLevel,
+                    onReasoningDelta = { delta ->
+                        replyReasoning.append(delta)
+                        publishStreaming()
+                    },
+                    onContentDelta = { delta ->
+                        replyContent.append(delta)
+                        publishStreaming()
+                    }
                 )
                 val next = when (result) {
                     is AiResult.Ok -> afterUser + AiChatMessage(
+                        id = assistantId,
                         role = AiChatMessage.ROLE_ASSISTANT,
                         content = result.text,
                         reasoning = result.reasoning.takeIf { it.isNotBlank() }
@@ -439,6 +467,7 @@ fun WideAiChatScreen(
                             result.message
                         }
                         afterUser + AiChatMessage(
+                            id = assistantId,
                             role = AiChatMessage.ROLE_ASSISTANT,
                             content = "",
                             error = errText
@@ -884,10 +913,32 @@ internal fun AiChatPanel(
     val listState = rememberLazyListState()
     var showPlusMenu by remember { mutableStateOf(false) }
 
+    val streamingMessageId = if (sending) {
+        messages.lastOrNull()?.takeIf { !it.isUser }?.id
+    } else {
+        null
+    }
+    val streamingLength = if (streamingMessageId != null) {
+        messages.last().let { it.content.length + (it.reasoning?.length ?: 0) }
+    } else {
+        0
+    }
+
     LaunchedEffect(messages.size, sending) {
-        val total = messages.size + (if (sending) 1 else 0)
+        val total = messages.size + (if (sending && streamingMessageId == null) 1 else 0)
         if (total > 0) {
             listState.animateScrollToItem(total - 1)
+        }
+    }
+    // 流式输出时若用户仍在底部附近，跟随最新增量；用户上翻查看前文时不打断
+    LaunchedEffect(streamingLength) {
+        if (streamingMessageId != null && streamingLength > 0 && messages.isNotEmpty()) {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val total = messages.size + (if (sending && streamingMessageId == null) 1 else 0)
+            if (info.totalItemsCount == 0 || lastVisible >= total - 2) {
+                listState.scrollToItem(messages.size - 1)
+            }
         }
     }
 
@@ -965,11 +1016,12 @@ internal fun AiChatPanel(
                             AppleChatMessageItem(
                                 msg = msg,
                                 t = t,
-                                compact = compact
+                                compact = compact,
+                                streaming = msg.id == streamingMessageId
                             )
                         }
                     }
-                    if (sending) {
+                    if (sending && streamingMessageId == null) {
                         item(key = "thinking") {
                             WideEntrance {
                                 Row(
@@ -1068,42 +1120,6 @@ internal fun AiChatPanel(
             onRequestInstantLasso != null || onRequestAttachLasso != null
         val canSend = !sending && (inputText.isNotBlank() || pendingAttachments.isNotEmpty())
         val hasModelPicker = selectedModel != null && onModelSelect != null
-
-        @Composable
-        fun ComposerInput(modifier: Modifier) {
-            Box(
-                modifier = modifier
-                    .heightIn(min = 36.dp, max = if (compact) 84.dp else 112.dp)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                BasicTextField(
-                    value = inputText,
-                    onValueChange = onInputChange,
-                    enabled = !sending,
-                    textStyle = TextStyle(
-                        fontSize = if (compact) 14.sp else 15.sp,
-                        lineHeight = if (compact) 20.sp else 21.sp,
-                        color = t.textPrimary
-                    ),
-                    cursorBrush = SolidColor(t.accent),
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                    decorationBox = { inner ->
-                        if (inputText.isEmpty()) {
-                            Text(
-                                text = placeholderText,
-                                fontSize = if (compact) 14.sp else 15.sp,
-                                color = t.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        inner()
-                    }
-                )
-            }
-        }
 
         if (hasModelPicker) {
             // DSH 风格输入框：扁平深色圆角卡片，上行输入，下行左侧 +、右侧模型/思考与发送
@@ -1212,51 +1228,98 @@ internal fun AiChatPanel(
                 }
             }
         } else {
-            Row(
+            // 笔记内 AI：DSH 风格扁平卡片（上行输入、下行左侧 + / 右侧发送），去掉旧 Liquid Glass 胶囊
+            val composerShape = RoundedCornerShape(22.dp)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .appleGlass(t = t, shape = RoundedCornerShape(24.dp), elevated = true)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .clip(composerShape)
+                    .background(t.cardSolid.copy(alpha = if (t.isDark) 0.94f else 0.97f))
+                    .border(0.75.dp, t.cardBorder, composerShape)
             ) {
-                if (hasMenuActions) {
-                    AiComposerPlusMenuButton(
-                        t = t,
-                        sending = sending,
-                        expanded = showPlusMenu,
-                        onExpandedChange = { showPlusMenu = it },
-                        onRequestInstantLasso = onRequestInstantLasso,
-                        onRequestAttachLasso = onRequestAttachLasso,
-                        onLaunchCamera = onLaunchCamera,
-                        onLaunchGallery = onLaunchGallery
-                    )
-                }
-
-                // 笔记内 AI 面板保留一个零占用的一键「即圈即问」轻圆钮
-                if (onRequestInstantLasso != null) {
-                    AppleCircleButton(
-                        icon = MonoIcons.InstantAsk,
-                        contentDescription = "即圈即问",
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 40.dp, max = if (compact) 84.dp else 112.dp)
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    BasicTextField(
+                        value = inputText,
+                        onValueChange = onInputChange,
                         enabled = !sending,
-                        size = 36.dp,
-                        iconSize = 17.dp,
-                        onClick = onRequestInstantLasso
+                        textStyle = TextStyle(
+                            fontSize = if (compact) 14.sp else 15.sp,
+                            lineHeight = if (compact) 20.sp else 21.sp,
+                            color = t.textPrimary
+                        ),
+                        cursorBrush = SolidColor(t.accent),
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { inner ->
+                            if (inputText.isEmpty()) {
+                                Text(
+                                    text = placeholderText,
+                                    fontSize = if (compact) 14.sp else 15.sp,
+                                    color = t.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            inner()
+                        }
                     )
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (hasMenuActions) {
+                        AiComposerPlusMenuButton(
+                            t = t,
+                            sending = sending,
+                            expanded = showPlusMenu,
+                            onExpandedChange = { showPlusMenu = it },
+                            onRequestInstantLasso = onRequestInstantLasso,
+                            onRequestAttachLasso = onRequestAttachLasso,
+                            onLaunchCamera = onLaunchCamera,
+                            onLaunchGallery = onLaunchGallery
+                        )
+                    }
 
-                ComposerInput(Modifier.weight(1f))
+                    if (onRequestInstantLasso != null) {
+                        AppleCircleButton(
+                            icon = MonoIcons.InstantAsk,
+                            contentDescription = "即圈即问",
+                            enabled = !sending,
+                            size = 34.dp,
+                            iconSize = 16.dp,
+                            onClick = onRequestInstantLasso
+                        )
+                    }
 
-                AppleCircleButton(
-                    icon = MonoIcons.Send,
-                    contentDescription = "发送",
-                    prominent = true,
-                    enabled = canSend,
-                    size = 36.dp,
-                    iconSize = 17.dp,
-                    onClick = onSend
-                )
+                    Spacer(Modifier.weight(1f))
+
+                    // DSH 风格圆形发送按钮（与主 AI 页一致，accent / pill 两态）
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (canSend) t.accent else t.pill)
+                            .then(if (canSend) Modifier.clickable(onClick = onSend) else Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = MonoIcons.Send,
+                            contentDescription = "发送",
+                            tint = if (canSend) t.onAccent else t.textMuted,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -1349,7 +1412,8 @@ private fun AiComposerPlusMenuButton(
 private fun AppleChatMessageItem(
     msg: AiChatMessage,
     t: WideTokens,
-    compact: Boolean
+    compact: Boolean,
+    streaming: Boolean = false
 ) {
     val bitmaps = remember(msg.imagePaths, msg.imageBase64) {
         buildList {
@@ -1429,7 +1493,9 @@ private fun AppleChatMessageItem(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (!msg.reasoning.isNullOrBlank()) {
-                var showReasoning by remember(msg.id) { mutableStateOf(false) }
+                var showReasoning by remember(msg.id) {
+                    mutableStateOf(streaming || msg.content.isBlank())
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier
@@ -1445,7 +1511,7 @@ private fun AppleChatMessageItem(
                             color = t.textMuted
                         )
                         Text(
-                            text = "深度思考",
+                            text = if (streaming && msg.content.isBlank()) "深度思考中…" else "深度思考",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = t.textSecondary

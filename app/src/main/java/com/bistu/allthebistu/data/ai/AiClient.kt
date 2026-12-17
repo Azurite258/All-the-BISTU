@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -44,9 +46,9 @@ sealed interface AiResult {
  * 国内四家（DeepSeek / 阿里百炼 / 月之暗面 / 智谱）都是这套协议，
  * 所以换供应商只需要用户改设置里的两行，不需要发版。
  *
- * ## 为什么不用 SSE 流式
- * 学习计划的回复只有几百 token，整段等 3~5 秒完全可接受；
- * 流式要多写一套解析和状态机，收益很小。真要加，加在这里，界面不用动。
+ * ## 流式与普通请求
+ * `chat()`（连通性测试、学习计划）仍是普通一次性响应；`chatMessages()` 在调用方传入
+ * `onReasoningDelta` / `onContentDelta` 时改为 SSE 流式，实时把思考过程与正文增量推给界面。
  */
 object AiClient {
 
@@ -180,7 +182,9 @@ object AiClient {
         system: String? = null,
         modelOverride: String? = null,
         maxTokens: Int = MAX_OUTPUT_TOKENS,
-        thinking: String? = null
+        thinking: String? = null,
+        onReasoningDelta: (suspend (String) -> Unit)? = null,
+        onContentDelta: (suspend (String) -> Unit)? = null
     ): AiResult = withContext(Dispatchers.IO) {
         if (!config.configured) {
             return@withContext AiResult.Err("还没有配置 API Key", "去「我的 → AI 与接口」里填一个")
@@ -194,15 +198,21 @@ object AiClient {
         }
         val base = AiConfig.sanitizeBaseUrl(config.baseUrl)
         val supportsThinking = base.contains("deepseek.com") || base.contains("opencode.ai")
+        val streaming = onReasoningDelta != null || onContentDelta != null
         val payload = buildChatPayload(
             model = effectiveModel,
             system = system,
             messages = messages,
             maxTokens = effectiveMaxTokens,
             thinking = thinking?.takeIf { supportsThinking }?.let { AiThinking.sanitize(it) },
-            imagePathToDataUri = { path -> AiAttachmentStore.readAsDataUri(path) }
+            imagePathToDataUri = { path -> AiAttachmentStore.readAsDataUri(path) },
+            stream = streaming
         )
-        executePayload(config, payload)
+        if (streaming) {
+            executeStreaming(config, payload, onReasoningDelta, onContentDelta)
+        } else {
+            executePayload(config, payload)
+        }
     }
 
     /**
@@ -219,13 +229,14 @@ object AiClient {
         thinking: String? = null,
         imagePathToDataUri: (String) -> String? = { path ->
             if (path.startsWith("data:image/")) path else null
-        }
+        },
+        stream: Boolean = false
     ): JsonObject = buildJsonObject {
         put("model", model)
         put("temperature", temperature)
         put("max_tokens", maxTokens)
         if (thinking != null) put("reasoning_effort", thinking)
-        put("stream", false)
+        put("stream", stream)
         put(
             "messages",
             buildJsonArray {
@@ -309,25 +320,7 @@ object AiClient {
                         detail = "HTTP ${response.code} · ${body.take(160)}"
                     )
                 }
-                val parsed = extractReply(body)
-                if (parsed.content.isNullOrBlank()) {
-                    if (parsed.finishReason == "length") {
-                        AiResult.Err(
-                            "模型思考过长，回答在输出正文前被截断",
-                            "可重试一次，或换个响应更简洁的模型"
-                        )
-                    } else {
-                        AiResult.Err("模型没有返回内容", body.take(160))
-                    }
-                } else {
-                    val trimmedText = parsed.content.trim()
-                    val finalText = if (parsed.finishReason == "length") {
-                        "$trimmedText\n\n> ⚠️ 回答达到长度上限已被截断，可发送「继续」获取剩余内容。"
-                    } else {
-                        trimmedText
-                    }
-                    AiResult.Ok(finalText, parsed.reasoning.orEmpty())
-                }
+                resultFromParsed(extractReply(body), body)
             }
         } catch (e: SocketTimeoutException) {
             AppLog.w(TAG, "调用超时: ${e.message}")
@@ -347,6 +340,209 @@ object AiClient {
             AppLog.w(TAG, "调用异常: ${e.javaClass.simpleName}: ${e.message}")
             AiResult.Err("调用出错了", "${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    private fun resultFromParsed(parsed: ParsedReply, rawBody: String): AiResult {
+        val content = parsed.content
+        return if (content.isNullOrBlank()) {
+            if (parsed.finishReason == "length") {
+                AiResult.Err(
+                    "模型思考过长，回答在输出正文前被截断",
+                    "可重试一次，或换个响应更简洁的模型"
+                )
+            } else {
+                AiResult.Err("模型没有返回内容", rawBody.take(160))
+            }
+        } else {
+            val trimmedText = content.trim()
+            val finalText = if (parsed.finishReason == "length") {
+                "$trimmedText\n\n> ⚠️ 回答达到长度上限已被截断，可发送「继续」获取剩余内容。"
+            } else {
+                trimmedText
+            }
+            AiResult.Ok(finalText, parsed.reasoning.orEmpty())
+        }
+    }
+
+    /**
+     * SSE 流式请求。逐行读取 `data:` 事件，把 reasoning / 正文增量实时交给回调，
+     * 结束后复用与普通响应相同的错误与截断文案。
+     *
+     * 非 `text/event-stream` 且返回普通 JSON 的兼容服务端（忽略 stream 字段）走一次性回退。
+     */
+    private suspend fun executeStreaming(
+        config: AiConfig,
+        payload: JsonObject,
+        onReasoningDelta: (suspend (String) -> Unit)?,
+        onContentDelta: (suspend (String) -> Unit)?
+    ): AiResult {
+        return try {
+            val url = AiConfig.sanitizeBaseUrl(config.baseUrl) + "/chat/completions"
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${config.apiKey.trim()}")
+                .header("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(JSON_MEDIA))
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    return@use AiResult.Err(
+                        message = friendlyError(response.code, body),
+                        detail = "HTTP ${response.code} · ${body.take(160)}"
+                    )
+                }
+                val body = response.body
+                if (body == null) {
+                    return@use AiResult.Err("模型没有返回内容", "响应体为空")
+                }
+                val contentType = response.header("Content-Type").orEmpty()
+                if (!contentType.contains("text/event-stream", ignoreCase = true)) {
+                    // 兼容服务端忽略 stream=true、仍返回普通 JSON 的情况
+                    val raw = body.string()
+                    val parsed = extractReply(raw)
+                    val result = resultFromParsed(parsed, raw)
+                    if (result is AiResult.Ok) {
+                        if (result.reasoning.isNotBlank()) onReasoningDelta?.invoke(result.reasoning)
+                        if (result.text.isNotBlank()) onContentDelta?.invoke(result.text)
+                    }
+                    return@use result
+                }
+
+                val source = body.source()
+                val reasoning = StringBuilder()
+                val content = StringBuilder()
+                var finishReason: String? = null
+                var streamError: String? = null
+                var sawData = false
+                var fallbackRaw: String? = null
+
+                while (true) {
+                    val line = source.readUtf8Line() ?: break
+                    if (line.isEmpty()) continue
+                    if (line.startsWith("data:")) {
+                        sawData = true
+                        val data = line.removePrefix("data:").trim()
+                        if (data == "[DONE]") break
+                        val chunk = parseStreamData(data)
+                        if (!chunk.error.isNullOrBlank()) {
+                            streamError = chunk.error
+                            break
+                        }
+                        if (chunk.done) break
+                        if (chunk.reasoning.isNotEmpty()) {
+                            reasoning.append(chunk.reasoning)
+                            onReasoningDelta?.invoke(chunk.reasoning)
+                        }
+                        if (chunk.content.isNotEmpty()) {
+                            content.append(chunk.content)
+                            onContentDelta?.invoke(chunk.content)
+                        }
+                        if (!chunk.finishReason.isNullOrBlank()) {
+                            finishReason = chunk.finishReason
+                        }
+                    } else if (line.startsWith(":") || line.startsWith("event:") ||
+                        line.startsWith("id:") || line.startsWith("retry:")
+                    ) {
+                        // SSE 注释 / 控制行，忽略
+                    } else if (!sawData && line.trimStart().startsWith("{")) {
+                        // 声明了 event-stream 却返回整段普通 JSON：回退到一次性解析
+                        fallbackRaw = buildString {
+                            append(line)
+                            append('\n')
+                            append(source.readUtf8())
+                        }
+                        break
+                    }
+                }
+
+                val rawFallback = fallbackRaw
+                if (rawFallback != null) {
+                    val parsed = extractReply(rawFallback)
+                    val result = resultFromParsed(parsed, rawFallback)
+                    if (result is AiResult.Ok) {
+                        if (result.reasoning.isNotBlank()) onReasoningDelta?.invoke(result.reasoning)
+                        if (result.text.isNotBlank()) onContentDelta?.invoke(result.text)
+                    }
+                    return@use result
+                }
+                if (!streamError.isNullOrBlank()) {
+                    return@use AiResult.Err("模型返回错误", streamError.take(160))
+                }
+                val parsed = ParsedReply(
+                    content = content.toString(),
+                    finishReason = finishReason,
+                    reasoning = reasoning.toString().takeIf { it.isNotBlank() }
+                )
+                resultFromParsed(parsed, "已收到 ${content.length} 字正文 / ${reasoning.length} 字思考")
+            }
+        } catch (e: SocketTimeoutException) {
+            AppLog.w(TAG, "流式调用超时: ${e.message}")
+            AiResult.Err("等了太久，模型响应超时", "可以重试一次，或换个更快的模型")
+        } catch (e: UnknownHostException) {
+            AppLog.w(TAG, "域名解析失败: ${e.message}")
+            AiResult.Err("连不上服务器", "检查网络，或看看接口地址是否填错")
+        } catch (e: IOException) {
+            AppLog.w(TAG, "流式网络错误: ${e.javaClass.simpleName}: ${e.message}")
+            AiResult.Err("网络请求失败", "${e.javaClass.simpleName}: ${e.message}")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            AppLog.w(TAG, "接口地址非法: ${e.message}")
+            AiResult.Err("接口地址格式不对", "请检查设置里的自定义接口地址")
+        } catch (e: Exception) {
+            AppLog.w(TAG, "流式调用异常: ${e.javaClass.simpleName}: ${e.message}")
+            AiResult.Err("调用出错了", "${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** 一条 SSE `data:` 事件的解析结果（纯函数，可直接单测） */
+    internal data class StreamChunk(
+        val content: String = "",
+        val reasoning: String = "",
+        val finishReason: String? = null,
+        val done: Boolean = false,
+        val error: String? = null
+    )
+
+    internal fun parseStreamData(data: String): StreamChunk {
+        val trimmed = data.trim()
+        if (trimmed.isEmpty()) return StreamChunk()
+        if (trimmed == "[DONE]") return StreamChunk(done = true)
+        val root = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
+            ?: return StreamChunk()
+        root["error"]?.takeIf { it !is JsonNull }?.let { errorElement ->
+            val errorText = when (errorElement) {
+                is JsonObject -> {
+                    textOf(errorElement["message"]) ?: textOf(errorElement["code"])
+                }
+                else -> textOf(errorElement)
+            }
+            if (!errorText.isNullOrBlank()) return StreamChunk(error = errorText)
+        }
+        val choice = runCatching {
+            root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+        }.getOrNull() ?: return StreamChunk()
+        val finishReason = textOf(choice["finish_reason"])?.takeIf { it.isNotBlank() }
+        val delta = (choice["delta"] as? JsonObject) ?: (choice["message"] as? JsonObject)
+        val content = textOf(delta?.get("content")).orEmpty()
+        val reasoning = (
+            textOf(delta?.get("reasoning_content")) ?: textOf(delta?.get("reasoning"))
+            ).orEmpty()
+        return StreamChunk(
+            content = content,
+            reasoning = reasoning,
+            finishReason = finishReason
+        )
+    }
+
+    private fun textOf(element: JsonElement?): String? = when (element) {
+        null, JsonNull -> null
+        is JsonPrimitive -> element.content
+        is JsonArray -> element.mapNotNull { part ->
+            (part as? JsonObject)?.get("text")?.let { textOf(it) }
+        }.joinToString("")
+        else -> null
     }
 
     /**
@@ -393,13 +589,6 @@ object AiClient {
             ?.firstOrNull()?.jsonObject ?: return@runCatching ParsedReply(null, null)
         val finishReason = choice["finish_reason"]?.jsonPrimitive?.content
         val message = choice["message"]?.jsonObject
-        fun textOf(element: kotlinx.serialization.json.JsonElement?): String? = when (element) {
-            is JsonPrimitive -> element.content
-            is JsonArray -> element.mapNotNull { part ->
-                part.jsonObject["text"]?.jsonPrimitive?.content
-            }.joinToString("").takeIf { it.isNotBlank() }
-            else -> null
-        }
         val content = textOf(message?.get("content"))
         val reasoning = textOf(message?.get("reasoning_content") ?: message?.get("reasoning"))
             ?.takeIf { it.isNotBlank() }

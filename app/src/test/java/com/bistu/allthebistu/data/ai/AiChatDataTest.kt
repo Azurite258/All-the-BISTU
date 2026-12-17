@@ -160,6 +160,55 @@ class AiChatDataTest {
     }
 
     @Test
+    fun parseStreamData_readsReasoningAndContentDeltas() {
+        val reasoning = AiClient.parseStreamData(
+            """{"choices":[{"delta":{"reasoning_content":"先求导"}}]}"""
+        )
+        assertEquals("先求导", reasoning.reasoning)
+        assertEquals("", reasoning.content)
+        assertNull(reasoning.finishReason)
+
+        val content = AiClient.parseStreamData(
+            """{"choices":[{"delta":{"content":"答案是 "},"finish_reason":"stop"}]}"""
+        )
+        assertEquals("答案是 ", content.content)
+        assertEquals("stop", content.finishReason)
+
+        // 兼容 reasoning 键名与数组式 content
+        val reasoningAlias = AiClient.parseStreamData(
+            """{"choices":[{"delta":{"reasoning":"另一段思考","content":[{"type":"text","text":"正文"}]}}]}"""
+        )
+        assertEquals("另一段思考", reasoningAlias.reasoning)
+        assertEquals("正文", reasoningAlias.content)
+    }
+
+    @Test
+    fun parseStreamData_handlesDoneEmptyErrorAndMalformed() {
+        assertTrue(AiClient.parseStreamData("[DONE]").done)
+        val empty = AiClient.parseStreamData("""{"choices":[{"delta":{},"finish_reason":null}]}""")
+        assertEquals("", empty.content)
+        assertEquals("", empty.reasoning)
+        assertNull(empty.finishReason)
+        // 服务端在流中返回 error 对象
+        val error = AiClient.parseStreamData("""{"error":{"message":"rate limit"}}""")
+        assertEquals("rate limit", error.error)
+        // 畸形/空白数据不抛异常
+        val malformed = AiClient.parseStreamData("not-json")
+        assertEquals("", malformed.content)
+        assertNull(malformed.error)
+        assertEquals("", AiClient.parseStreamData("   ").content)
+    }
+
+    @Test
+    fun buildChatPayload_streamFlagDefaultsFalseAndCanBeEnabled() {
+        val msgs = listOf(AiChatMessage(id = "1", role = "user", content = "嗨"))
+        val normal = AiClient.buildChatPayload(model = "deepseek-flash", system = null, messages = msgs)
+        val streamed = AiClient.buildChatPayload(model = "deepseek-flash", system = null, messages = msgs, stream = true)
+        assertEquals(false, normal["stream"]?.jsonPrimitive?.content?.toBoolean())
+        assertEquals(true, streamed["stream"]?.jsonPrimitive?.content?.toBoolean())
+    }
+
+    @Test
     fun conversationIndex_handlesTitlesTouchAndDeleteCorrectly() {
         val initial = listOf(
             AiConversation(id = "c1", title = "新对话", updatedAt = 100L),

@@ -181,6 +181,10 @@ internal class NoteAiSessionController(
             return
         }
 
+        val assistantId = AiChatMessage.newMessageId()
+        val replyContent = StringBuilder()
+        val replyReasoning = StringBuilder()
+
         thinkingLabel = if (isInstant) "已圈选 · 思考中…" else "思考中…"
         sending = true
         scope.launch {
@@ -188,14 +192,36 @@ internal class NoteAiSessionController(
                 store.save(afterUser)
                 val trimmed = AiChatHistoryTrimmer.trim(afterUser)
 
+                suspend fun publishStreaming() {
+                    val contentNow = replyContent.toString()
+                    val reasoningNow = replyReasoning.toString()
+                    withContext(Dispatchers.Main.immediate) {
+                        messages = afterUser + AiChatMessage(
+                            id = assistantId,
+                            role = AiChatMessage.ROLE_ASSISTANT,
+                            content = contentNow,
+                            reasoning = reasoningNow.takeIf { it.isNotBlank() }
+                        )
+                    }
+                }
+
                 val result = AiClient.chatMessages(
                     config = settings.aiConfig,
                     messages = trimmed,
                     system = null,
-                    modelOverride = null
+                    modelOverride = null,
+                    onReasoningDelta = { delta ->
+                        replyReasoning.append(delta)
+                        publishStreaming()
+                    },
+                    onContentDelta = { delta ->
+                        replyContent.append(delta)
+                        publishStreaming()
+                    }
                 )
                 val next = when (result) {
                     is AiResult.Ok -> afterUser + AiChatMessage(
+                        id = assistantId,
                         role = AiChatMessage.ROLE_ASSISTANT,
                         content = result.text,
                         reasoning = result.reasoning.takeIf { it.isNotBlank() }
@@ -207,6 +233,7 @@ internal class NoteAiSessionController(
                             result.message
                         }
                         afterUser + AiChatMessage(
+                            id = assistantId,
                             role = AiChatMessage.ROLE_ASSISTANT,
                             content = "",
                             error = errText
