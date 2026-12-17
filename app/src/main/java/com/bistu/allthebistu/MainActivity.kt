@@ -834,7 +834,10 @@ private fun AppRoot(
                     onLogin = { openLogin() },
                     onLogout = { viewModel.logout() },
                     onOpenAiSettings = { showApiKeySheet = true },
-                    onOpenChaoxing = { ChaoxingLoginActivity.start(context) },
+                    onOpenChaoxing = {
+                        awaitingChaoxingLogin = true
+                        ChaoxingLoginActivity.start(context)
+                    },
                     onOpenReminders = { showReminderSheet = true }
                 )
             }

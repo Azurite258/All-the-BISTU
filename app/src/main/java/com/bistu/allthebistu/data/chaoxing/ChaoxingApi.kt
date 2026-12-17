@@ -3,8 +3,16 @@ package com.bistu.allthebistu.data.chaoxing
 import com.bistu.allthebistu.data.log.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
@@ -22,7 +30,7 @@ import kotlin.math.max
  *
  * 三条铁律，改代码前先读：
  *  1. **限速**：平台有风控，请求密了会弹验证码甚至临时限制。
- *     这里单请求间隔 [REQUEST_GAP_MS]，逐门课串行，不并发。
+ *     全局限速（任意两次请求间隔 [PACE_GAP_MS]）+ 最多 [MAX_CONCURRENT_COURSES] 门课有界并发。
  *  2. **双站兜底**：新版课挂 `mooc2-ans.chaoxing.com`，老版在 `mooc1.chaoxing.com`，
  *     路径还不一样。任何一步失败都要换站再试，否则会"某门课明明有作业却抓不到"。
  *  3. **解析容错**：解析逻辑全在 [ChaoxingParsers]（纯函数、有单测），
@@ -180,7 +188,6 @@ class ChaoxingApi(
         var page = 1
         var totalPages = 1
         while (page <= totalPages && page <= MAX_PAGES) {
-            if (page > 1) delay(REQUEST_GAP_MS)
             val parsed = fetchWorkPage(course, tokens, page)
                 ?: throw IllegalStateException("第 $page 页请求失败（两个站点都试过了）")
             works += parsed.first
@@ -264,7 +271,6 @@ class ChaoxingApi(
         var cursor = ""
         var complete = true
         for (page in 0 until MAX_NOTICE_PAGES) {
-            if (page > 0) delay(REQUEST_GAP_MS)
             val body = getNoticePage(cursor)
             if (body == null) {
                 // 第一页就失败 → 整体算没拿到；后续页失败 → 用已经拿到的，但标记不完整
@@ -428,33 +434,41 @@ class ChaoxingApi(
             )
         }
 
-        val results = mutableListOf<CourseSyncResult>()
-        courses.forEachIndexed { index, course ->
-            progress("正在同步 ${index + 1}/${courses.size}：${course.name}")
-            delay(REQUEST_GAP_MS)
-            results += runCatching { fetchWorks(course) }.fold(
-                onSuccess = { CourseSyncResult(course, it) },
-                onFailure = {
-                    if (it is CancellationException) throw it
-                    note("✗ ${course.name}：${it.message}")
-                    CourseSyncResult(course, emptyList(), it.message ?: "未知错误")
-                }
-            )
-        }
-
-        // 通知和作业互不依赖：通知失败只是少一个数字，不能连累已经抓到的作业
-        progress("正在读取未读通知…")
-        delay(REQUEST_GAP_MS)
-        val noticeFetch = runCatching { fetchNoticeResult() }
-            .onFailure {
-                if (it is CancellationException) throw it
-                note("通知拉取异常：${it.message}")
+        // 课程作业与通知互不依赖：一起跑，有界并发 + 全局请求节流，缩短总同步时长
+        val results = arrayOfNulls<CourseSyncResult>(courses.size)
+        val doneCount = AtomicInteger(0)
+        val semaphore = Semaphore(MAX_CONCURRENT_COURSES)
+        val noticeFetch = coroutineScope {
+            val noticeDeferred = async {
+                runCatching { fetchNoticeResult() }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        note("通知拉取异常：${it.message}")
+                    }
+                    .getOrNull()
             }
-            .getOrNull()
+            courses.mapIndexed { index, course ->
+                async {
+                    semaphore.withPermit {
+                        val done = doneCount.incrementAndGet()
+                        progress("正在同步 $done/${courses.size}：${course.name}")
+                        results[index] = runCatching { fetchWorks(course) }.fold(
+                            onSuccess = { CourseSyncResult(course, it) },
+                            onFailure = {
+                                if (it is CancellationException) throw it
+                                note("✗ ${course.name}：${it.message}")
+                                CourseSyncResult(course, emptyList(), it.message ?: "未知错误")
+                            }
+                        )
+                    }
+                }
+            }.awaitAll()
+            noticeDeferred.await()
+        }
 
         return SyncReport(
             started, System.currentTimeMillis(),
-            courses = results,
+            courses = results.filterNotNull(),
             log = traceSnapshot(),
             unreadNotices = noticeFetch?.unread,
             notices = noticeFetch?.items.orEmpty(),
@@ -483,15 +497,29 @@ class ChaoxingApi(
             .build()
     }
 
-    private suspend fun get(url: String): String? = runCatching {
-        client.newCall(newRequest(url)).execute().use { resp -> handle(resp, url) }
-    }.getOrElse {
-        if (it is CancellationException) throw it
-        note("请求异常 ${it.message}")
-        null
+    private val paceMutex = Mutex()
+    private var lastRequestAt = 0L
+
+    /** 全局请求节流：并发同步时也保证任意两次请求的发起间隔不小于 [PACE_GAP_MS] */
+    private suspend fun paceRequest() = paceMutex.withLock {
+        val wait = PACE_GAP_MS - (System.currentTimeMillis() - lastRequestAt)
+        if (wait > 0) delay(wait)
+        lastRequestAt = System.currentTimeMillis()
+    }
+
+    private suspend fun get(url: String): String? {
+        paceRequest()
+        return runCatching {
+            client.newCall(newRequest(url)).execute().use { resp -> handle(resp, url) }
+        }.getOrElse {
+            if (it is CancellationException) throw it
+            note("请求异常 ${it.message}")
+            null
+        }
     }
 
     private suspend fun postForm(url: String, fields: List<Pair<String, String>>): String? {
+        paceRequest()
         val form = FormBody.Builder().apply { fields.forEach { add(it.first, it.second) } }.build()
         val req = newRequest(url).newBuilder().post(form).build()
         return runCatching {
@@ -548,6 +576,12 @@ class ChaoxingApi(
 
         /** 请求间隔：平台有风控，别贪快 */
         private const val REQUEST_GAP_MS = 450L
+
+        /** 并发同步：同时最多跑几门课（全局请求仍按 [PACE_GAP_MS] 节流） */
+        private const val MAX_CONCURRENT_COURSES = 3
+
+        /** 任意两次 HTTP 请求的最小发起间隔 */
+        private const val PACE_GAP_MS = 200L
 
         /** 单门课最多翻 50 页，防死循环 */
         private const val MAX_PAGES = 50
