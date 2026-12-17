@@ -23,6 +23,8 @@ data class OverviewSummary(
     val nearestExam: ExamArrangement? = null,
     /** 近期考试列表，最多两条 */
     val upcomingExams: List<ExamArrangement> = emptyList(),
+    /** 本学期全部教务考试（含已考完的），按开考时间升序，供右栏完整列出 */
+    val allExams: List<ExamArrangement> = emptyList(),
     /** 当前这一周排了几节课（只数已排课的） */
     val weekCourseCount: Int = 0,
     /** 超星上次同步完成的时刻；0 表示没同步过 */
@@ -100,6 +102,7 @@ fun buildOverviewSummary(
         upcomingWorks = pending.take(2),
         nearestExam = futureExams.firstOrNull(),
         upcomingExams = futureExams.take(2),
+        allExams = exams.sortedWith(compareBy({ if (it.hasTime) 0 else 1 }, { it.startAt })),
         weekCourseCount = weekCourseCount,
         syncAt = syncAt,
         hasReport = pendingWorks != null,

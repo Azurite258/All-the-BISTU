@@ -156,12 +156,14 @@ object ExamArrangementParser {
     }
 
     private fun findRowsIn(datas: JSONObject): JSONArray? {
-        // datas.<模型名>.rows
+        // datas.<模型名>.rows / 教务实报的 datas.queryMyExamArrangeMent.arranged
         for (key in datas.keys()) {
             val child = datas.optJSONObject(key) ?: continue
             child.optJSONArray("rows")?.let { return it }
+            child.optJSONArray("arranged")?.let { return it }
         }
         datas.optJSONArray("rows")?.let { return it }
+        datas.optJSONArray("arranged")?.let { return it }
         // 最后兜一层：datas 下任意数组
         for (key in datas.keys()) {
             datas.optJSONArray(key)?.let { return it }
@@ -174,7 +176,7 @@ object ExamArrangementParser {
         // 没有课程名的行基本是汇总行 / 表头，直接丢
         if (course.isEmpty()) return null
 
-        val examType = pick(row, "KSLXMC", "KSLBMC", "KSLX", "examType").trim()
+        val examType = pick(row, "KSLXDM_DISPLAY", "KSLXMC", "KSLBMC", "KSLX", "examType").trim()
         val dateText = pick(
             row, "KSRQ", "KSRQ_STR", "examDate", "KSRQSTR", "KS_DATE", "RQ"
         ).trim()

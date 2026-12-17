@@ -231,7 +231,6 @@ private fun AppRoot(
     val chaoxingAccountId by chaoxingSession.accountId.collectAsState()
     var lastChaoxingAccountId by remember { mutableStateOf(chaoxingAccountId) }
     var chaoxingSyncJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var chaoxingExamJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     androidx.compose.runtime.DisposableEffect(chaoxingSession) {
         onDispose { chaoxingSession.close() }
     }
@@ -253,7 +252,6 @@ private fun AppRoot(
     // 登录是点卡片触发的 → 登录页一返回就自动同步，不用再点一次
     var awaitingChaoxingLogin by rememberSaveable { mutableStateOf(false) }
     var chaoxingSyncing by remember { mutableStateOf(false) }
-    var chaoxingExamSyncing by remember { mutableStateOf(false) }
     var chaoxingProgress by remember { mutableStateOf("") }
     var chaoxingReport by remember {
         mutableStateOf(if (AuthHolder.isTestSession) TestAccount.chaoxingReport() else null)
@@ -436,62 +434,6 @@ private fun AppRoot(
         }
     }
 
-    /**
-     * 单独拉一次考试。
-     *
-     * 不并进 [syncChaoxing]：每门课多一个请求，22 门就是 +10 秒，
-     * 而考试一周看一次都嫌多。
-     */
-    fun syncChaoxingExams() {
-        if (chaoxingExamSyncing) return
-        // 没有课程列表就没法逐门课查考试 —— 空手查会把 22 个请求全打到空气里
-        val base = chaoxingReport ?: run {
-            toast(context, "先同步一次作业，拿到课程列表再查考试")
-            return
-        }
-        // 测试账号：考试也在假数据里，重新生成一份即可，不打网络
-        if (AuthHolder.isTestSession) {
-            chaoxingReport = TestAccount.chaoxingReport()
-            toast(context, "测试账号：已重新生成示例考试")
-            return
-        }
-        val courses = base.courses.map { it.course }
-        if (courses.isEmpty()) {
-            toast(context, "课程列表是空的，先同步一次作业")
-            return
-        }
-        val startFingerprint = chaoxingSession.sessionFingerprint()
-        chaoxingExamJob = scope.launch {
-            chaoxingExamSyncing = true
-            chaoxingProgress = "准备查考试…"
-            val result = runCatching {
-                chaoxingApi.fetchExamsFor(courses) { text -> chaoxingProgress = text }
-            }
-            chaoxingProgress = ""
-            chaoxingExamSyncing = false
-
-            if (!chaoxingSession.loggedIn.value || chaoxingSession.sessionFingerprint() != startFingerprint) {
-                return@launch
-            }
-
-            result.fold(
-                onSuccess = { list ->
-                    val merged = (chaoxingReport ?: base).copy(
-                        exams = list,
-                        examError = if (list.isEmpty()) "没查到考试安排（也可能是接口结构变了）" else null
-                    )
-                    chaoxingReport = merged
-                    withContext(Dispatchers.IO) { chaoxingStore.save(merged) }
-                    toast(context, if (list.isEmpty()) "没查到考试" else "查到 ${list.size} 场考试")
-                },
-                onFailure = {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    toast(context, "考试没拉下来：${it.message}")
-                }
-            )
-        }
-    }
-
     // 登录页返回、登录态翻转 → 立刻同步一次。
     // 只在「本次是点卡片去登录的」时候触发，避免每次打开 App 都自动打一遍网络。
     // 反过来：登录态没了（退出登录 / 清号）→ 内存里的报告必须一起清，
@@ -499,9 +441,7 @@ private fun AppRoot(
     LaunchedEffect(chaoxingLoggedIn, chaoxingAccountId) {
         if (!chaoxingLoggedIn) {
             chaoxingSyncJob?.cancel()
-            chaoxingExamJob?.cancel()
             chaoxingSyncing = false
-            chaoxingExamSyncing = false
             chaoxingProgress = ""
             chaoxingReport = null
             lastChaoxingAccountId = null
@@ -512,9 +452,7 @@ private fun AppRoot(
             if (switched) {
                 // 长按换号：清掉上一个超星账号的缓存与转储，避免串号合并
                 chaoxingSyncJob?.cancel()
-                chaoxingExamJob?.cancel()
                 chaoxingSyncing = false
-                chaoxingExamSyncing = false
                 chaoxingProgress = ""
                 chaoxingReport = null
                 withContext(Dispatchers.IO) {
@@ -750,9 +688,6 @@ private fun AppRoot(
                         editorOpen = true
                     },
                     onOpenAiPlan = { showAiPlan = true },
-                    onOpenAiSettings = { showApiKeySheet = true },
-                    aiConfig = settings.aiConfig,
-                    onSavePlan = { drafts -> savePlan(drafts) },
                     onOpenTextbooks = { showTextbooks = true },
                     textbookCount = textbooks.size,
                     onOpenChaoxing = {
@@ -992,8 +927,7 @@ private fun AppRoot(
                 loggedIn = chaoxingLoggedIn,
                 syncing = chaoxingSyncing,
                 syncProgress = chaoxingProgress,
-                examSyncing = chaoxingExamSyncing,
-                // 考试页签的主体是教务考试安排（用户口径：只有教务的才叫考试）
+                // 考试页签只显示教务考试安排（用户口径：考试数据来自学校，不是超星）
                 jwxtExams = uiState.exams,
                 jwxtExamsLoading = uiState.examLoading,
                 jwxtExamsError = uiState.examError,
@@ -1001,7 +935,6 @@ private fun AppRoot(
                 jwxtLoggedIn = uiState.isLoggedIn,
                 onBack = { showWorks = false },
                 onSync = { syncChaoxing() },
-                onSyncExams = { syncChaoxingExams() },
                 onRefreshJwxtExams = { viewModel.refreshExams() },
                 onOpenWork = { work ->
                     val url = ChaoxingWebActivity.normalizeUrl(work.detailUrl)
@@ -1010,11 +943,6 @@ private fun AppRoot(
                     } else {
                         ChaoxingWebActivity.start(context, url, work.title)
                     }
-                },
-                onOpenExam = { exam ->
-                    val url = ChaoxingWebActivity.normalizeUrl(exam.url)
-                    if (url == null) toast(context, "这场考试没有入口链接（接口里没给）")
-                    else ChaoxingWebActivity.start(context, url, exam.title)
                 },
                 ignoredCount = ignoredWorkKeys.size,
                 onIgnoreWork = { work ->

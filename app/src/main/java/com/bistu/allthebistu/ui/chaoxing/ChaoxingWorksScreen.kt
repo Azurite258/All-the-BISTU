@@ -52,7 +52,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.ExamArrangement
-import com.bistu.allthebistu.data.chaoxing.ChaoxingExam
 import com.bistu.allthebistu.data.chaoxing.ChaoxingWork
 import com.bistu.allthebistu.data.chaoxing.NoticeItem
 import com.bistu.allthebistu.data.chaoxing.SyncReport
@@ -92,7 +91,6 @@ fun ChaoxingWorksScreen(
     loggedIn: Boolean,
     syncing: Boolean,
     syncProgress: String,
-    examSyncing: Boolean,
     /** 教务考试安排 */
     jwxtExams: List<ExamArrangement>,
     jwxtExamsLoading: Boolean,
@@ -102,10 +100,8 @@ fun ChaoxingWorksScreen(
     jwxtLoggedIn: Boolean,
     onBack: () -> Unit,
     onSync: () -> Unit,
-    onSyncExams: () -> Unit,
     onRefreshJwxtExams: () -> Unit,
     onOpenWork: (ChaoxingWork) -> Unit,
-    onOpenExam: (ChaoxingExam) -> Unit,
     /** 点通知 → 有链接就开内置 WebView */
     onOpenNotice: (NoticeItem) -> Unit = {},
     /** 已忽略的作业条数（只在筛选行上显示一个「恢复」入口） */
@@ -208,10 +204,9 @@ fun ChaoxingWorksScreen(
         }
 
         // 同步进度单独一行：只在同步时出现，不挤占列表
-        if (syncing || examSyncing || jwxtExamsLoading) {
+        if (syncing || jwxtExamsLoading) {
             Text(
-                // 教务考试和超星各走一条线，进度文案别串味儿
-                text = if (jwxtExamsLoading && !syncing && !examSyncing) {
+                text = if (jwxtExamsLoading && !syncing) {
                     "正在拉考试安排…"
                 } else {
                     syncProgress.ifBlank { "正在同步…" }
@@ -238,8 +233,8 @@ fun ChaoxingWorksScreen(
             )
             Spacer(Modifier.width(8.dp))
             TabChip(
-                // 考试 = 教务的场次 + 超星那几场，两个来源都是用户眼里的「要考试了」
-                text = "考试 ${jwxtExams.size + (report?.exams?.size ?: 0)}",
+                // 考试只来自学校教务系统，超星不提供考试数据
+                text = "考试 ${jwxtExams.size}",
                 selected = tab == 1,
                 onClick = { tab = 1 }
             )
@@ -276,17 +271,13 @@ fun ChaoxingWorksScreen(
             )
 
             tab == 1 -> ExamsList(
-                report = report,
                 now = now,
                 exams = jwxtExams,
                 loading = jwxtExamsLoading,
                 error = jwxtExamsError,
                 fetchedAt = jwxtExamsFetchedAt,
                 jwxtLoggedIn = jwxtLoggedIn,
-                chaoxingExamSyncing = examSyncing,
-                onRefreshJwxt = onRefreshJwxtExams,
-                onSyncChaoxing = onSyncExams,
-                onOpenExam = onOpenExam
+                onRefreshJwxt = onRefreshJwxtExams
             )
 
             else -> NoticesList(
@@ -709,21 +700,15 @@ private fun NoticeItem.stableKey(): String =
  */
 @Composable
 private fun ExamsList(
-    report: SyncReport?,
     now: Long,
     exams: List<ExamArrangement>,
     loading: Boolean,
     error: String?,
     fetchedAt: Long,
     jwxtLoggedIn: Boolean,
-    chaoxingExamSyncing: Boolean,
-    onRefreshJwxt: () -> Unit,
-    onSyncChaoxing: () -> Unit,
-    onOpenExam: (ChaoxingExam) -> Unit
+    onRefreshJwxt: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
     val metrics = LocalUiMetrics.current
-    val chaoxingExams = report?.sortedExams.orEmpty()
 
     // 已考完的排到最后：考试周里最有用的信息是「下一场是什么」。
     // remember 按 (exams, now) 缓存：同一次数据 + 同一个 30 秒时间片内重组（如切页签、
@@ -791,64 +776,6 @@ private fun ExamsList(
             }
         }
 
-        // ── 超星考试（第二段）──
-        // 表头和上面「教务考试安排」用同一个 SectionHeader：以前这里手写了一个
-        // 「学习通考试 · N」+ 蓝色「查一次」，字号、内边距、颜色都和上面那行不一样，
-        // 两段并排看着像两个不同模块拼起来的
-        item(key = "cx-header") {
-            SectionHeader(
-                title = "学习通考试",
-                count = chaoxingExams.size,
-                trailing = if (chaoxingExamSyncing) "查取中…" else "查一次",
-                onTrailingClick = if (chaoxingExamSyncing) null else onSyncChaoxing
-            )
-        }
-        if (chaoxingExams.isEmpty()) {
-            item(key = "cx-empty") {
-                HintCard(
-                    title = "学习通里没有查到考试",
-                    // 接口的原始错误（含字节数、URL）只进日志，界面上给一句人话
-                    body = if (report?.examError != null) {
-                        "学习通这次没返回考试数据，点这里再查一次；详细原因在「我的 → 诊断日志」"
-                    } else {
-                        "学习通的「考试」本质是任务型作业，有截止时间；这里列出来只是方便查看"
-                    },
-                    onClick = if (chaoxingExamSyncing) null else onSyncChaoxing
-                )
-            }
-        }
-        itemsIndexed(chaoxingExams, key = { index, _ -> "cx#$index" }) { _, exam ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .styleCard()
-                    .clickable(enabled = exam.url != null) { onOpenExam(exam) }
-                    .cardPadding()
-            ) {
-                Text(
-                    text = exam.courseName,
-                    fontSize = CardSpec.metaSize,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = exam.title.ifBlank { "（未命名考试）" },
-                    fontSize = CardSpec.titleSize,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = examTimeText(exam),
-                    fontSize = CardSpec.metaSize,
-                    color = if (exam.statusText.contains("进行中")) colors.primary else colors.onSurfaceVariant
-                )
-            }
-        }
     }
 }
 
@@ -1134,11 +1061,4 @@ internal fun dueText(dueAt: Long?, now: Long, remainText: String): String {
     }
 }
 
-private fun examTimeText(exam: ChaoxingExam): String {
-    val start = exam.startAt ?: return exam.statusText.ifBlank { "时间未知" }
-    val zone = ZoneId.systemDefault()
-    val startText = Instant.ofEpochMilli(start).atZone(zone).format(DATE_CLOCK)
-    val endText = exam.endAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(CLOCK) }
-    val range = if (endText != null) "$startText – $endText" else startText
-    return if (exam.statusText.isBlank()) "考试时间 $range" else "$range · ${exam.statusText}"
-}
+

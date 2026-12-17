@@ -253,6 +253,7 @@ private fun ScheduleContent(
             onSelectCourse = { selectedCourse = it },
             onRefresh = onRefresh,
             onAddEvent = onAddEvent,
+            onOpenWorks = onOpenWorks,
             renderDetail = { course -> renderCourseDetail(course) },
             modifier = modifier
         )

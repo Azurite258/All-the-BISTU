@@ -111,23 +111,6 @@ class ChaoxingLoginActivity : ComponentActivity() {
         }
     }
 
-    companion object {
-        private const val LOGIN_URL =
-            "https://passport2.chaoxing.com/login?fid=&refer=https%3A%2F%2Fi.chaoxing.com"
-
-        /**
-         * 逐层把「纯白背景」抹成透明。
-         *
-         * 为什么不是一行 CSS：超星的白底不是画在 `body` 上的，而是某几层容器各自铺白，
-         * 只改 html/body 看不出效果。所以遍历一遍，凡是计算样式是纯白的容器就掏空；
-         * 输入框/按钮/图片跳过（那些白是控件本身的样子，掏了就废了）。
-         * 只动背景，不增删节点、不拦截事件，最坏情况也只是"没变化"。
-         */
-        fun start(context: Context) {
-            context.startActivity(Intent(context, ChaoxingLoginActivity::class.java))
-        }
-    }
-
     @Composable
     private fun ChaoxingLoginScreen(onBack: () -> Unit, onCollected: (Int) -> Unit) {
         val colors = MaterialTheme.colorScheme
@@ -252,6 +235,16 @@ class ChaoxingLoginActivity : ComponentActivity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            // 尊重页面自己的 viewport 元标签：不开启时 WebView 按 980px 桌面宽度排版，
+            // 超星平板登录页会被缩放并裁掉顶部账号密码区，页面还滚不动
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportZoom(false)
+            // 平板 WebView 默认 UA 不带 "Mobile"，超星会返回 PC 布局（.main 固定定位、高度超出视口且不能滚动）；
+            // 补上 Mobile 让它走移动登录页，配合上面的 viewport 设置与 FIX_LOGIN_REM_JS 正常显示
+            settings.userAgentString?.let { ua ->
+                if (!ua.contains("Mobile")) settings.userAgentString = "$ua Mobile"
+            }
             // UA 保持系统默认：手机上的 WebView 本来就是移动 UA，和抓 Cookie 的环境一致
             //
             // 背景必须**不透明**。以前这里是 TRANSPARENT + 注入脚本把页面里所有白色元素改成透明，
@@ -266,9 +259,18 @@ class ChaoxingLoginActivity : ComponentActivity() {
                     onLoading(true)
                 }
 
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    super.onPageCommitVisible(view, url)
+                    view?.evaluateJavascript(FIX_LOGIN_REM_JS, null)
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     onLoading(false)
+                    // 超星移动登录页按 750 设计稿 + ratio.js 动态改 html font-size：
+                    // 平板横屏下 rem 被放大到 170px 左右，表单超高且顶部被裁、页面无法滚动。
+                    // 把根字号限制在手机宽度对应的档位并允许纵向滚动，登录/注册页都能完整显示。
+                    view?.evaluateJavascript(FIX_LOGIN_REM_JS, null)
 
                     // 登录成功就自动收 Cookie 并关页。判两次：
                     // 跳转刚完成时 Cookie 有时还没写进 CookieManager，隔 900ms 再判一次兜住这种情况
@@ -277,6 +279,38 @@ class ChaoxingLoginActivity : ComponentActivity() {
                 }
             }
             loadUrl(LOGIN_URL)
+        }
+    }
+
+    companion object {
+        private const val LOGIN_URL =
+            "https://passport2.chaoxing.com/login?fid=&refer=https%3A%2F%2Fi.chaoxing.com"
+
+        /**
+         * 限制超星移动登录页的 rem 基准宽度并恢复纵向滚动。
+         *
+         * ratio.js 会按 clientWidth / 750 * 100 重设 html font-size；平板横屏 clientWidth 很大时
+         * 内容被等比放大到超出视口，顶部账号密码区被裁掉且滚不动。这里在页面加载完成后覆盖根字号，
+         * 并在 resize 后再次覆盖（先让 ratio.js 跑完，我们的监听后注册后执行）。
+         */
+        private const val FIX_LOGIN_REM_JS = """
+            (function () {
+              function fix() {
+                var root = document.documentElement;
+                var w = root.clientWidth || window.innerWidth || 375;
+                var target = Math.min(w, 480);
+                // 只收窄 rem 基准，不动 html/body 的 height:100%（.main 靠它做垂直居中）
+                root.style.setProperty('font-size', (100 * target / 750) + 'px', 'important');
+              }
+              fix();
+              setTimeout(fix, 120);
+              setTimeout(fix, 500);
+              window.addEventListener('resize', function () { setTimeout(fix, 50); });
+            })();
+        """
+
+        fun start(context: Context) {
+            context.startActivity(Intent(context, ChaoxingLoginActivity::class.java))
         }
     }
 

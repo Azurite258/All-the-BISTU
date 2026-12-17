@@ -236,6 +236,22 @@ class ExamArrangementParserTest {
         assertTrue(ExamArrangementParser.hasRows("""{"code":"-1","datas":{"x":{"rows":[]}}}""").not())
     }
 
+    @Test
+    fun `real response with arranged array from bistu jwxt`() {
+        val json = """{"code":"0","datas":{"queryMyExamArrangeMent":{"stuInfo":{"XH":"2026012044"},
+            "arranged":[{"KCM":"高等数学(1)","KSLXDM_DISPLAY":"期末考试","KSRQ":"2026-11-18",
+              "KSSJ":"13:30","JSSJ":"15:30","JASMC":"WLA-313","ZWH":18,"FBZT":"01"}],
+            "notArranged":[{"KCM":"基础英语"}]}}}"""
+        assertTrue(ExamArrangementParser.hasRows(json))
+        val e = ExamArrangementParser.parse(json).single()
+        assertEquals("高等数学(1)", e.courseName)
+        assertEquals("期末考试", e.examType)
+        assertEquals(at("2026-11-18", 13, 30), e.startAt)
+        assertEquals(at("2026-11-18", 15, 30), e.endAt)
+        assertEquals("WLA-313", e.room)
+        assertEquals("18", e.seatNo)
+    }
+
     // ────────────────────────── 已考完的判定 ──────────────────────────
 
     @Test

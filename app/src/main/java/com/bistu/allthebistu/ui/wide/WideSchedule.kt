@@ -78,6 +78,7 @@ internal fun WideScheduleScreen(
     onSelectCourse: (Course?) -> Unit,
     onRefresh: () -> Unit,
     onAddEvent: () -> Unit,
+    onOpenWorks: (Int) -> Unit = {},
     renderDetail: @Composable (Course) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -272,7 +273,8 @@ internal fun WideScheduleScreen(
                     nextClass = nextClass,
                     currentWeek = currentWeek,
                     totalWeeks = weekRange.last,
-                    todayDayOfWeek = todayDayOfWeek
+                    todayDayOfWeek = todayDayOfWeek,
+                    onOpenWorks = onOpenWorks
                 )
             }
         }
@@ -498,7 +500,8 @@ private fun WideScheduleOverview(
     nextClass: NextClass?,
     currentWeek: Int,
     totalWeeks: Int,
-    todayDayOfWeek: Int
+    todayDayOfWeek: Int,
+    onOpenWorks: (Int) -> Unit = {}
 ) {
     val t = rememberWideTokens()
     val dayName = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -608,7 +611,7 @@ private fun WideScheduleOverview(
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) {
                     Text(
                         text = when {
-                            exam == null -> "—"
+                            exam == null -> "0"
                             days != null && days <= 0 -> "今天"
                             else -> "${days ?: 0}"
                         },
@@ -678,18 +681,32 @@ private fun WideScheduleOverview(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                "近期考试",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = t.textMuted,
-                letterSpacing = 0.3.sp,
-                modifier = Modifier.padding(bottom = 2.dp)
-            )
-            if (summary.upcomingExams.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenWorks(1) }
+                    .padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "近期考试",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = t.textMuted,
+                    letterSpacing = 0.3.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "全部",
+                    fontSize = 11.sp,
+                    color = t.accentText
+                )
+            }
+            if (summary.allExams.isEmpty()) {
                 Text("暂无考试安排", fontSize = 12.sp, color = t.textMuted, modifier = Modifier.padding(vertical = 7.dp))
             } else {
-                summary.upcomingExams.take(2).forEach { e ->
+                summary.allExams.forEach { e ->
+                    val finished = e.isFinished(now)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -699,11 +716,13 @@ private fun WideScheduleOverview(
                                 text = e.courseName,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = t.textPrimary,
+                                color = if (finished) t.textMuted else t.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val dateText = if (e.startAt > 0L) dateShort(e.startAt) else null
                             val sub = listOfNotNull(
+                                dateText,
                                 e.examType.takeIf { it.isNotBlank() },
                                 e.room.takeIf { it.isNotBlank() }?.let { r ->
                                     if (e.seatNo.isNotBlank()) "$r · ${e.seatNo}座" else r
@@ -714,7 +733,12 @@ private fun WideScheduleOverview(
                             }
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(daysLeftText(e.startAt, now), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
+                        Text(
+                            text = if (finished) "已结束" else daysLeftText(e.startAt, now),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (finished) t.textMuted else t.textPrimary
+                        )
                     }
                 }
             }

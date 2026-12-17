@@ -331,6 +331,10 @@ class ScheduleViewModel(app: Application) : AndroidViewModel(app) {
         if (previous == false && loggedIn) {
             _uiState.update { it.copy(autoLoginHint = null) }
             reload(forceRefresh = true)
+            // 手动登录成功后同样补拉学业报告和教务考试（以前只在冷启动自动登录路径里拉，
+            // 手动登录后学习页的考试安排会一直停在 0）
+            refreshStudyReport()
+            refreshExams()
         }
     }
 
@@ -452,6 +456,7 @@ class ScheduleViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 .onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) throw e
+                    AppLog.w(TAG, "考试安排拉取异常: ${e.javaClass.simpleName}: ${e.message}")
                     _uiState.update {
                         it.copy(examLoading = false, examError = e.message ?: "考试安排没拉下来")
                     }

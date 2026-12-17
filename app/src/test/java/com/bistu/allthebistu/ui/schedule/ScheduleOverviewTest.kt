@@ -78,6 +78,7 @@ class ScheduleOverviewTest {
         )
         assertEquals(soon, summary.nearestExam)
         assertEquals(listOf(soon), summary.upcomingExams)
+        assertEquals(listOf(past, soon), summary.allExams)
     }
 
     @Test

@@ -181,7 +181,7 @@ fun ScheduleOverviewCard(
             Spacer(Modifier.width(12.dp))
             KpiBlock(
                 label = "最近考试",
-                value = summary.nearestExam?.let { daysLeftText(it.startAt) } ?: "—",
+                value = summary.nearestExam?.let { daysLeftText(it.startAt) } ?: "0",
                 unit = "",
                 caption = summary.nearestExam?.let {
                     buildString {
@@ -248,7 +248,7 @@ fun ScheduleOverviewCard(
         // ── 近期考试 ──
         SectionHeader(
             title = "近期考试",
-            action = if (summary.upcomingExams.isNotEmpty()) "全部" else null,
+            action = "全部",
             onAction = { onOpenWorks(1) }
         )
         if (summary.upcomingExams.isEmpty()) {
