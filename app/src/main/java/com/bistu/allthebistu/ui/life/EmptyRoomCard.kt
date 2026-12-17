@@ -139,12 +139,12 @@ fun EmptyRoomCard(modifier: Modifier = Modifier) {
  * 到 16 节：实测课表里出现过 11-14 节（晚上 18:31-21:45），
  * 只做到 12 节会把晚课漏在筛选范围外。
  */
-private val SECTION_RANGES = listOf(
+internal val SECTION_RANGES = listOf(
     1 to 2, 3 to 4, 5 to 6, 7 to 8, 9 to 10, 11 to 12, 13 to 14, 15 to 16,
 )
 
 /** 同一次运行内缓存「教室 → 整学期占用」，切楼回来不用重查 */
-private object RoomLessonCache {
+internal object RoomLessonCache {
     private val map = HashMap<String, List<EmptyRoomFinder.RoomLesson>>()
 
     fun get(key: String): List<EmptyRoomFinder.RoomLesson>? = synchronized(map) { map[key] }
@@ -493,7 +493,7 @@ private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
-private fun cacheKey(termCode: String, roomCode: String) = "$termCode|$roomCode"
+internal fun cacheKey(termCode: String, roomCode: String) = "$termCode|$roomCode"
 
 /**
  * 默认选中哪栋楼：就取排序后的第一栋（信息楼A座）。

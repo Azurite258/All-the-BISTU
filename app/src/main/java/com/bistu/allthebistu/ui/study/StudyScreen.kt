@@ -65,6 +65,9 @@ fun StudyScreen(
     onAddEvent: () -> Unit = {},
     /** 点「AI 学习计划」小卡片 → 进二级页 */
     onOpenAiPlan: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+    aiConfig: com.bistu.allthebistu.data.ai.AiConfig = com.bistu.allthebistu.data.ai.AiConfig(),
+    onSavePlan: (List<com.bistu.allthebistu.data.ai.PlanDraft>) -> Unit = {},
     /** 点「电子课本」小卡片 → 进教材库 */
     onOpenTextbooks: () -> Unit = {},
     /** 教材库里有几本，用来在入口卡上显示 */
@@ -155,6 +158,12 @@ fun StudyScreen(
             onSync = onOpenChaoxing,
             onEventClick = onEventClick,
             onAddEvent = onAddEvent,
+            chaoxingLoggedIn = chaoxingLoggedIn,
+            onOpenChaoxing = onOpenChaoxing,
+            onReloginChaoxing = onReloginChaoxing,
+            onOpenAiSettings = onOpenAiSettings,
+            aiConfig = aiConfig,
+            onSavePlan = onSavePlan,
             modifier = modifier
         )
         return

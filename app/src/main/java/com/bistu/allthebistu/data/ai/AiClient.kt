@@ -30,8 +30,8 @@ import java.util.concurrent.TimeUnit
  */
 sealed interface AiResult {
 
-    /** 拿到了模型的文字回复（可能是一段 JSON 文本） */
-    data class Ok(val text: String) : AiResult
+    /** 拿到了模型的文字回复（可能是一段 JSON 文本）；reasoning 为思考模型的推理过程 */
+    data class Ok(val text: String, val reasoning: String = "") : AiResult
 
     /** 失败了。[message] 是给用户看的一句话，[detail] 是技术细节（日志/小字） */
     data class Err(val message: String, val detail: String = "") : AiResult
@@ -53,15 +53,20 @@ object AiClient {
     private const val TAG = "AiClient"
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
+    /**
+     * 模型单次输出上限。DeepSeek API 对 deepseek-flash 的合法范围是 [1, 393216]，
+     * 直接拉满，避免思考模型的 reasoning token 吃掉预算导致正文被截断。
+     */
+    const val MAX_OUTPUT_TOKENS = 393216
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(90, TimeUnit.SECONDS)
-            // 整体上限比 readTimeout 略大：给「服务端已经开始回、但很慢」留一点余量，
-            // 又不会让用户对着转圈等两分钟
-            .callTimeout(120, TimeUnit.SECONDS)
+            .readTimeout(300, TimeUnit.SECONDS)
+            // 长回答（几万 token）一次性生成可能需要数分钟；超时放宽到 10 分钟
+            .callTimeout(600, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }
@@ -76,7 +81,7 @@ object AiClient {
         config: AiConfig,
         system: String,
         user: String,
-        maxTokens: Int = 1200
+        maxTokens: Int = MAX_OUTPUT_TOKENS
     ): AiResult = withContext(Dispatchers.IO) {
         if (!config.configured) {
             return@withContext AiResult.Err("还没有配置 API Key", "去「我的 → API Key 设置」里填一个")
@@ -122,16 +127,29 @@ object AiClient {
                         detail = "HTTP ${response.code} · ${body.take(160)}"
                     )
                 }
-                val content = extractContent(body)
-                if (content.isNullOrBlank()) {
-                    AiResult.Err("模型没有返回内容", body.take(160))
+                val parsed = extractReply(body)
+                if (parsed.content.isNullOrBlank()) {
+                    if (parsed.finishReason == "length") {
+                        AiResult.Err(
+                            "模型思考过长，回答在输出正文前被截断",
+                            "可重试一次，或换个响应更简洁的模型"
+                        )
+                    } else {
+                        AiResult.Err("模型没有返回内容", body.take(160))
+                    }
                 } else {
-                    AiResult.Ok(content.trim())
+                    val trimmedText = parsed.content.trim()
+                    val finalText = if (parsed.finishReason == "length") {
+                        "$trimmedText\n\n> ⚠️ 回答达到长度上限已被截断，可发送「继续」获取剩余内容。"
+                    } else {
+                        trimmedText
+                    }
+                    AiResult.Ok(finalText, parsed.reasoning.orEmpty())
                 }
             }
         } catch (e: SocketTimeoutException) {
             AppLog.w(TAG, "调用超时: ${e.message}")
-            AiResult.Err("等太久了，模型没有在 90 秒内回完", "可以重试一次，或换个更快的模型")
+            AiResult.Err("等了太久，模型响应超时", "可以重试一次，或换个更快的模型")
         } catch (e: UnknownHostException) {
             AppLog.w(TAG, "域名解析失败: ${e.message}")
             AiResult.Err("连不上服务器", "检查网络，或看看接口地址是否填错")
@@ -161,18 +179,23 @@ object AiClient {
         messages: List<AiChatMessage>,
         system: String? = null,
         modelOverride: String? = null,
-        maxTokens: Int = 2048
+        maxTokens: Int = MAX_OUTPUT_TOKENS
     ): AiResult = withContext(Dispatchers.IO) {
         if (!config.configured) {
             return@withContext AiResult.Err("还没有配置 API Key", "去「我的 → AI 与接口」里填一个")
         }
         val effectiveModel = modelOverride?.trim()?.takeIf { it.isNotEmpty() }
             ?: AiConfig.sanitizeModel(config.model)
+        val effectiveMaxTokens = if (maxTokens == MAX_OUTPUT_TOKENS) {
+            AiProviders.maxOutputTokensFor(config)
+        } else {
+            maxTokens
+        }
         val payload = buildChatPayload(
             model = effectiveModel,
             system = system,
             messages = messages,
-            maxTokens = maxTokens,
+            maxTokens = effectiveMaxTokens,
             imagePathToDataUri = { path -> AiAttachmentStore.readAsDataUri(path) }
         )
         executePayload(config, payload)
@@ -187,7 +210,7 @@ object AiClient {
         model: String,
         system: String?,
         messages: List<AiChatMessage>,
-        maxTokens: Int = 2048,
+        maxTokens: Int = MAX_OUTPUT_TOKENS,
         temperature: Double = 0.5,
         imagePathToDataUri: (String) -> String? = { path ->
             if (path.startsWith("data:image/")) path else null
@@ -230,12 +253,14 @@ object AiClient {
                                 put(
                                     "content",
                                     buildJsonArray {
-                                        add(
-                                            buildJsonObject {
-                                                put("type", "text")
-                                                put("text", msg.content.ifBlank { "请解释圈出的内容" })
-                                            }
-                                        )
+                                        if (msg.content.isNotBlank()) {
+                                            add(
+                                                buildJsonObject {
+                                                    put("type", "text")
+                                                    put("text", msg.content)
+                                                }
+                                            )
+                                        }
                                         dataUris.forEach { uri ->
                                             add(
                                                 buildJsonObject {
@@ -278,16 +303,29 @@ object AiClient {
                         detail = "HTTP ${response.code} · ${body.take(160)}"
                     )
                 }
-                val content = extractContent(body)
-                if (content.isNullOrBlank()) {
-                    AiResult.Err("模型没有返回内容", body.take(160))
+                val parsed = extractReply(body)
+                if (parsed.content.isNullOrBlank()) {
+                    if (parsed.finishReason == "length") {
+                        AiResult.Err(
+                            "模型思考过长，回答在输出正文前被截断",
+                            "可重试一次，或换个响应更简洁的模型"
+                        )
+                    } else {
+                        AiResult.Err("模型没有返回内容", body.take(160))
+                    }
                 } else {
-                    AiResult.Ok(content.trim())
+                    val trimmedText = parsed.content.trim()
+                    val finalText = if (parsed.finishReason == "length") {
+                        "$trimmedText\n\n> ⚠️ 回答达到长度上限已被截断，可发送「继续」获取剩余内容。"
+                    } else {
+                        trimmedText
+                    }
+                    AiResult.Ok(finalText, parsed.reasoning.orEmpty())
                 }
             }
         } catch (e: SocketTimeoutException) {
             AppLog.w(TAG, "调用超时: ${e.message}")
-            AiResult.Err("等太久了，模型没有在 90 秒内回完", "可以重试一次，或换个更快的模型")
+            AiResult.Err("等了太久，模型响应超时", "可以重试一次，或换个更快的模型")
         } catch (e: UnknownHostException) {
             AppLog.w(TAG, "域名解析失败: ${e.message}")
             AiResult.Err("连不上服务器", "检查网络，或看看接口地址是否填错")
@@ -311,7 +349,9 @@ object AiClient {
      * maxTokens 压到 8：这一步只是为了看握手，不需要它真的写东西，省钱。
      */
     suspend fun test(config: AiConfig): AiResult =
-        chat(config, "你是连通性测试助手，只回复 OK。", "ping", maxTokens = 8)
+        // 思考型模型（如 deepseek-flash）会先消耗 reasoning token，8 个 token 经常在输出正文前就截断，
+        // 导致 content 为空被误判成「模型没有返回内容」；给足预算再取正文
+        chat(config, "你是连通性测试助手，只回复 OK。", "ping", maxTokens = 160)
 
     /**
      * 把常见 HTTP 错误翻成用户能看懂的一句话。
@@ -335,18 +375,28 @@ object AiClient {
         if (hint.isNullOrBlank()) base else "$base：${hint.take(60)}"
     }
 
-    /** 从 OpenAI 兼容响应里取 `choices[0].message.content`（兼容字符串与多模态数组格式） */
-    private fun extractContent(body: String): String? = runCatching {
-        val contentEl = json.parseToJsonElement(body).jsonObject["choices"]?.jsonArray
-            ?.firstOrNull()?.jsonObject
-            ?.get("message")?.jsonObject
-            ?.get("content") ?: return@runCatching null
-        when (contentEl) {
-            is JsonPrimitive -> contentEl.content
-            is JsonArray -> contentEl.mapNotNull { part ->
+    internal data class ParsedReply(
+        val content: String?,
+        val finishReason: String?,
+        val reasoning: String? = null
+    )
+
+    /** 从 OpenAI 兼容响应里取 `choices[0].message.content`、`reasoning_content` 与 `finish_reason`（兼容字符串与多模态数组格式） */
+    internal fun extractReply(body: String): ParsedReply = runCatching {
+        val choice = json.parseToJsonElement(body).jsonObject["choices"]?.jsonArray
+            ?.firstOrNull()?.jsonObject ?: return@runCatching ParsedReply(null, null)
+        val finishReason = choice["finish_reason"]?.jsonPrimitive?.content
+        val message = choice["message"]?.jsonObject
+        fun textOf(element: kotlinx.serialization.json.JsonElement?): String? = when (element) {
+            is JsonPrimitive -> element.content
+            is JsonArray -> element.mapNotNull { part ->
                 part.jsonObject["text"]?.jsonPrimitive?.content
             }.joinToString("").takeIf { it.isNotBlank() }
             else -> null
         }
-    }.getOrNull()
+        val content = textOf(message?.get("content"))
+        val reasoning = textOf(message?.get("reasoning_content") ?: message?.get("reasoning"))
+            ?.takeIf { it.isNotBlank() }
+        ParsedReply(content = content, finishReason = finishReason, reasoning = reasoning)
+    }.getOrDefault(ParsedReply(null, null))
 }

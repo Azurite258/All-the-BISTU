@@ -330,19 +330,10 @@ private fun LibraryCard(modifier: Modifier = Modifier) {
 // 空教室（真实数据，内联版）
 // ══════════════════════════════════════════════════════════════
 
-private val WIDE_SECTION_RANGES = listOf(
-    1 to 2, 3 to 4, 5 to 6, 7 to 8, 9 to 10, 11 to 12, 13 to 14
-)
+private val WIDE_SECTION_RANGES = com.bistu.allthebistu.ui.life.SECTION_RANGES
 
-private object WideRoomLessonCache {
-    private val map = HashMap<String, List<EmptyRoomFinder.RoomLesson>>()
-    fun get(key: String): List<EmptyRoomFinder.RoomLesson>? = synchronized(map) { map[key] }
-    fun put(key: String, value: List<EmptyRoomFinder.RoomLesson>) {
-        synchronized(map) { map[key] = value }
-    }
-}
-
-private fun wideCacheKey(termCode: String, code: String) = "wide|$termCode|$code"
+private fun wideCacheKey(termCode: String, code: String) =
+    com.bistu.allthebistu.ui.life.cacheKey(termCode, code)
 
 private fun wideErrorText(e: Exception): String = e.message?.takeIf { it.isNotBlank() }
     ?: e.javaClass.simpleName
@@ -397,10 +388,10 @@ private fun EmptyRoomWide(
         if (building.isBlank() || termCode.isBlank()) return@LaunchedEffect
         val targets = rooms.filter { it.building == building }
         if (targets.isEmpty()) return@LaunchedEffect
-        val missing = targets.filter { WideRoomLessonCache.get(wideCacheKey(termCode, it.code)) == null }
+        val missing = targets.filter { com.bistu.allthebistu.ui.life.RoomLessonCache.get(wideCacheKey(termCode, it.code)) == null }
         if (missing.isEmpty()) {
             lessons = targets.associate {
-                it.name to (WideRoomLessonCache.get(wideCacheKey(termCode, it.code)) ?: emptyList())
+                it.name to (com.bistu.allthebistu.ui.life.RoomLessonCache.get(wideCacheKey(termCode, it.code)) ?: emptyList())
             }
             return@LaunchedEffect
         }
@@ -420,7 +411,7 @@ private fun EmptyRoomWide(
                             runCatching {
                                 api.fetchRoomTimetable(termCode, room.code, room.name)
                             }.onSuccess {
-                                WideRoomLessonCache.put(key, it)
+                                com.bistu.allthebistu.ui.life.RoomLessonCache.put(key, it)
                             }.onFailure {
                                 if (it is kotlinx.coroutines.CancellationException) throw it
                                 failed += room.name
@@ -432,7 +423,7 @@ private fun EmptyRoomWide(
                 }.awaitAll()
             }
             lessons = targets.associate {
-                it.name to (WideRoomLessonCache.get(wideCacheKey(termCode, it.code)) ?: emptyList())
+                it.name to (com.bistu.allthebistu.ui.life.RoomLessonCache.get(wideCacheKey(termCode, it.code)) ?: emptyList())
             }
             if (failed.isNotEmpty()) {
                 error = "有 ${failed.size} 间教室没查到（${failed.take(3).joinToString("、")}…），结果可能偏多，仅供参考"
@@ -509,15 +500,15 @@ private fun EmptyRoomWide(
             }
         }
 
-        // 节次矩阵：7 列 × 2 行
+        // 节次矩阵：8 列 × 2 行（1–16 节，与手机端一致）
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (row in 0 until 2) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    for (col in 0 until 7) {
-                        val section = row * 7 + col + 1
+                    for (col in 0 until 8) {
+                        val section = row * 8 + col + 1
                         val selected = (section - 1) / 2 == sectionIndex
                         Box(
                             modifier = Modifier
@@ -526,7 +517,7 @@ private fun EmptyRoomWide(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (selected) t.accent else t.pill)
                                 .border(1.dp, if (selected) Color.Transparent else t.divider, RoundedCornerShape(8.dp))
-                                .clickable { sectionIndex = ((section - 1) / 2).coerceIn(0, 6) },
+                                .clickable { sectionIndex = ((section - 1) / 2).coerceIn(0, 7) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(

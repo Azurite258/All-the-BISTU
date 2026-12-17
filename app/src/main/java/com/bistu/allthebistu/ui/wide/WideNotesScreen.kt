@@ -281,7 +281,7 @@ private fun NotesListView(
                 WideEmptyState(
                     icon = MonoIcons.Notes,
                     title = "还没有笔记",
-                    subtitle = "新建一本笔记，全屏铺满书写，支持左侧停靠 AI 与即圈即问。",
+                    subtitle = "",
                     actionText = "新建笔记",
                     onAction = { showCreateDialog = true }
                 )
@@ -1106,11 +1106,8 @@ private fun NotebookDetailView(
                             val currentLassoMode = lassoMode
                             capturedScreen = null
                             aiMode = preLassoMode
-                            if (currentLassoMode == LassoRequestMode.INSTANT_ASK) {
-                                aiSession.send(settings = settings, instantAttachment = attachment)
-                            } else {
-                                aiSession.addAttachment(attachment)
-                            }
+                            // 圈完只作为附件放进输入框，由用户自己写要 AI 做什么，绝不自动发送
+                            aiSession.addAttachment(attachment)
                         },
                         onCancel = {
                             capturedScreen = null

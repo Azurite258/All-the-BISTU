@@ -750,6 +750,9 @@ private fun AppRoot(
                         editorOpen = true
                     },
                     onOpenAiPlan = { showAiPlan = true },
+                    onOpenAiSettings = { showApiKeySheet = true },
+                    aiConfig = settings.aiConfig,
+                    onSavePlan = { drafts -> savePlan(drafts) },
                     onOpenTextbooks = { showTextbooks = true },
                     textbookCount = textbooks.size,
                     onOpenChaoxing = {
@@ -824,6 +827,9 @@ private fun AppRoot(
                     onThemeModeChange = { mode -> scope.launch { settingsStore.setThemeMode(mode) } },
                     onColorSchemeChange = { scheme -> scope.launch { settingsStore.setColorScheme(scheme) } },
                     onFontLevelChange = { level -> scope.launch { settingsStore.setFontLevel(level) } },
+                    onAiChatSidebarChange = { enabled ->
+                        scope.launch { settingsStore.setAiChatSidebarEnabled(enabled) }
+                    },
                     onNicknameChange = { name -> scope.launch { settingsStore.setNickname(name) } },
                     onWallpaperScrimChange = { v ->
                         scope.launch { settingsStore.setWallpaperScrim(v) }
@@ -893,9 +899,7 @@ private fun AppRoot(
                     onLogin = { openLogin() },
                     onLogout = { viewModel.logout() },
                     onOpenAiSettings = { showApiKeySheet = true },
-                    onVisionModelChange = { model ->
-                        scope.launch { settingsStore.setVisionModel(model) }
-                    },
+                    onOpenChaoxing = { ChaoxingLoginActivity.start(context) },
                     onOpenReminders = { showReminderSheet = true }
                 )
             }
@@ -915,17 +919,25 @@ private fun AppRoot(
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(if (widthClass.isExpanded) Alignment.BottomEnd else Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                // 底边和底栏的让位线对齐；内容区（课表卡）已经按本条的高度往上缩过，
-                // 所以它不会再压住卡片
-                .padding(bottom = baseMetrics.contentBottom)
+                .padding(
+                    end = if (widthClass.isExpanded) 20.dp else 0.dp,
+                    bottom = if (widthClass.isExpanded) 14.dp else baseMetrics.contentBottom
+                )
         ) {
-            LoginPromptBar(
-                onLogin = { openLogin() },
-                onDismiss = { viewModel.dismissLoginPrompt() },
-                onHeightChange = { loginBarHeightPx = it }
-            )
+            if (widthClass.isExpanded) {
+                com.bistu.allthebistu.ui.wide.WideLoginPromptBar(
+                    onLogin = { openLogin() },
+                    onDismiss = { viewModel.dismissLoginPrompt() }
+                )
+            } else {
+                LoginPromptBar(
+                    onLogin = { openLogin() },
+                    onDismiss = { viewModel.dismissLoginPrompt() },
+                    onHeightChange = { loginBarHeightPx = it }
+                )
+            }
         }
 
         // 悬浮导航栏（底部加 insets，避开手势导航条/虚拟按键）

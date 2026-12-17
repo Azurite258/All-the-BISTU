@@ -149,8 +149,13 @@ fun AdaptiveSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
+                        .then(
+                            if (dragHandle == null) Modifier.padding(top = 16.dp)
+                            else Modifier
+                        )
                 ) {
+                    // 宽屏侧栏也必须给顶部留出把手/呼吸空间，避免标题直接贴住面板上沿
+                    dragHandle?.invoke()
                     content()
                 }
             }

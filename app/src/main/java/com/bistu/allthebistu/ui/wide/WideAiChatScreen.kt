@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,22 +73,22 @@ import com.bistu.allthebistu.data.ai.AiChatMessage
 import com.bistu.allthebistu.data.ai.AiChatStore
 import com.bistu.allthebistu.data.ai.AiClient
 import com.bistu.allthebistu.data.ai.AiConfig
+import com.bistu.allthebistu.data.ai.AiConversation
+import com.bistu.allthebistu.data.ai.AiConversationStore
 import com.bistu.allthebistu.data.ai.AiResult
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.icons.MonoIcons
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private const val DEFAULT_SYSTEM_PROMPT =
-    "你是北京信息科技大学学生的学习与日常提问助手，回答清晰、准确、简洁。"
-
-private val MAIN_AI_SUGGESTIONS = listOf(
-    "帮我梳理今天的课程重点",
-    "用通俗方式解释傅里叶变换",
-    "制定今晚两小时复习计划"
-)
+private val MAIN_AI_SUGGESTIONS = emptyList<String>()
 
 /** 待发送的图片附件（已压缩落盘，支持多张） */
 data class PendingImageAttachment(
@@ -244,19 +245,72 @@ fun WideAiChatScreen(
     val t = rememberWideTokens()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val store = remember { AiChatStore(File(context.filesDir, "ai_chat_main.json")) }
+    val convStore = remember { AiConversationStore(context) }
+
+    var conversations by remember { mutableStateOf(convStore.list()) }
+    var currentConvId by remember { mutableStateOf(convStore.currentId()) }
+    var showConversations by remember { mutableStateOf(false) }
+    var sidebarOpen by remember { mutableStateOf(true) }
+
+    val store = remember(currentConvId) { AiChatStore(convStore.fileOf(currentConvId)) }
+    val currentConv = conversations.firstOrNull { it.id == currentConvId }
 
     var messages by remember { mutableStateOf<List<AiChatMessage>>(emptyList()) }
     var inputText by remember { mutableStateOf("") }
     var pendingAttachments by remember { mutableStateOf<List<PendingImageAttachment>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
 
-    LaunchedEffect(store) {
+    LaunchedEffect(currentConvId) {
         messages = store.load()
     }
 
+    fun switchToConversation(targetId: String) {
+        if (sending || targetId == currentConvId) return
+        val prevStore = store
+        val prevMessages = messages
+        // 丢弃未发出的临时待发附件
+        pendingAttachments.forEach { AiAttachmentStore.deleteFileQuietly(it.path) }
+        pendingAttachments = emptyList()
+        inputText = ""
+        scope.launch { prevStore.save(prevMessages) }
+        convStore.setCurrent(targetId)
+        currentConvId = targetId
+        conversations = convStore.list()
+    }
+
+    fun createNewConversation() {
+        if (sending) return
+        val prevStore = store
+        val prevMessages = messages
+        pendingAttachments.forEach { AiAttachmentStore.deleteFileQuietly(it.path) }
+        pendingAttachments = emptyList()
+        inputText = ""
+        scope.launch { prevStore.save(prevMessages) }
+        val fresh = convStore.create()
+        currentConvId = fresh.id
+        messages = emptyList()
+        conversations = convStore.list()
+    }
+
+    fun deleteConversation(conv: AiConversation) {
+        if (sending) return
+        val deletingCurrent = conv.id == currentConvId
+        scope.launch {
+            val nextId = convStore.delete(conv.id)
+            conversations = convStore.list()
+            if (deletingCurrent) {
+                pendingAttachments.forEach { AiAttachmentStore.deleteFileQuietly(it.path) }
+                pendingAttachments = emptyList()
+                inputText = ""
+                currentConvId = nextId
+                messages = AiChatStore(convStore.fileOf(nextId)).load()
+            }
+            Toast.makeText(context, "已删除对话", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val imagePickers = rememberAiImagePickers(
-        sessionTag = AiAttachmentStore.SESSION_MAIN,
+        sessionTag = convStore.sessionTagOf(currentConvId),
         currentCount = pendingAttachments.size,
         onAttachmentReady = { att ->
             pendingAttachments = (pendingAttachments + att).take(AiAttachmentStore.MAX_IMAGES_PER_MESSAGE)
@@ -264,7 +318,10 @@ fun WideAiChatScreen(
     )
 
     val modelLabel = settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }
-    val visionLabel = settings.visionModel.trim()
+    val subtitleLabel = remember(currentConv?.title, modelLabel) {
+        val convTitle = currentConv?.title?.takeIf { it.isNotBlank() && it != "新对话" }
+        if (convTitle != null) "$convTitle · $modelLabel" else modelLabel
+    }
 
     fun sendText(overrideText: String? = null) {
         val rawText = (overrideText ?: inputText).trim()
@@ -272,10 +329,12 @@ fun WideAiChatScreen(
         if (sending) return
         if (rawText.isEmpty() && atts.isEmpty()) return
 
-        val finalText = if (rawText.isEmpty() && atts.isNotEmpty()) "请解释图片中的内容" else rawText
+        val finalText = rawText
         inputText = ""
         pendingAttachments = emptyList()
 
+        val targetConvId = currentConvId
+        val targetStore = store
         val userMsg = AiChatMessage(
             role = AiChatMessage.ROLE_USER,
             content = finalText,
@@ -284,16 +343,8 @@ fun WideAiChatScreen(
         val afterUser = messages + userMsg
         messages = afterUser
 
-        if (atts.isNotEmpty() && visionLabel.isEmpty()) {
-            val failed = afterUser + AiChatMessage(
-                role = AiChatMessage.ROLE_ASSISTANT,
-                content = "",
-                error = "未配置视觉模型，请到 我的 → AI 与接口 填写"
-            )
-            messages = failed
-            scope.launch { store.save(failed) }
-            return
-        }
+        convStore.touch(targetConvId, firstText = finalText, hasImages = atts.isNotEmpty())
+        conversations = convStore.list()
 
         if (!settings.hasAiKey) {
             val failed = afterUser + AiChatMessage(
@@ -302,33 +353,27 @@ fun WideAiChatScreen(
                 error = "未配置 API Key，请前往 我的 → AI 与接口 填写"
             )
             messages = failed
-            scope.launch { store.save(failed) }
+            scope.launch { targetStore.save(failed) }
             return
         }
 
         sending = true
         scope.launch {
             try {
-                store.save(afterUser)
+                targetStore.save(afterUser)
                 val trimmed = AiChatHistoryTrimmer.trim(afterUser)
-                val hasImagesInContext = trimmed.any { it.hasImage }
-                val effectiveMessages = if (hasImagesInContext && visionLabel.isEmpty()) {
-                    trimmed.map { it.withoutImages() }
-                } else {
-                    trimmed
-                }
-                val modelOverride = if (hasImagesInContext && visionLabel.isNotEmpty()) visionLabel else null
 
                 val result = AiClient.chatMessages(
                     config = settings.aiConfig,
-                    messages = effectiveMessages,
-                    system = DEFAULT_SYSTEM_PROMPT,
-                    modelOverride = modelOverride
+                    messages = trimmed,
+                    system = null,
+                    modelOverride = null
                 )
                 val next = when (result) {
                     is AiResult.Ok -> afterUser + AiChatMessage(
                         role = AiChatMessage.ROLE_ASSISTANT,
-                        content = result.text
+                        content = result.text,
+                        reasoning = result.reasoning.takeIf { it.isNotBlank() }
                     )
                     is AiResult.Err -> {
                         val errText = if (result.detail.isNotBlank()) {
@@ -343,8 +388,12 @@ fun WideAiChatScreen(
                         )
                     }
                 }
-                messages = next
-                store.save(next)
+                if (currentConvId == targetConvId) {
+                    messages = next
+                }
+                targetStore.save(next)
+                convStore.touch(targetConvId)
+                conversations = convStore.list()
             } finally {
                 sending = false
             }
@@ -357,9 +406,36 @@ fun WideAiChatScreen(
             .background(t.aiPaneBg)
             .windowInsetsPadding(WindowInsets.statusBars)
             .imePadding()
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-        contentAlignment = Alignment.TopCenter
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (settings.aiChatSidebarEnabled && sidebarOpen) {
+                AiConversationSidebar(
+                    conversations = conversations,
+                    currentId = currentConvId,
+                    onSelect = { switchToConversation(it.id) },
+                    onCreate = {
+                        createNewConversation()
+                        Toast.makeText(context, "已新建对话", Toast.LENGTH_SHORT).show()
+                    },
+                    onDelete = { deleteConversation(it) },
+                    onCollapse = { sidebarOpen = false },
+                    modifier = Modifier
+                        .width(268.dp)
+                        .fillMaxHeight()
+                )
+                Spacer(Modifier.width(16.dp))
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.TopCenter
+            ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 720.dp)
@@ -382,30 +458,67 @@ fun WideAiChatScreen(
                         color = t.textPrimary
                     )
                     Text(
-                        text = if (visionLabel.isNotEmpty()) "$modelLabel · 视觉 $visionLabel" else modelLabel,
+                        text = subtitleLabel,
                         fontSize = 12.5.sp,
                         color = t.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                AppleCircleButton(
-                    icon = MonoIcons.Delete,
-                    contentDescription = "清空对话",
-                    standaloneGlass = true,
-                    enabled = !sending && (messages.isNotEmpty() || pendingAttachments.isNotEmpty()),
-                    size = 40.dp,
-                    iconSize = 18.dp,
-                    onClick = {
-                        messages = emptyList()
-                        pendingAttachments = emptyList()
-                        scope.launch {
-                            store.clear()
-                            AiAttachmentStore.clearSession(context, AiAttachmentStore.SESSION_MAIN)
+                AppleGlassGroup(height = 44.dp, horizontalPadding = 4.dp) {
+                    AppleCircleButton(
+                        icon = MonoIcons.AiChat,
+                        contentDescription = "对话列表",
+                        enabled = !sending,
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = {
+                            if (settings.aiChatSidebarEnabled) {
+                                sidebarOpen = !sidebarOpen
+                            } else {
+                                conversations = convStore.list()
+                                showConversations = true
+                            }
                         }
-                        Toast.makeText(context, "已清空对话与附件", Toast.LENGTH_SHORT).show()
-                    }
-                )
+                    )
+                    AppleCircleButton(
+                        icon = MonoIcons.Add,
+                        contentDescription = "新建对话",
+                        enabled = !sending,
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = {
+                            createNewConversation()
+                            Toast.makeText(context, "已新建对话", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                    AppleCircleButton(
+                        icon = MonoIcons.Delete,
+                        contentDescription = "清空当前对话",
+                        enabled = !sending && (messages.isNotEmpty() || pendingAttachments.isNotEmpty()),
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = {
+                            val clearTargetId = currentConvId
+                            val clearStore = store
+                            val oldMsgs = messages
+                            val oldAtts = pendingAttachments
+                            messages = emptyList()
+                            pendingAttachments = emptyList()
+                            convStore.resetTitle(clearTargetId)
+                            conversations = convStore.list()
+                            scope.launch {
+                                clearStore.clear()
+                                oldMsgs.forEach { m ->
+                                    m.imagePaths.forEach { AiAttachmentStore.deleteFileQuietly(it) }
+                                }
+                                oldAtts.forEach { AiAttachmentStore.deleteFileQuietly(it.path) }
+                                AiAttachmentStore.clearSession(context, convStore.sessionTagOf(clearTargetId))
+                            }
+                            Toast.makeText(context, "已清空当前对话与附件", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -434,6 +547,234 @@ fun WideAiChatScreen(
                     .fillMaxWidth()
                     .weight(1f)
             )
+        }
+            }
+        }
+    }
+
+    if (showConversations) {
+        AiConversationsDialog(
+            conversations = conversations,
+            currentId = currentConvId,
+            onDismiss = { showConversations = false },
+            onSelect = { conv ->
+                switchToConversation(conv.id)
+                showConversations = false
+            },
+            onCreate = {
+                createNewConversation()
+                showConversations = false
+                Toast.makeText(context, "已新建对话", Toast.LENGTH_SHORT).show()
+            },
+            onDelete = { conv -> deleteConversation(conv) }
+        )
+    }
+}
+
+@Composable
+private fun AiConversationSidebar(
+    conversations: List<AiConversation>,
+    currentId: String,
+    onSelect: (AiConversation) -> Unit,
+    onCreate: () -> Unit,
+    onDelete: (AiConversation) -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val t = rememberWideTokens()
+    val timeFmt = remember { SimpleDateFormat("M/d HH:mm", Locale.CHINA) }
+    Column(
+        modifier = modifier
+            .appleGlass(t, shape = RoundedCornerShape(24.dp), elevated = true)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "对话列表",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = t.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            AppleCircleButton(
+                icon = MonoIcons.Add,
+                contentDescription = "新建对话",
+                size = 32.dp,
+                iconSize = 15.dp,
+                onClick = onCreate
+            )
+            Spacer(Modifier.width(6.dp))
+            AppleCircleButton(
+                icon = MonoIcons.ChevronLeft,
+                contentDescription = "收起列表",
+                size = 32.dp,
+                iconSize = 15.dp,
+                onClick = onCollapse
+            )
+        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(conversations, key = { it.id }) { conv ->
+                val selected = conv.id == currentId
+                val rowShape = RoundedCornerShape(14.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape)
+                        .background(if (selected) t.accentSoft else t.cardSolid.copy(alpha = 0.65f))
+                        .border(
+                            width = 0.5.dp,
+                            color = if (selected) t.accent.copy(alpha = 0.35f) else t.cardBorder,
+                            shape = rowShape
+                        )
+                        .clickable { onSelect(conv) }
+                        .padding(start = 11.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = conv.title,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) t.accentText else t.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (conv.updatedAt > 0L) {
+                            Text(
+                                text = timeFmt.format(Date(conv.updatedAt)),
+                                fontSize = 11.sp,
+                                color = t.textMuted
+                            )
+                        }
+                    }
+                    AppleCircleButton(
+                        icon = MonoIcons.Delete,
+                        contentDescription = "删除对话",
+                        size = 30.dp,
+                        iconSize = 14.dp,
+                        onClick = { onDelete(conv) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiConversationsDialog(
+    conversations: List<AiConversation>,
+    currentId: String,
+    onDismiss: () -> Unit,
+    onSelect: (AiConversation) -> Unit,
+    onCreate: () -> Unit,
+    onDelete: (AiConversation) -> Unit
+) {
+    val t = rememberWideTokens()
+    val timeFmt = remember { SimpleDateFormat("M/d HH:mm", Locale.CHINA) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(min = 340.dp, max = 440.dp)
+                .heightIn(max = 540.dp)
+                .appleGlass(t, shape = RoundedCornerShape(24.dp), elevated = true)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "对话列表",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = t.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                WideChip(
+                    text = "+ 新建对话",
+                    primary = true,
+                    height = 30.dp,
+                    onClick = onCreate
+                )
+                Spacer(Modifier.width(6.dp))
+                AppleCircleButton(
+                    icon = MonoIcons.Close,
+                    contentDescription = "关闭",
+                    size = 32.dp,
+                    iconSize = 16.dp,
+                    onClick = onDismiss
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(conversations, key = { it.id }) { conv ->
+                    val selected = conv.id == currentId
+                    val rowShape = RoundedCornerShape(14.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape)
+                            .background(if (selected) t.accentSoft else t.cardSolid.copy(alpha = 0.65f))
+                            .border(
+                                width = 0.5.dp,
+                                color = if (selected) t.accent.copy(alpha = 0.35f) else t.cardBorder,
+                                shape = rowShape
+                            )
+                            .clickable { onSelect(conv) }
+                            .padding(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = conv.title,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) t.accentText else t.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (conv.updatedAt > 0L) {
+                                Text(
+                                    text = timeFmt.format(Date(conv.updatedAt)),
+                                    fontSize = 11.5.sp,
+                                    color = t.textMuted
+                                )
+                            }
+                        }
+                        AppleCircleButton(
+                            icon = MonoIcons.Delete,
+                            contentDescription = "删除对话",
+                            size = 32.dp,
+                            iconSize = 15.dp,
+                            onClick = { onDelete(conv) }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -882,15 +1223,52 @@ private fun AppleChatMessageItem(
                 .padding(horizontal = 2.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (msg.content.isNotBlank()) {
-                SelectionContainer {
-                    Text(
-                        text = msg.content,
-                        fontSize = if (compact) 14.sp else 15.sp,
-                        lineHeight = if (compact) 21.5.sp else 23.sp,
-                        color = t.textPrimary
-                    )
+            if (!msg.reasoning.isNullOrBlank()) {
+                var showReasoning by remember(msg.id) { mutableStateOf(false) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showReasoning = !showReasoning }
+                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (showReasoning) "▾" else "▸",
+                            fontSize = 13.sp,
+                            color = t.textMuted
+                        )
+                        Text(
+                            text = "深度思考",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = t.textSecondary
+                        )
+                    }
+                    if (showReasoning) {
+                        SelectionContainer {
+                            Text(
+                                text = msg.reasoning.trim(),
+                                fontSize = if (compact) 12.sp else 13.sp,
+                                lineHeight = if (compact) 18.sp else 20.sp,
+                                color = t.textSecondary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(t.cardSolid)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
                 }
+            }
+            if (msg.content.isNotBlank()) {
+                AiMathMarkdown(
+                    markdown = msg.content,
+                    color = t.textPrimary,
+                    compact = compact
+                )
             }
             if (!msg.error.isNullOrBlank()) {
                 AppleInlineNotice(

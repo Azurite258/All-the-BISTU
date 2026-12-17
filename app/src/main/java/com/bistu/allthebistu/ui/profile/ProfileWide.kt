@@ -1,7 +1,11 @@
 package com.bistu.allthebistu.ui.profile
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -45,6 +49,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,12 +126,13 @@ internal fun ProfileWideScreen(
     onThemeModeChange: (Int) -> Unit,
     onColorSchemeChange: (Int) -> Unit,
     onFontLevelChange: (Int) -> Unit,
+    onAiChatSidebarChange: (Boolean) -> Unit = {},
     onWallpaperScrimChange: (Int) -> Unit,
     onOpenAccount: () -> Unit,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpenAiSettings: () -> Unit,
-    onVisionModelChange: (String) -> Unit = {},
+    onOpenChaoxing: () -> Unit = {},
     onOpenReminders: () -> Unit,
     onExport: () -> Unit,
     onAbout: () -> Unit,
@@ -136,10 +142,19 @@ internal fun ProfileWideScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showWallpaper by remember { mutableStateOf(false) }
     var showAppIcons by remember { mutableStateOf(false) }
-    var showVisionDialog by remember { mutableStateOf(false) }
+    var showDevDialog by remember { mutableStateOf(false) }
+    var cacheTick by remember { mutableIntStateOf(0) }
+    var cacheSize by remember { mutableStateOf(0L) }
     val t = rememberWideTokens(isDark = isDark)
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val version = remember { wideVersionName(context) }
+
+    androidx.compose.runtime.LaunchedEffect(cacheTick) {
+        cacheSize = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            dirSize(context.cacheDir)
+        }
+    }
 
     val q = searchQuery.trim()
     fun matches(item: ProfileSection): Boolean =
@@ -416,6 +431,13 @@ internal fun ProfileWideScreen(
                                         onSelect = onFontLevelChange
                                     )
                                 }
+                                WideSettingRow(title = "AI 对话列表") {
+                                    WideSegmented(
+                                        options = listOf("悬浮面板" to 0, "左侧栏" to 1),
+                                        selected = if (settings.aiChatSidebarEnabled) 1 else 0,
+                                        onSelect = { onAiChatSidebarChange(it == 1) }
+                                    )
+                                }
                                 WideSettingRow(
                                     title = "全局壁纸与暗度",
                                     subtitle = if (showWallpaper) "拖动滑块调整蒙层暗度"
@@ -494,7 +516,7 @@ internal fun ProfileWideScreen(
                                     subtitle = if (chaoxingLoggedIn) "已登录 · 作业与通知自动同步"
                                     else "未登录 · 登录后同步作业与考试"
                                 ) {
-                                    WideChip(text = "管理", onClick = onOpenAccount)
+                                    WideChip(text = if (chaoxingLoggedIn) "重登" else "登录", onClick = onOpenChaoxing)
                                 }
                             }
                             WideSectionSubtitle("个人资料", modifier = Modifier.padding(top = 4.dp))
@@ -509,7 +531,6 @@ internal fun ProfileWideScreen(
                                     onClick = onOpenAccount
                                 )
                             }
-                            WideHint("课表、备注与隐藏改动只保存在本机，不会同步回教务系统。")
                         }
 
                         ProfileSection.SCHEDULE -> {
@@ -534,7 +555,7 @@ internal fun ProfileWideScreen(
                                 }
                                 WideSettingRow(
                                     title = "超星作业截止前提醒",
-                                    subtitle = "截止前 6 小时 · 随课前提醒一起生效"
+                                    subtitle = "截止前 6 小时 · 开启总提醒后自动生效，无法单独关闭"
                                 ) {
                                     if (settings.reminderEnabled) {
                                         WideTagChip("已开启", kind = WideTagKind.Ok)
@@ -550,13 +571,12 @@ internal fun ProfileWideScreen(
                                     WideChip(text = "立即设置", onClick = onOpenReminders)
                                 }
                             }
-                            WideHint("提醒只在本机排闹钟，不联网；关掉之后已排的提醒会一起撤销。")
                         }
 
                         ProfileSection.AI -> {
                             val provider = AiProviders.ALL[AiProviders.matchOf(settings.aiConfig)]
                             val keyTitle = if (provider.name == "自定义") "AI API Key" else "${provider.name} API Key"
-                            WideSectionSubtitle("AI 接口与隐私边界")
+                            WideSectionSubtitle("AI 接口")
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -565,36 +585,21 @@ internal fun ProfileWideScreen(
                             ) {
                                 WideSettingRow(
                                     title = keyTitle,
-                                    subtitle = if (settings.hasAiKey) "已配置 · 密钥只保存在本机"
-                                    else "未配置 · 配置后才能生成学习计划"
+                                    subtitle = if (settings.hasAiKey) "已配置" else "未配置"
                                 ) {
                                     WideChip(
-                                        text = if (settings.hasAiKey) "修改密钥" else "去配置",
+                                        text = if (settings.hasAiKey) "修改" else "去配置",
                                         primary = true,
                                         onClick = onOpenAiSettings
                                     )
                                 }
                                 WideSettingRow(
-                                    title = "默认模型",
+                                    title = "模型",
                                     subtitle = settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }
                                 ) {
                                     WideChip(text = "更换", onClick = onOpenAiSettings)
                                 }
-                                WideSettingRow(
-                                    title = "视觉模型（圈画提问）",
-                                    subtitle = settings.visionModel.ifBlank { "未配置 · 用于笔记圈画提问" }
-                                ) {
-                                    WideChip(
-                                        text = if (settings.visionModel.isBlank()) "去配置" else "修改",
-                                        onClick = { showVisionDialog = true }
-                                    )
-                                }
-                                WideSettingRow(
-                                    title = "隐私边界",
-                                    subtitle = "待办与课表只在点「生成」时发给模型，其余数据不出本机"
-                                ) {}
                             }
-                            WideHint("密钥保存在本机设置里，换机要重新填。")
                         }
 
                         ProfileSection.DATA -> {
@@ -605,9 +610,21 @@ internal fun ProfileWideScreen(
                                     .wideCard(t)
                             ) {
                                 HyperKeyValueRow(
-                                    title = "Room 离线缓存",
-                                    value = "本机存储",
-                                    showChevron = false
+                                    title = "应用缓存",
+                                    value = "${formatBytes(cacheSize)} · 点击清理",
+                                    onClick = {
+                                        scope.launch {
+                                            val freed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                clearCache(context)
+                                            }
+                                            cacheTick++
+                                            Toast.makeText(
+                                                context,
+                                                if (freed > 0) "已清理 ${formatBytes(freed)} 缓存" else "缓存已经是空的",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
                                 )
                                 HyperKeyValueRow(
                                     title = "导出诊断快照",
@@ -623,18 +640,24 @@ internal fun ProfileWideScreen(
                                     title = "开源仓库",
                                     value = "All_the_BISTU",
                                     onClick = {
-                                        Toast.makeText(
-                                            context,
-                                            "github.com/Azurite258/All_the_BISTU",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://github.com/Azurite258/All_the_BISTU")
+                                                )
+                                            )
+                                        }.onFailure {
+                                            Toast.makeText(context, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 )
+                                HyperKeyValueRow(
+                                    title = "开发者模式",
+                                    value = "诊断与存储信息",
+                                    onClick = { showDevDialog = true }
+                                )
                             }
-                            WideHint(
-                                "诊断包里含最近的运行日志和接口原始响应，分享前会自动隐藏学号、姓名、" +
-                                    "手机号、Cookie 与令牌，但仍只该发给可信的人。"
-                            )
                         }
                     }
                     }
@@ -661,74 +684,79 @@ internal fun ProfileWideScreen(
         }
     }
 
-    if (showVisionDialog) {
-        VisionModelDialog(
-            initial = settings.visionModel,
-            onDismiss = { showVisionDialog = false },
-            onSave = { model ->
-                onVisionModelChange(model)
-                showVisionDialog = false
-                Toast.makeText(
-                    context,
-                    if (model.isBlank()) "已清空视觉模型" else "已保存视觉模型：$model",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
-    }
-}
-
-@Composable
-private fun VisionModelDialog(
-    initial: String,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit
-) {
-    val t = rememberWideTokens()
-    var input by remember { mutableStateOf(initial) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("视觉模型（圈画提问）") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "用于笔记页「圈画提问」发送图片；沿用当前的接口地址与 API Key。",
-                    fontSize = 12.5.sp,
-                    color = t.textSecondary
-                )
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it.trim().take(80) },
-                    singleLine = true,
-                    placeholder = { Text("例如：qwen-vl-plus / gpt-4o") },
-                    textStyle = TextStyle(fontSize = 14.sp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = t.accent
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(input.trim()) }) {
-                Text("保存")
-            }
-        },
-        dismissButton = {
-            Row {
-                if (initial.isNotBlank() || input.isNotBlank()) {
-                    TextButton(onClick = { onSave("") }) {
-                        Text("清空")
-                    }
+    if (showDevDialog) {
+        var devStats by remember { mutableStateOf<Triple<Long, Long, Int>?>(null) }
+        val versionCode = remember {
+            runCatching {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    info.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
                 }
-                TextButton(onClick = onDismiss) {
-                    Text("取消")
-                }
+            }.getOrDefault(0L)
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            devStats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val cSize = dirSize(context.cacheDir)
+                val fSize = dirSize(context.filesDir)
+                val nCount = runCatching {
+                    java.io.File(context.filesDir, "notes").listFiles()
+                        ?.count { it.isFile && it.name.endsWith(".json") } ?: 0
+                }.getOrDefault(0)
+                Triple(cSize, fSize, nCount)
             }
         }
-    )
+        AlertDialog(
+            onDismissRequest = { showDevDialog = false },
+            title = { Text("开发者模式 · 诊断信息") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("版本：$version（versionCode $versionCode）", fontSize = 13.sp)
+                    Text("包名：${context.packageName}", fontSize = 12.5.sp)
+                    Text("缓存目录：${devStats?.let { formatBytes(it.first) } ?: "计算中…"}", fontSize = 12.5.sp)
+                    Text("数据目录：${devStats?.let { formatBytes(it.second) } ?: "计算中…"}", fontSize = 12.5.sp)
+                    Text("笔记本文件：${devStats?.third?.let { "$it 个" } ?: "计算中…"}", fontSize = 12.5.sp)
+                    Text(
+                        "AI 模型：${if (settings.hasAiKey) "已配置（${settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }}）" else "未配置"}",
+                        fontSize = 12.5.sp
+                    )
+                    Text("数据路径：${context.filesDir.absolutePath}", fontSize = 11.sp, color = t.textMuted)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDevDialog = false }) { Text("关闭") } }
+        )
+    }
+
+}
+
+private fun dirSize(dir: java.io.File?): Long {
+    if (dir == null || !dir.exists()) return 0L
+    return runCatching {
+        dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }.getOrDefault(0L)
+}
+
+private fun clearCache(context: Context): Long {
+    val cache = context.cacheDir ?: return 0L
+    var freed = 0L
+    runCatching {
+        cache.listFiles()?.forEach { child ->
+            freed += dirSize(child)
+            child.deleteRecursively()
+        }
+    }
+    return freed
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1026,18 +1054,6 @@ private fun WideSectionSubtitle(text: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.Medium,
         color = t.textMuted,
         modifier = modifier.padding(start = 6.dp)
-    )
-}
-
-@Composable
-private fun WideHint(text: String) {
-    val t = rememberWideTokens()
-    Text(
-        text = text,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
-        color = t.textMuted,
-        modifier = Modifier.padding(horizontal = 8.dp)
     )
 }
 

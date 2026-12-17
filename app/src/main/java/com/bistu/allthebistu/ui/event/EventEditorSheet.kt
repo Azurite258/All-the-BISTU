@@ -259,13 +259,6 @@ fun EventEditorSheet(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "日程只保存在本机，不同步到教务系统；开着「课前提醒」时，日程会按同样的提前量响铃。",
-                fontSize = 12.sp,
-                color = colors.onSurfaceVariant
-            )
-
             Spacer(Modifier.height(18.dp))
 
             // ── 底部按钮 ──

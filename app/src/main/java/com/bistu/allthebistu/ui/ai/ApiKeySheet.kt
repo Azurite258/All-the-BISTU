@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,7 +68,7 @@ import kotlinx.coroutines.launch
  * 这里刻意**不做成登录页那种全屏页**：用户一年可能只进来改一两次，
  * 抽屉改完就关，不打断他正在看的东西。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ApiKeySheet(
     initial: AiConfig,
@@ -113,21 +115,15 @@ fun ApiKeySheet(
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurface
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "AI 学习计划要用到它。密钥只存在这台手机上，App 只把课程名、时间、教室发给模型服务，" +
-                        "不会发送学号和姓名。",
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = colors.onSurfaceVariant
-            )
-
             Spacer(Modifier.height(18.dp))
 
             // ── 服务商 ──
             H2("服务商")
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 AiProviders.ALL.forEachIndexed { index, item ->
                     ProviderChip(
                         text = item.name,
@@ -144,13 +140,6 @@ fun ApiKeySheet(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = AiProviders.ALL.getOrNull(provider)?.note.orEmpty(),
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant.copy(alpha = 0.85f)
-            )
-
             Spacer(Modifier.height(22.dp))
 
             // ── 密钥 ──
@@ -187,13 +176,6 @@ fun ApiKeySheet(
                 fieldName = "接口地址",
                 keyboardType = KeyboardType.Uri
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "填接口根地址即可，App 会自动接上 /chat/completions",
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant.copy(alpha = 0.85f)
-            )
-
             Spacer(Modifier.height(22.dp))
 
             H2("模型")
@@ -207,6 +189,25 @@ fun ApiKeySheet(
                 },
                 fieldName = "模型"
             )
+            val quickModels = AiProviders.ALL.getOrNull(provider)?.models.orEmpty()
+            if (quickModels.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickModels.forEach { id ->
+                        ProviderChip(
+                            text = id,
+                            selected = model == id,
+                            onClick = {
+                                model = id
+                                testResult = null
+                            }
+                        )
+                    }
+                }
+            }
 
             Spacer(Modifier.height(18.dp))
 

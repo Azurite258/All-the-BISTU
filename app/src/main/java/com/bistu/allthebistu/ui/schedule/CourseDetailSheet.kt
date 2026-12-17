@@ -644,6 +644,7 @@ private fun CourseEditSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = metrics.pagePadding)
                 .padding(top = 4.dp, bottom = 24.dp)
         ) {
@@ -760,6 +761,7 @@ private fun CourseCloneSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = metrics.pagePadding)
                 .padding(top = 4.dp, bottom = 24.dp)
         ) {

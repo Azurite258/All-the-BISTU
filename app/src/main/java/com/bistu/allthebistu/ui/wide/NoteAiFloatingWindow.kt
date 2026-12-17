@@ -77,14 +77,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
-private const val NOTE_FLOAT_SYSTEM_PROMPT =
-    "你是课堂笔记学习助手，擅长结合学生圈选或上传的板书、习题与手写笔记图片解答问题，回答简明清晰。"
-
-private val NOTE_AI_SUGGESTIONS = listOf(
-    "帮我整理这页要点",
-    "解释刚才推导的公式",
-    "出两道同类练习题"
-)
+private val NOTE_AI_SUGGESTIONS = emptyList<String>()
 
 /** 笔记页 AI 面板的三种展示形态 */
 internal enum class NoteAiMode {
@@ -164,11 +157,7 @@ internal class NoteAiSessionController(
         val rawText = (overrideText ?: inputText).trim()
         if (rawText.isEmpty() && allAttachments.isEmpty()) return
 
-        val finalText = when {
-            rawText.isNotEmpty() -> rawText
-            isInstant || allAttachments.any { it.isLasso } -> "请解释圈出的内容"
-            else -> "请解释图片中的内容"
-        }
+        val finalText = rawText
 
         inputText = ""
         pendingAttachments = emptyList()
@@ -180,18 +169,6 @@ internal class NoteAiSessionController(
         )
         val afterUser = messages + userMsg
         messages = afterUser
-
-        val visionModel = settings.visionModel.trim()
-        if (allAttachments.isNotEmpty() && visionModel.isEmpty()) {
-            val failed = afterUser + AiChatMessage(
-                role = AiChatMessage.ROLE_ASSISTANT,
-                content = "",
-                error = "未配置视觉模型，请到 我的 → AI 与接口 填写"
-            )
-            messages = failed
-            scope.launch { store.save(failed) }
-            return
-        }
 
         if (!settings.hasAiKey) {
             val failed = afterUser + AiChatMessage(
@@ -210,28 +187,18 @@ internal class NoteAiSessionController(
             try {
                 store.save(afterUser)
                 val trimmed = AiChatHistoryTrimmer.trim(afterUser)
-                val hasImagesInContext = trimmed.any { it.hasImage }
-                val effectiveMessages = if (hasImagesInContext && visionModel.isEmpty()) {
-                    trimmed.map { it.withoutImages() }
-                } else {
-                    trimmed
-                }
-                val modelOverride = if (hasImagesInContext && visionModel.isNotEmpty()) {
-                    visionModel
-                } else {
-                    null
-                }
 
                 val result = AiClient.chatMessages(
                     config = settings.aiConfig,
-                    messages = effectiveMessages,
-                    system = NOTE_FLOAT_SYSTEM_PROMPT,
-                    modelOverride = modelOverride
+                    messages = trimmed,
+                    system = null,
+                    modelOverride = null
                 )
                 val next = when (result) {
                     is AiResult.Ok -> afterUser + AiChatMessage(
                         role = AiChatMessage.ROLE_ASSISTANT,
-                        content = result.text
+                        content = result.text,
+                        reasoning = result.reasoning.takeIf { it.isNotBlank() }
                     )
                     is AiResult.Err -> {
                         val errText = if (result.detail.isNotBlank()) {
@@ -435,7 +402,7 @@ internal fun NoteAiFloatingWindow(
                         pendingAttachments = session.pendingAttachments,
                         onRemoveAttachment = { session.removeAttachment(it) },
                         onRedrawLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
-                        onRequestInstantLasso = { onRequestLasso(LassoRequestMode.INSTANT_ASK) },
+                        onRequestInstantLasso = null,
                         onRequestAttachLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
                         onLaunchCamera = imagePickers.launchCamera,
                         onLaunchGallery = imagePickers.launchGallery
@@ -464,7 +431,7 @@ internal fun NoteAiDockedPanel(
     val t = rememberWideTokens()
     val density = LocalDensity.current
     val undockThresholdPx = with(density) { 56.dp.toPx() }
-    val modelLabel = settings.visionModel.trim().ifEmpty {
+    val modelLabel = settings.aiModel.ifBlank {
         settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }
     }
 
@@ -568,7 +535,7 @@ internal fun NoteAiDockedPanel(
                 pendingAttachments = session.pendingAttachments,
                 onRemoveAttachment = { session.removeAttachment(it) },
                 onRedrawLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
-                onRequestInstantLasso = { onRequestLasso(LassoRequestMode.INSTANT_ASK) },
+                onRequestInstantLasso = null,
                 onRequestAttachLasso = { onRequestLasso(LassoRequestMode.ATTACH_ONLY) },
                 onLaunchCamera = imagePickers.launchCamera,
                 onLaunchGallery = imagePickers.launchGallery

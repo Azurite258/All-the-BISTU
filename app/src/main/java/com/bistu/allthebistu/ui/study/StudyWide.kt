@@ -23,11 +23,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +48,13 @@ import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.Course
 import com.bistu.allthebistu.data.ExamArrangement
 import com.bistu.allthebistu.data.StudyReport
+import com.bistu.allthebistu.data.ai.AiClient
+import com.bistu.allthebistu.data.ai.AiConfig
+import com.bistu.allthebistu.data.ai.AiResult
+import com.bistu.allthebistu.data.ai.PlanDraft
+import com.bistu.allthebistu.data.ai.StudyPlanner
+import com.bistu.allthebistu.ui.wide.WideProgress
+import kotlinx.coroutines.launch
 import com.bistu.allthebistu.data.chaoxing.ChaoxingWork
 import com.bistu.allthebistu.data.chaoxing.SyncReport
 import com.bistu.allthebistu.data.event.EventTag
@@ -90,10 +102,17 @@ internal fun StudyWideScreen(
     onSync: () -> Unit = {},
     onEventClick: (UserEvent) -> Unit = {},
     onAddEvent: () -> Unit = {},
+    chaoxingLoggedIn: Boolean = false,
+    onOpenChaoxing: () -> Unit = {},
+    onReloginChaoxing: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+    aiConfig: AiConfig = AiConfig(),
+    onSavePlan: (List<PlanDraft>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
     val context = LocalContext.current
+    var showReport by remember { mutableStateOf(false) }
     val unread = chaoxing?.unreadNotices
     val creditsText = report?.let {
         "${trimNumber(it.creditsEarned)}/${trimNumber(it.creditsRequired)}"
@@ -161,17 +180,17 @@ internal fun StudyWideScreen(
                         .height(28.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(t.accentSoft)
-                        .clickable {
-                            val msg = report?.let {
-                                "已修 ${trimNumber(it.creditsEarned)} / ${trimNumber(it.creditsRequired)} 学分"
-                            } ?: "学业报告还没同步，点 ↻ 同步 拉取一次"
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        }
+                        .clickable { showReport = true }
                         .padding(horizontal = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("学业报告 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = t.accentText)
                 }
+                WideChip(
+                    text = if (chaoxingLoggedIn) "超星重登" else "超星登录",
+                    onClick = if (chaoxingLoggedIn) onReloginChaoxing else onOpenChaoxing,
+                    height = 28.dp
+                )
                 WideChip(text = "↻ 同步", onClick = onSync, height = 28.dp)
             }
         }
@@ -199,9 +218,64 @@ internal fun StudyWideScreen(
                 onEventClick = onEventClick,
                 onAddEvent = onAddEvent,
                 onOpenAiPlan = onOpenAiPlan,
+                todoItems = buildList {
+                    chaoxing?.pendingWorks.orEmpty().take(5).forEach { add(it.title) }
+                    exams.filter { it.hasTime && it.startAt > System.currentTimeMillis() }
+                        .take(3).forEach { add(it.courseName) }
+                },
+                aiConfig = aiConfig,
+                onOpenAiSettings = onOpenAiSettings,
+                onSavePlan = onSavePlan,
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
+    }
+
+    if (showReport) {
+        val rpt = report
+        AlertDialog(
+            onDismissRequest = { showReport = false },
+            title = { Text("学业报告") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (rpt == null) {
+                        Text("学业报告还没同步，点顶部「↻ 同步」拉取一次。", fontSize = 13.sp)
+                    } else {
+                        Text(
+                            "已修 ${trimNumber(rpt.creditsEarned)} / ${trimNumber(rpt.creditsRequired)} 学分",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        WideProgress(fraction = rpt.earnedProgress)
+                        Text(
+                            "已选 ${trimNumber(rpt.creditsSelection)} 学分" +
+                                if (rpt.fetchedAt > 0L) " · 更新于 " +
+                                    SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(rpt.fetchedAt))
+                                else "",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (rpt.categories.isNotEmpty()) {
+                            WideHairline()
+                            rpt.categories.forEach { c ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(c.name, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    Text(
+                                        "${trimNumber(c.earned)} / ${trimNumber(c.required)}",
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReport = false }) { Text("知道了") } }
+        )
     }
 }
 
@@ -407,9 +481,60 @@ private fun StudyRightCard(
     onEventClick: (UserEvent) -> Unit,
     onAddEvent: () -> Unit,
     onOpenAiPlan: () -> Unit,
+    todoItems: List<String>,
+    aiConfig: AiConfig,
+    onOpenAiSettings: () -> Unit,
+    onSavePlan: (List<PlanDraft>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var aiLoading by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
+    var aiDrafts by remember { mutableStateOf<List<PlanDraft>>(emptyList()) }
+    var aiSelected by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    fun generateAi() {
+        if (aiLoading) return
+        if (!aiConfig.configured) {
+            aiError = "未配置 API Key，去「我的 → AI 与接口」填写后再试"
+            return
+        }
+        if (todoItems.isEmpty()) {
+            aiError = "暂时没有待办作业或考试可以排计划"
+            return
+        }
+        aiLoading = true
+        aiError = null
+        scope.launch {
+            val now = System.currentTimeMillis()
+            val quarter = 15 * 60_000L
+            val startAt = (((now + 5 * 60_000L) + quarter - 1) / quarter) * quarter
+            val result = AiClient.chat(
+                config = aiConfig,
+                system = StudyPlanner.shortSystemPrompt(),
+                user = StudyPlanner.shortUserPrompt(todoItems.joinToString("、"), startAt, 60, ""),
+                maxTokens = 900
+            )
+            when (result) {
+                is AiResult.Err -> {
+                    aiError = result.message
+                    aiDrafts = emptyList()
+                }
+                is AiResult.Ok -> {
+                    val parsed = StudyPlanner.parse(result.text, now).take(3)
+                    if (parsed.isEmpty()) {
+                        aiError = "AI 没有返回可用的计划条目，请重试"
+                    } else {
+                        aiDrafts = parsed
+                        aiSelected = parsed.indices.toSet()
+                    }
+                }
+            }
+            aiLoading = false
+        }
+    }
     Column(
         modifier = modifier
             .wideCard(t)
@@ -480,34 +605,134 @@ private fun StudyRightCard(
 
         WideHairline(Modifier.padding(top = 4.dp, bottom = 12.dp))
 
-        // ── AI 计划建议区（在同一张右卡内，不再是独立的入口卡） ──
+        // ── AI 计划建议区：真实调用 AI 生成建议，可勾选后写入今日日程 ──
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("AI 计划建议", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = t.textPrimary)
-            Spacer(Modifier.width(6.dp))
-            Text("本机触发 · 可自配模型", fontSize = 11.5.sp, color = t.textMuted)
             Spacer(Modifier.weight(1f))
-            WideChip("配置", onClick = onOpenAiPlan, height = 24.dp)
+            WideChip("配置", onClick = onOpenAiSettings, height = 24.dp)
         }
         Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            AiInfoRow("生成 AI 学习计划", "根据待办任务和考试安排自动排时间", t = t)
-            AiInfoRow("写入前先预览", "每一条建议都可以在计划页里勾选", t = t)
-            AiInfoRow("密钥只存本机", "不上传到第三方服务器", t = t)
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (aiDrafts.isEmpty()) {
+                val hint = aiError ?: when {
+                    !aiConfig.configured -> "配置 API Key 后可一键生成学习计划建议"
+                    todoItems.isEmpty() -> "今天没有待办作业或考试"
+                    else -> "点下方「生成建议」让 AI 安排今天的学习时段"
+                }
+                Text(
+                    text = hint,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = if (aiError != null) MaterialTheme.colorScheme.error else t.textMuted,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+                if (!aiConfig.configured) {
+                    WideChip("去配置", onClick = onOpenAiSettings, height = 26.dp)
+                }
+            } else {
+                aiDrafts.forEachIndexed { idx, draft ->
+                    val checked = idx in aiSelected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                aiSelected = if (checked) aiSelected - idx else aiSelected + idx
+                            }
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (checked) t.accent else Color.Transparent)
+                                .border(1.5.dp, if (checked) t.accent else t.textMuted, RoundedCornerShape(5.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (checked) Text("✓", fontSize = 12.sp, color = t.onAccent)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                draft.title,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = t.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(draft.startAt))} · ${draft.durationMinutes} 分钟",
+                                fontSize = 11.sp,
+                                color = t.textMuted
+                            )
+                        }
+                    }
+                }
+                aiError?.let {
+                    Text(it, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(t.accent)
-                .clickable { onOpenAiPlan() },
-            contentAlignment = Alignment.Center
-        ) {
-            Text("打开 AI 学习计划", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = t.onAccent)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (aiDrafts.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (aiSelected.isEmpty()) t.pill else t.accent)
+                        .clickable(enabled = aiSelected.isNotEmpty()) {
+                            val picked = aiDrafts.filterIndexed { idx, _ -> idx in aiSelected }
+                            onSavePlan(picked)
+                            Toast.makeText(context, "已写入 ${picked.size} 项日程", Toast.LENGTH_SHORT).show()
+                            aiDrafts = emptyList()
+                            aiSelected = emptySet()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "写入已选 ${aiSelected.size} 项到日程",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (aiSelected.isEmpty()) t.textMuted else t.onAccent
+                    )
+                }
+                WideChip(
+                    text = if (aiLoading) "生成中…" else "重新生成",
+                    onClick = { generateAi() },
+                    height = 34.dp,
+                    enabled = !aiLoading
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (aiLoading || !aiConfig.configured) t.pill else t.accent)
+                        .clickable(enabled = !aiLoading) {
+                            if (aiConfig.configured) generateAi() else onOpenAiSettings()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (aiLoading) "生成中…" else if (aiConfig.configured) "生成建议" else "去配置 AI",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (aiLoading || !aiConfig.configured) t.textMuted else t.onAccent
+                    )
+                }
+                WideChip("打开 AI 计划", onClick = onOpenAiPlan, height = 34.dp)
+            }
         }
     }
 }

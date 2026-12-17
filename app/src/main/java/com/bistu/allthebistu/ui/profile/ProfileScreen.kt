@@ -131,6 +131,7 @@ fun ProfileScreen(
     onThemeModeChange: (Int) -> Unit,
     onColorSchemeChange: (Int) -> Unit,
     onFontLevelChange: (Int) -> Unit,
+    onAiChatSidebarChange: (Boolean) -> Unit = {},
     onNicknameChange: (String) -> Unit,
     onWallpaperScrimChange: (Int) -> Unit,
     /** 当前生效的桌面图标（以系统 alias 状态为准，由 MainActivity 读） */
@@ -148,8 +149,8 @@ fun ProfileScreen(
     onLogout: () -> Unit,
     /** 打开 API Key 设置抽屉（学习页那张 AI 卡片的「去设置」也走这里） */
     onOpenAiSettings: () -> Unit = {},
-    /** 设置视觉模型（仅平板宽屏「我的 → AI 与接口」使用） */
-    onVisionModelChange: (String) -> Unit = {},
+    /** 打开超星学习通登录/重登（仅平板宽屏「我的 → 账号与同步」使用） */
+    onOpenChaoxing: () -> Unit = {},
     /** 打开课程提醒设置：手机端入口在课表顶栏，宽屏「课表与提醒」分类里也要有 */
     onOpenReminders: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -231,12 +232,13 @@ fun ProfileScreen(
             onThemeModeChange = onThemeModeChange,
             onColorSchemeChange = onColorSchemeChange,
             onFontLevelChange = onFontLevelChange,
+            onAiChatSidebarChange = onAiChatSidebarChange,
             onWallpaperScrimChange = onWallpaperScrimChange,
             onOpenAccount = { showAccountSheet = true },
             onLogin = onLogin,
             onLogout = { showLogoutConfirm = true },
             onOpenAiSettings = onOpenAiSettings,
-            onVisionModelChange = onVisionModelChange,
+            onOpenChaoxing = onOpenChaoxing,
             onOpenReminders = onOpenReminders,
             onExport = { showExportConfirm = true },
             onAbout = { showAbout = true },
@@ -618,6 +620,7 @@ private fun AccountSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = LocalUiMetrics.current.pagePadding)
                 .padding(bottom = 28.dp)
         ) {

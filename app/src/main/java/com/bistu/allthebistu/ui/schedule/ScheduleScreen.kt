@@ -256,6 +256,36 @@ private fun ScheduleContent(
             renderDetail = { course -> renderCourseDetail(course) },
             modifier = modifier
         )
+        errorDetail?.let { err ->
+            AlertDialog(
+                onDismissRequest = { errorDetail = null },
+                title = { Text("同步失败") },
+                text = {
+                    Column {
+                        Text(LoadErrorText.describe(err), fontSize = 14.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = LoadErrorText.detail(err),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        errorDetail = null
+                        if (LoadErrorText.needsRelogin(err)) onOpenLogin() else onRefresh()
+                    }) {
+                        Text(if (LoadErrorText.needsRelogin(err)) "重新登录" else "重试")
+                    }
+                },
+                dismissButton = if (LoadErrorText.needsRelogin(err)) {
+                    { TextButton(onClick = { errorDetail = null }) { Text("稍后") } }
+                } else {
+                    { TextButton(onClick = { errorDetail = null }) { Text("关闭") } }
+                }
+            )
+        }
         return
     }
 

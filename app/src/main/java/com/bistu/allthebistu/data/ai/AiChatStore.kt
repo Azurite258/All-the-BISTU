@@ -28,7 +28,9 @@ data class AiChatMessage(
     val createdAt: Long = System.currentTimeMillis(),
     val error: String? = null,
     val imageBase64: String? = null,
-    val imagePaths: List<String> = emptyList()
+    val imagePaths: List<String> = emptyList(),
+    /** 思考模型返回的推理过程（reasoning_content），老数据没有该字段时为 null */
+    val reasoning: String? = null
 ) {
     val isUser: Boolean get() = role == ROLE_USER
     val hasImage: Boolean get() = imagePaths.isNotEmpty() || !imageBase64.isNullOrBlank()

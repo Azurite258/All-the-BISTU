@@ -60,6 +60,10 @@ data class AppSettings(
     val aiModel: String = com.bistu.allthebistu.data.ai.AiConfig.DEFAULT_MODEL,
     /** 视觉模型名（用于平板笔记「圈画提问」，默认空字符串） */
     val visionModel: String = "",
+    /** 视觉模型独立的接口根地址；空字符串 = 沿用文本模型的 aiBaseUrl */
+    val visionBaseUrl: String = "",
+    /** 视觉模型独立的 API Key；空字符串 = 沿用文本模型的 aiApiKey */
+    val visionApiKey: String = "",
     /** 平板笔记「手指书写」开关：默认关闭（仅手写笔可落墨，手指只滚页） */
     val noteFingerDrawEnabled: Boolean = false,
     /**
@@ -68,7 +72,9 @@ data class AppSettings(
      * 和「要学什么」区别开：那是**这一次**的内容，每次生成都要重填；
      * 这条是**长期**的，存下来以后每次自动带上，用户不用反复描述自己。
      */
-    val aiStudyNote: String = ""
+    val aiStudyNote: String = "",
+    /** 平板 AI 提问页的会话列表形态：false = 悬浮居中弹窗（默认），true = 左侧整列侧栏 */
+    val aiChatSidebarEnabled: Boolean = false
 ) {
     /**
      * 当前生效的课程配色。
@@ -91,6 +97,30 @@ data class AppSettings(
             apiKey = aiApiKey,
             baseUrl = aiBaseUrl,
             model = aiModel
+        )
+
+    /** 视觉模型是否已配置（模型名非空即视为可请求；地址/Key 可沿用文本配置） */
+    val hasVisionModel: Boolean get() = visionModel.isNotBlank()
+
+    /** 生效的视觉接口地址：独立地址优先，空则沿用文本模型地址 */
+    val effectiveVisionBaseUrl: String
+        get() = com.bistu.allthebistu.data.ai.AiConfig.sanitizeBaseUrl(
+            visionBaseUrl.ifBlank { aiBaseUrl }
+        )
+
+    /** 生效的视觉 API Key：独立 Key 优先，空则沿用文本模型 Key */
+    val effectiveVisionApiKey: String
+        get() = visionApiKey.ifBlank { aiApiKey }
+
+    /** 视觉模型是否可用：模型名 + 生效 Key 都有值 */
+    val hasVisionKey: Boolean get() = hasVisionModel && effectiveVisionApiKey.isNotBlank()
+
+    /** 视觉模型完整配置（用于圈画提问 / 图片上传） */
+    val visionConfig: com.bistu.allthebistu.data.ai.AiConfig
+        get() = com.bistu.allthebistu.data.ai.AiConfig(
+            apiKey = effectiveVisionApiKey,
+            baseUrl = effectiveVisionBaseUrl,
+            model = visionModel
         )
 }
 
@@ -212,10 +242,13 @@ class SettingsStore(private val context: Context) {
         val AI_BASE_URL = stringPreferencesKey("ai_base_url")
         val AI_MODEL = stringPreferencesKey("ai_model")
         val VISION_MODEL = stringPreferencesKey("vision_model")
+        val VISION_BASE_URL = stringPreferencesKey("vision_base_url")
+        val VISION_API_KEY = stringPreferencesKey("vision_api_key")
         val NOTE_FINGER_DRAW = booleanPreferencesKey("note_finger_draw_enabled")
 
         /** 用户的长期学习偏好（自由文本），每次生成计划都会拼进提示词 */
         val AI_STUDY_NOTE = stringPreferencesKey("ai_study_note")
+        val AI_CHAT_SIDEBAR = booleanPreferencesKey("ai_chat_sidebar_enabled")
     }
 
     /** 读取设置流 */
@@ -240,8 +273,11 @@ class SettingsStore(private val context: Context) {
             aiBaseUrl = prefs[Keys.AI_BASE_URL] ?: com.bistu.allthebistu.data.ai.AiConfig.DEFAULT_BASE_URL,
             aiModel = prefs[Keys.AI_MODEL] ?: com.bistu.allthebistu.data.ai.AiConfig.DEFAULT_MODEL,
             visionModel = prefs[Keys.VISION_MODEL].orEmpty(),
+            visionBaseUrl = prefs[Keys.VISION_BASE_URL].orEmpty(),
+            visionApiKey = prefs[Keys.VISION_API_KEY].orEmpty(),
             noteFingerDrawEnabled = prefs[Keys.NOTE_FINGER_DRAW] ?: false,
-            aiStudyNote = prefs[Keys.AI_STUDY_NOTE].orEmpty()
+            aiStudyNote = prefs[Keys.AI_STUDY_NOTE].orEmpty(),
+            aiChatSidebarEnabled = prefs[Keys.AI_CHAT_SIDEBAR] ?: false
         )
     }
 
@@ -363,6 +399,23 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /**
+     * 保存独立的视觉模型配置（模型名 + 可选接口地址 / API Key）。
+     * 地址和 Key 留空 = 沿用文本模型的配置，键会被移除；模型名留空则清除视觉模型。
+     */
+    suspend fun setVisionConfig(apiKey: String, baseUrl: String, model: String) {
+        val key = apiKey.trim().take(160)
+        val name = model.trim().take(80)
+        val url = baseUrl.trim().let {
+            if (it.isEmpty()) "" else com.bistu.allthebistu.data.ai.AiConfig.sanitizeBaseUrl(it).take(160)
+        }
+        context.dataStore.edit {
+            if (name.isEmpty()) it.remove(Keys.VISION_MODEL) else it[Keys.VISION_MODEL] = name
+            if (key.isEmpty()) it.remove(Keys.VISION_API_KEY) else it[Keys.VISION_API_KEY] = key
+            if (url.isEmpty()) it.remove(Keys.VISION_BASE_URL) else it[Keys.VISION_BASE_URL] = url
+        }
+    }
+
     /** 开关平板笔记「手指书写」（默认关闭，仅笔书写） */
     suspend fun setNoteFingerDrawEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.NOTE_FINGER_DRAW] = enabled }
@@ -380,6 +433,11 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit {
             if (text.isEmpty()) it.remove(Keys.AI_STUDY_NOTE) else it[Keys.AI_STUDY_NOTE] = text
         }
+    }
+
+    /** 切换平板 AI 提问页会话列表形态（false = 悬浮弹窗，true = 左侧栏） */
+    suspend fun setAiChatSidebarEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AI_CHAT_SIDEBAR] = enabled }
     }
 
     /**

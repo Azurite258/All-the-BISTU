@@ -372,24 +372,7 @@ private fun ScheduleGridBody(
                         }
                     }
 
-                    // 发丝网格线：竖线 6 条 + 每条节次一行横线。
-                    // 设计稿里网格是靠这两组极细的线撑出结构的，没有线就只剩一堆
-                    // 浮在空中的课程块，看不出「第几节 × 星期几」。
-                    val gridLineColor = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.22f else 0.16f)
-                    Canvas(
-                        modifier = Modifier.size(width = dayWidth * 7, height = PeriodRowHeight * maxSection)
-                    ) {
-                        val w = size.width
-                        val h = size.height
-                        for (i in 1..6) {
-                            val x = w * i / 7f
-                            drawLine(gridLineColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
-                        }
-                        for (j in 1 until maxSection) {
-                            val y = h * j / maxSection
-                            drawLine(gridLineColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-                        }
-                    }
+                    // 手机端课表保持原样：不画网格线（网格线只在平板宽屏 WideSchedule 里用）
 
                     // 课程块
                     coursesInWeek.forEach { course ->

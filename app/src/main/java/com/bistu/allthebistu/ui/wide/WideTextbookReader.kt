@@ -1,7 +1,10 @@
 package com.bistu.allthebistu.ui.wide
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,6 +88,8 @@ internal fun WideTextbookReader(
     )
     var jumpOpen by remember { mutableStateOf(false) }
     var jumpInput by remember { mutableStateOf("") }
+    var bookmarkOpen by remember { mutableStateOf(false) }
+    var bookmarks by remember { mutableStateOf(loadBookmarks(context, textbook.id)) }
 
     val firstPage = (listState.firstVisibleItemIndex * pagesPerRow + 1).coerceIn(1, safeTotal)
     val lastPageShown = (firstPage + pagesPerRow - 1).coerceIn(1, safeTotal)
@@ -237,13 +242,77 @@ internal fun WideTextbookReader(
                 }
             )
             WideChip(
-                text = "书签",
-                onClick = {
-                    onProgress((firstPage - 1).coerceIn(0, (book.pageCount - 1).coerceAtLeast(0)))
-                    Toast.makeText(context, "已记下：第 $firstPage 页", Toast.LENGTH_SHORT).show()
-                }
+                text = if (bookmarks.isEmpty()) "书签" else "书签 ${bookmarks.size}",
+                onClick = { bookmarkOpen = true }
             )
         }
+    }
+
+    if (bookmarkOpen) {
+        AlertDialog(
+            onDismissRequest = { bookmarkOpen = false },
+            title = { Text("书签") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WideChip(
+                        text = "＋ 收藏当前第 $firstPage 页",
+                        primary = true,
+                        onClick = {
+                            if (firstPage !in bookmarks) {
+                                bookmarks = (bookmarks + firstPage).sorted()
+                                saveBookmarks(context, textbook.id, bookmarks)
+                                Toast.makeText(context, "已加入书签：第 $firstPage 页", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "这一页已经在书签里了", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                    if (bookmarks.isEmpty()) {
+                        Text("还没有书签，点上面按钮收藏当前页。", fontSize = 12.5.sp, color = t.textMuted)
+                    } else {
+                        bookmarks.forEach { page ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val idx = (((page - 1) / pagesPerRow)
+                                            .coerceIn(0, itemCount - 1))
+                                        scope.launch { listState.scrollToItem(idx) }
+                                        bookmarkOpen = false
+                                    }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "第 $page 页",
+                                    fontSize = 13.5.sp,
+                                    modifier = Modifier.weight(1f),
+                                    color = t.textPrimary
+                                )
+                                Text(
+                                    text = "删除",
+                                    fontSize = 12.sp,
+                                    color = t.accentText,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            bookmarks = bookmarks.filterNot { it == page }
+                                            saveBookmarks(context, textbook.id, bookmarks)
+                                            Toast.makeText(context, "已删除第 $page 页书签", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { bookmarkOpen = false }) { Text("关闭") } }
+        )
     }
 
     if (jumpOpen) {
@@ -275,6 +344,22 @@ internal fun WideTextbookReader(
             }
         )
     }
+}
+
+private fun loadBookmarks(context: Context, bookId: String): List<Int> =
+    context.getSharedPreferences("reader_bookmarks", Context.MODE_PRIVATE)
+        .getString(bookId, "")
+        .orEmpty()
+        .split(',')
+        .mapNotNull { it.trim().toIntOrNull() }
+        .distinct()
+        .sorted()
+
+private fun saveBookmarks(context: Context, bookId: String, pages: List<Int>) {
+    context.getSharedPreferences("reader_bookmarks", Context.MODE_PRIVATE)
+        .edit()
+        .putString(bookId, pages.distinct().sorted().joinToString(","))
+        .apply()
 }
 
 @Composable

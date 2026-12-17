@@ -67,7 +67,10 @@ data class AiProvider(
     val name: String,
     val baseUrl: String,
     val model: String,
-    val note: String
+    val note: String,
+    val maxOutputTokens: Int = 393216,
+    /** 可一键切换的常用模型列表（空 = 不显示快捷选择，直接手填模型名） */
+    val models: List<String> = emptyList()
 )
 
 object AiProviders {
@@ -77,19 +80,47 @@ object AiProviders {
             name = "DeepSeek",
             baseUrl = AiConfig.DEFAULT_BASE_URL,
             model = AiConfig.DEFAULT_MODEL,
-            note = "国内直连，按量计费，一次问答约一分钱"
+            note = "国内直连，按量计费，一次问答约一分钱",
+            maxOutputTokens = 393216
         ),
         AiProvider(
-            name = "阿里百炼",
+            name = "OpenCode Go",
+            baseUrl = "https://opencode.ai/zen/go/v1",
+            model = "deepseek-v4.1-flash",
+            note = "OpenCode Go 订阅，可选模型或手动填写模型名",
+            maxOutputTokens = 384000,
+            models = listOf(
+                "deepseek-v4.1-flash",
+                "deepseek-v4.1-flash-fast",
+                "deepseek-v4-pro",
+                "glm-5.4",
+                "glm-5.3",
+                "glm-5.3-flash",
+                "kimi-k3.1-pro",
+                "kimi-k3",
+                "mimo-v2.6-pro",
+                "mimo-v2.6-flash",
+                "minimax-m4",
+                "minimax-m3.1-flash",
+                "longcat-2.5",
+                "step-5",
+                "hy4"
+            )
+        ),
+        AiProvider(
+            name = "阿里千问",
             baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1",
             model = "qwen-plus",
-            note = "新用户有免费额度，模型可选 qwen-plus / qwen-turbo"
+            note = "阿里云百炼，新用户有免费额度，模型可选 qwen-plus / qwen-turbo",
+            maxOutputTokens = 32768,
+            models = listOf("qwen-plus", "qwen-turbo", "qwen-max", "qwen-long")
         ),
         AiProvider(
             name = "自定义",
             baseUrl = AiConfig.DEFAULT_BASE_URL,
             model = AiConfig.DEFAULT_MODEL,
-            note = "任何 OpenAI 兼容接口，地址填到 /v1 这一级"
+            note = "任何 OpenAI 兼容接口，地址填到 /v1 这一级",
+            maxOutputTokens = 393216
         )
     )
 
@@ -98,5 +129,11 @@ object AiProviders {
         val base = AiConfig.sanitizeBaseUrl(config.baseUrl)
         return ALL.indexOfFirst { it.baseUrl == base && it.model == config.model }
             .takeIf { it >= 0 } ?: (ALL.lastIndex)
+    }
+
+    /** 按接口地址选择单次输出上限，避免超过该服务商允许的 max_tokens */
+    fun maxOutputTokensFor(config: AiConfig): Int {
+        val base = AiConfig.sanitizeBaseUrl(config.baseUrl)
+        return ALL.firstOrNull { it.baseUrl == base }?.maxOutputTokens ?: 393216
     }
 }

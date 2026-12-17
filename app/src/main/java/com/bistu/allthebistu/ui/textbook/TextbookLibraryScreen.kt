@@ -247,14 +247,6 @@ fun TextbookLibraryScreen(
                         }
                     }
                 }
-                item(key = "hint") {
-                    Text(
-                        text = "长按某本书可以删除。教材只存在本机，不会上传。",
-                        fontSize = 11.sp,
-                        color = colors.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp)
-                    )
-                }
             }
         }
     }

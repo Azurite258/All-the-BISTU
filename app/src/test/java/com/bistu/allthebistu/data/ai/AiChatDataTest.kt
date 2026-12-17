@@ -55,15 +55,13 @@ class AiChatDataTest {
         // 纯文本消息 content 为字符串
         assertTrue(arr[1].jsonObject["content"] is JsonPrimitive)
         assertEquals("你好", arr[1].jsonObject["content"]?.jsonPrimitive?.content)
-        // 带图消息 content 为数组（text + image_url）
+        // 带图且空文本消息：不注入任何默认提示词，仅发 image_url
         val multiContent = arr[3].jsonObject["content"] as JsonArray
-        assertEquals(2, multiContent.size)
-        assertEquals("text", multiContent[0].jsonObject["type"]?.jsonPrimitive?.content)
-        assertEquals("请解释圈出的内容", multiContent[0].jsonObject["text"]?.jsonPrimitive?.content)
-        assertEquals("image_url", multiContent[1].jsonObject["type"]?.jsonPrimitive?.content)
+        assertEquals(1, multiContent.size)
+        assertEquals("image_url", multiContent[0].jsonObject["type"]?.jsonPrimitive?.content)
         assertEquals(
             "data:image/png;base64,iVBORw0KGgo=",
-            multiContent[1].jsonObject["image_url"]?.jsonObject?.get("url")?.jsonPrimitive?.content
+            multiContent[0].jsonObject["image_url"]?.jsonObject?.get("url")?.jsonPrimitive?.content
         )
     }
 
@@ -143,5 +141,59 @@ class AiChatDataTest {
         val loaded = store.load()
         assertEquals(1, loaded.size)
         assertEquals(listOf("/a/1.jpg", "/a/2.png"), loaded[0].imagePaths)
+    }
+
+    @Test
+    fun extractReply_parsesContentAndFinishReason() {
+        val body = """{"choices":[{"finish_reason":"length","message":{"content":"推导过程"}}]}"""
+        val parsed = AiClient.extractReply(body)
+        assertEquals("推导过程", parsed.content)
+        assertEquals("length", parsed.finishReason)
+    }
+
+    @Test
+    fun extractReply_parsesReasoningContent() {
+        val body = """{"choices":[{"finish_reason":"stop","message":{"content":"答案","reasoning_content":"先想一步，再想一步"}}]}"""
+        val parsed = AiClient.extractReply(body)
+        assertEquals("答案", parsed.content)
+        assertEquals("先想一步，再想一步", parsed.reasoning)
+    }
+
+    @Test
+    fun conversationIndex_handlesTitlesTouchAndDeleteCorrectly() {
+        val initial = listOf(
+            AiConversation(id = "c1", title = "新对话", updatedAt = 100L),
+            AiConversation(id = "c2", title = "高数答疑", updatedAt = 200L)
+        )
+        // 首次纯图消息命名为「图片对话」
+        val afterImg = AiConversationIndex.touch(initial, id = "c1", firstText = "", hasImages = true, now = 300L)
+        assertEquals("c1", afterImg.first().id)
+        assertEquals("图片对话", afterImg.first().title)
+
+        // 已有标题的会话不会被后续消息覆盖
+        val afterTouch2 = AiConversationIndex.touch(afterImg, id = "c2", firstText = "新问题", hasImages = false, now = 400L)
+        assertEquals("高数答疑", afterTouch2.first { it.id == "c2" }.title)
+
+        // 删除非当前会话时，保持当前会话不变
+        val (afterDeleteOther, active1) = AiConversationIndex.delete(afterTouch2, currentId = "c2", deleteId = "c1")
+        assertEquals(1, afterDeleteOther.size)
+        assertEquals("c2", active1)
+
+        // 删除最后一个会话时自动创建新对话
+        val (afterDeleteLast, active2) = AiConversationIndex.delete(
+            afterDeleteOther,
+            currentId = "c2",
+            deleteId = "c2",
+            newIdGenerator = { "fresh1" },
+            now = 500L
+        )
+        assertEquals(1, afterDeleteLast.size)
+        assertEquals("fresh1", active2)
+        assertEquals("新对话", afterDeleteLast.first().title)
+
+        // 序列化往返保持按更新时间倒序
+        val raw = AiConversationIndex.serialize(afterTouch2)
+        val restored = AiConversationIndex.parse(raw)
+        assertEquals(listOf("c2", "c1"), restored.map { it.id })
     }
 }
