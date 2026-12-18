@@ -596,13 +596,13 @@ internal fun ProfileWideScreen(
                                 )
                                 HyperKeyValueRow(
                                     title = "开源仓库",
-                                    value = "All_the_BISTU",
+                                    value = "All-the-BISTU",
                                     onClick = {
                                         runCatching {
                                             context.startActivity(
                                                 Intent(
                                                     Intent.ACTION_VIEW,
-                                                    Uri.parse("https://github.com/Azurite258/All_the_BISTU")
+                                                    Uri.parse("https://github.com/Azurite258/All-the-BISTU")
                                                 )
                                             )
                                         }.onFailure {

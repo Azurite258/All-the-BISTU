@@ -76,7 +76,7 @@ iOS端移植:LuoXS8889（测试中，测试版已上线）
 
 ## 安装
 
-到 [Releases](https://github.com/Azurite258/All_the_BISTU/releases) 下载最新的 APK 直接安装。
+到 [Releases](https://github.com/Azurite258/All-the-BISTU/releases) 下载最新的 APK 直接安装。
 
 - 需要 **Android 13 及以上**
 - Release 包用 Android Debug 证书签名（自用分发，不上架任何商店），因此可以覆盖安装历史版本
