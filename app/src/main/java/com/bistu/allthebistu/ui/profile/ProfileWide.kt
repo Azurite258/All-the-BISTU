@@ -136,6 +136,9 @@ internal fun ProfileWideScreen(
     onOpenReminders: () -> Unit,
     onExport: () -> Unit,
     onAbout: () -> Unit,
+    checkingUpdate: Boolean = false,
+    onCheckUpdate: () -> Unit = {},
+    onAutoUpdateCheckChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var section by remember { mutableStateOf(ProfileSection.OVERVIEW) }
@@ -244,7 +247,7 @@ internal fun ProfileWideScreen(
                     HyperNavRow(
                         item = ProfileSection.APPEARANCE,
                         selected = section == ProfileSection.APPEARANCE,
-                        trailingText = "iOS 液态玻璃",
+                        trailingText = "轻透磨砂",
                         onClick = { section = ProfileSection.APPEARANCE }
                     )
                 }
@@ -595,6 +598,22 @@ internal fun ProfileWideScreen(
                                     onClick = onAbout
                                 )
                                 HyperKeyValueRow(
+                                    title = "检查更新",
+                                    value = if (checkingUpdate) "正在检查…" else "GitHub Releases",
+                                    onClick = { if (!checkingUpdate) onCheckUpdate() }
+                                )
+                                WideSettingRow(
+                                    title = "启动时自动检查更新",
+                                    subtitle = if (settings.autoUpdateCheck) "每 24 小时静默检查一次正式版" else "已关闭"
+                                ) {
+                                    WideChip(
+                                        text = if (settings.autoUpdateCheck) "已开启" else "已关闭",
+                                        primary = settings.autoUpdateCheck,
+                                        height = 28.dp,
+                                        onClick = { onAutoUpdateCheckChange(!settings.autoUpdateCheck) }
+                                    )
+                                }
+                                HyperKeyValueRow(
                                     title = "开源仓库",
                                     value = "All-the-BISTU",
                                     onClick = {
@@ -758,7 +777,7 @@ private fun OverviewDetailContent(
         )
         HyperKeyValueRow(
             title = "界面风格",
-            value = "iOS 液态玻璃",
+            value = "轻透磨砂",
             onClick = onJumpAppearance
         )
         HyperKeyValueRow(

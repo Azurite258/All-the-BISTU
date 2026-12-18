@@ -121,7 +121,7 @@ internal fun StudyWideScreen(
             .padding(horizontal = 24.dp)
             .padding(top = 14.dp, bottom = 16.dp)
     ) {
-        // ── iPadOS 顶栏：大标题 + 周次 + 悬浮 Liquid Glass KPI 胶囊 ──
+        // ── iPadOS 顶栏：大标题 + 周次 + 悬浮轻透磨砂 KPI 胶囊 ──
         Row(
             modifier = Modifier.fillMaxWidth().height(50.dp),
             verticalAlignment = Alignment.CenterVertically

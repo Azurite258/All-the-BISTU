@@ -59,7 +59,7 @@ import com.bistu.allthebistu.ui.icons.MonoIcons
 import kotlinx.coroutines.delay
 
 /**
- * 平板宽屏（iOS 液态玻璃）统一动效体系。
+ * 平板宽屏（轻透磨砂）统一动效体系。
  *
  * 原则：
  * - 物理弹簧优先，曲线统一采用 Apple / HyperOS 常见的快起柔落曲线 `(0.22, 1, 0.36, 1)`

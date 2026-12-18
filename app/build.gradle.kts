@@ -23,8 +23,8 @@ android {
         applicationId = "com.bistu.allthebistu"
         minSdk = 33
         targetSdk = 37
-        versionCode = 69
-        versionName = "stable-0.25"
+        versionCode = 70
+        versionName = "stable-0.25-hotfix-1218"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

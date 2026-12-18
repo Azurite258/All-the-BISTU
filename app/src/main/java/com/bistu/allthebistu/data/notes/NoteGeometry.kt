@@ -223,3 +223,48 @@ class PageUndoRedoStack(private val maxDepth: Int = 50) {
         return next
     }
 }
+
+/**
+ * 笔记画布底部自动追加空白页的纯状态机（与 Compose 解耦，便于单测）。
+ *
+ * 规则：
+ * - 仅当用户已位于最后一页底部（[isAtLastPageBottom] == true）且继续向上拉动产生未消费越界量（[unconsumedPullUpPx] > 0）时累计；
+ * - 累计越界量达到 [thresholdPx] 时触发一次追加，并在本次手势结束（[onGestureEnd]）及冷却期（[cooldownMs]）内不再重复触发；
+ * - 处于中间页、或用户向下拉回时自动清零累计量，防止浏览已有页面时误追加。
+ */
+class NoteBottomAutoAppendTracker(
+    private val thresholdPx: Float = 84f,
+    private val cooldownMs: Long = 700L
+) {
+    private var accumulatedPx: Float = 0f
+    private var triggeredInGesture: Boolean = false
+    private var lastAppendAtMs: Long = Long.MIN_VALUE
+
+    fun onOverscroll(
+        unconsumedPullUpPx: Float,
+        isAtLastPageBottom: Boolean,
+        nowMs: Long
+    ): Boolean {
+        if (!isAtLastPageBottom || unconsumedPullUpPx <= 0f) {
+            accumulatedPx = 0f
+            return false
+        }
+        if (triggeredInGesture) return false
+        if (lastAppendAtMs != Long.MIN_VALUE && (nowMs - lastAppendAtMs) < cooldownMs) {
+            return false
+        }
+        accumulatedPx += unconsumedPullUpPx
+        if (accumulatedPx >= thresholdPx) {
+            accumulatedPx = 0f
+            triggeredInGesture = true
+            lastAppendAtMs = nowMs
+            return true
+        }
+        return false
+    }
+
+    fun onGestureEnd() {
+        accumulatedPx = 0f
+        triggeredInGesture = false
+    }
+}

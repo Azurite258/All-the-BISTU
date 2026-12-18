@@ -224,7 +224,7 @@ object CourseColors {
      * 两处特例都是方向稿里明确的：
      *  - Linear 的描边更实（`/ .2`），它整套就是靠细边框分层
      *  - iOS 的课块是**白边 + 内高光**（`rgba(255,255,255,.55)`），
-     *    这是液态玻璃「有厚度」的线索，换成同色相暗边会立刻变回普通卡片
+     *    这是轻透磨砂「有厚度」的线索，换成同色相暗边会立刻变回普通卡片
      */
     fun styleBorderColor(index: Int, tone: CourseTone, style: Int): Color = when (style) {
         // 玻璃白边只对浅色课块成立：深色课块上几乎没有意义，留 5% 只为勾勒边缘

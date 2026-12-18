@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 液态玻璃（Liquid Glass）表面。
+ * 轻透磨砂（Glassmorphism）表面。
  *
  * ## 为什么是「画」出来的，不是「模糊」出来的
  *

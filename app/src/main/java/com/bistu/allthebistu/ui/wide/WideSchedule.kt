@@ -411,7 +411,7 @@ internal fun WideCourseBlock(
         bg = t.pill
         fg = t.textMuted
     } else {
-        // 宽屏统一按 iOS 液态玻璃色板渲染
+        // 宽屏统一按轻透磨砂色板渲染
         val l = when (colorIndex.coerceIn(0, 5)) {
             0 -> 0.88f; 1 -> 0.87f; 2 -> 0.88f; 3 -> 0.90f; 4 -> 0.90f; else -> 0.90f
         }

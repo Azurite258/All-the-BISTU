@@ -173,7 +173,7 @@ fun ReminderSettingsSheet(
     AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        // 必须是**不透明**底色。iOS 液态玻璃风格里 surface 是半透明白，
+        // 必须是**不透明**底色。轻透磨砂风格里 surface 是半透明白，
         // 直接拿它当底色会让整个弹窗透出下面的课表，字压在课程块上完全没法看。
         // opaqueSurface 会把它和页面底色合成成实色。
         containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),

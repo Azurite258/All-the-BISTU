@@ -197,7 +197,7 @@ fun FloatingBottomBar(
                     // 底栏与卡片的材质从此不会各自漂移。
                     Modifier.styleCard(shape = barShape)
                 } else {
-                    // 扁平：不透明实心胶囊 + 发丝描边。就是液态玻璃之前的做法
+                    // 扁平：不透明实心胶囊 + 发丝描边。就是轻透磨砂之前的做法
                     Modifier
                         .shadow(
                             elevation = 14.dp,

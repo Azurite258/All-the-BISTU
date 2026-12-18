@@ -264,7 +264,7 @@ internal fun rememberNoteAiSession(): NoteAiSessionController {
 internal val NOTE_DOCKED_PANEL_WIDTH = 312.dp
 
 /**
- * Apple Liquid Glass 半透明 AI 浮窗：
+ * 轻透磨砂半透明 AI 浮窗：
  * - 圆角 26dp、顶部拖拽胶囊 + 极简无堆砌头部
  * - 向左拖至距左边缘 <= 36dp 触发预览光晕槽，松手丝滑停靠分屏
  */
@@ -699,7 +699,7 @@ internal fun LassoCaptureOverlay(
             }
         }
 
-        // 顶部极简 Liquid Glass 提示胶囊
+        // 顶部极简轻透磨砂提示胶囊
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)

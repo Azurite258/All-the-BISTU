@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
@@ -74,7 +75,11 @@ data class AppSettings(
      */
     val aiStudyNote: String = "",
     /** 平板 AI 提问页的会话列表形态：false = 悬浮居中弹窗（默认），true = 左侧整列侧栏 */
-    val aiChatSidebarEnabled: Boolean = false
+    val aiChatSidebarEnabled: Boolean = false,
+    /** 启动时低频（24 小时内最多一次）静默检查 GitHub Releases 正式版更新 */
+    val autoUpdateCheck: Boolean = true,
+    /** 上次自动检查更新的时间戳（毫秒） */
+    val lastUpdateCheckAt: Long = 0L
 ) {
     /**
      * 当前生效的课程配色。
@@ -249,6 +254,8 @@ class SettingsStore(private val context: Context) {
         /** 用户的长期学习偏好（自由文本），每次生成计划都会拼进提示词 */
         val AI_STUDY_NOTE = stringPreferencesKey("ai_study_note")
         val AI_CHAT_SIDEBAR = booleanPreferencesKey("ai_chat_sidebar_enabled")
+        val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check_enabled")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
     }
 
     /** 读取设置流 */
@@ -277,7 +284,9 @@ class SettingsStore(private val context: Context) {
             visionApiKey = prefs[Keys.VISION_API_KEY].orEmpty(),
             noteFingerDrawEnabled = prefs[Keys.NOTE_FINGER_DRAW] ?: false,
             aiStudyNote = prefs[Keys.AI_STUDY_NOTE].orEmpty(),
-            aiChatSidebarEnabled = prefs[Keys.AI_CHAT_SIDEBAR] ?: false
+            aiChatSidebarEnabled = prefs[Keys.AI_CHAT_SIDEBAR] ?: false,
+            autoUpdateCheck = prefs[Keys.AUTO_UPDATE_CHECK] ?: true,
+            lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT] ?: 0L
         )
     }
 
@@ -438,6 +447,16 @@ class SettingsStore(private val context: Context) {
     /** 切换平板 AI 提问页会话列表形态（false = 悬浮弹窗，true = 左侧栏） */
     suspend fun setAiChatSidebarEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AI_CHAT_SIDEBAR] = enabled }
+    }
+
+    /** 开关启动时自动检查更新 */
+    suspend fun setAutoUpdateCheck(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_UPDATE_CHECK] = enabled }
+    }
+
+    /** 记录上次自动检查更新的时间戳（用于 24 小时节流） */
+    suspend fun markUpdateChecked(nowMs: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = nowMs }
     }
 
     /**

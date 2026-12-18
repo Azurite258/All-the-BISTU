@@ -91,7 +91,7 @@ fun AdaptiveSheet(
         return
     }
 
-    // 平板：右侧悬浮液态玻璃面板，带平滑淡入 + 弹簧侧滑入场动效。
+    // 平板：右侧悬浮轻透磨砂面板，带平滑淡入 + 弹簧侧滑入场动效。
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(

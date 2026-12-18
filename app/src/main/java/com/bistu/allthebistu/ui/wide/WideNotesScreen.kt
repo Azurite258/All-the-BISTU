@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -86,14 +87,20 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bistu.allthebistu.data.notes.NoteBottomAutoAppendTracker
 import com.bistu.allthebistu.data.notes.NoteDefaults
 import com.bistu.allthebistu.data.notes.NoteGeometry
 import com.bistu.allthebistu.data.notes.NotePage
@@ -605,12 +612,61 @@ private fun NotebookDetailView(
         mutatePage(page.id, recordHistory = false) { next }
     }
 
-    fun addPage() {
+    fun addPage(autoAppend: Boolean = false) {
         val newPage = NotePage(id = NoteStore.newId())
         val updated = notebook.pages + newPage
         notebook = notebook.copy(pages = updated, updatedAt = System.currentTimeMillis())
         dirtyVersion++
-        scope.launch { listState.animateScrollToItem(updated.lastIndex) }
+        if (autoAppend) {
+            Toast.makeText(context, "已自动添加第 ${updated.size} 页", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                withFrameNanos { }
+                listState.animateScrollBy(140f)
+            }
+        } else {
+            scope.launch { listState.animateScrollToItem(updated.lastIndex) }
+        }
+    }
+
+    val density = LocalDensity.current
+    val autoAppendTracker = remember(density) {
+        NoteBottomAutoAppendTracker(
+            thresholdPx = with(density) { 56.dp.toPx() },
+            cooldownMs = 700L
+        )
+    }
+    fun isAtLastPageBottom(): Boolean {
+        val info = listState.layoutInfo
+        if (info.totalItemsCount <= 0) return false
+        val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return false
+        return lastVisible.index >= notebook.pages.lastIndex && !listState.canScrollForward
+    }
+    val bottomAutoAppendNestedScroll = remember(autoAppendTracker) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    val pullUpPx = (-available.y).coerceAtLeast(0f)
+                    if (autoAppendTracker.onOverscroll(
+                            unconsumedPullUpPx = pullUpPx,
+                            isAtLastPageBottom = isAtLastPageBottom(),
+                            nowMs = System.currentTimeMillis()
+                        )
+                    ) {
+                        addPage(autoAppend = true)
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                autoAppendTracker.onGestureEnd()
+                return Velocity.Zero
+            }
+        }
     }
 
     fun deleteCurrentPage() {
@@ -709,11 +765,13 @@ private fun NotebookDetailView(
                         }
                         .background(t.noteCanvasBg)
                 ) {
-                    // 连续全铺书写页列（顶留极简安全空隙避开悬浮胶囊）
+                    // 连续全铺书写页列（顶留极简安全空隙避开悬浮胶囊；最后一页底部继续上滑自动追加空白页）
                     LazyColumn(
                         state = listState,
                         userScrollEnabled = true,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(bottomAutoAppendNestedScroll),
                         contentPadding = PaddingValues(top = 68.dp, bottom = 48.dp)
                     ) {
                         itemsIndexed(notebook.pages, key = { _, page -> page.id }) { index, page ->
@@ -730,8 +788,23 @@ private fun NotebookDetailView(
                                         if (active && showPenPopover) showPenPopover = false
                                     },
                                     onTwoFingerScroll = { deltaY ->
-                                        listState.dispatchRawDelta(-deltaY)
+                                        val requested = -deltaY
+                                        val consumed = listState.dispatchRawDelta(requested)
+                                        val unconsumedPullUp = (requested - consumed).coerceAtLeast(0f)
+                                        if (unconsumedPullUp > 0f) {
+                                            if (autoAppendTracker.onOverscroll(
+                                                    unconsumedPullUpPx = unconsumedPullUp,
+                                                    isAtLastPageBottom = isAtLastPageBottom(),
+                                                    nowMs = System.currentTimeMillis()
+                                                )
+                                            ) {
+                                                addPage(autoAppend = true)
+                                            }
+                                        } else if (deltaY > 2f) {
+                                            autoAppendTracker.onGestureEnd()
+                                        }
                                     },
+                                    onTwoFingerScrollEnd = { autoAppendTracker.onGestureEnd() },
                                     onCommitStroke = { stroke ->
                                         mutatePage(page.id, recordHistory = true) { it + stroke }
                                     },
@@ -769,7 +842,7 @@ private fun NotebookDetailView(
                     }
                 }
 
-                // ── 顶部悬浮 Liquid Glass 分组胶囊工具栏（严格对标 apple-ref.jpg 右上角）──
+                // ── 顶部悬浮轻透磨砂分组胶囊工具栏（严格对标 apple-ref.jpg 右上角）──
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -825,7 +898,7 @@ private fun NotebookDetailView(
 
                         Spacer(Modifier.weight(1f))
 
-                        // 中组：核心书写共享 Liquid Glass 胶囊（笔 / 橡皮 / 撤销 / 重做）
+                        // 中组：核心书写共享轻透磨砂胶囊（笔 / 橡皮 / 撤销 / 重做）
                         AppleGlassGroup(height = 44.dp, horizontalPadding = 5.dp, spacing = 3.dp) {
                             // 笔按钮（底部 12×2.5dp 细微墨色胶囊指示，取代突兀圆点补丁）
                             Box(contentAlignment = Alignment.Center) {
@@ -1006,7 +1079,7 @@ private fun NotebookDetailView(
                         )
                     }
 
-                    // ── 点「笔」展开的悬浮 Liquid Glass 调色 + 细/中/粗小浮层（不常驻占位）──
+                    // ── 点「笔」展开的悬浮轻透磨砂调色 + 细/中/粗小浮层（不常驻占位）──
                     AnimatedVisibility(
                         visible = showPenPopover && !isWritingActive,
                         enter = if (motionEnabled) {
@@ -1128,7 +1201,7 @@ private fun NotebookDetailView(
             WideDockGhostPreview(width = NOTE_DOCKED_PANEL_WIDTH)
         }
 
-        // ── 半透明 Liquid Glass AI 浮窗 ──
+        // ── 半透明轻透磨砂 AI 浮窗 ──
         AnimatedVisibility(
             visible = aiMode == NoteAiMode.FLOATING && capturedScreen == null,
             enter = if (motionEnabled) {
@@ -1227,6 +1300,7 @@ private fun NoteFullBleedPageCanvas(
     penWidthNorm: Float,
     onWritingActiveChange: (Boolean) -> Unit,
     onTwoFingerScroll: (deltaY: Float) -> Unit,
+    onTwoFingerScrollEnd: () -> Unit,
     onCommitStroke: (NoteStroke) -> Unit,
     onCommitErase: (beforeStrokes: List<NoteStroke>, afterStrokes: List<NoteStroke>) -> Unit,
     modifier: Modifier = Modifier
@@ -1237,6 +1311,7 @@ private fun NoteFullBleedPageCanvas(
     val latestColor by rememberUpdatedState(penColorArgb)
     val latestWidth by rememberUpdatedState(penWidthNorm)
     val latestTwoFingerScroll by rememberUpdatedState(onTwoFingerScroll)
+    val latestTwoFingerScrollEnd by rememberUpdatedState(onTwoFingerScrollEnd)
     val latestWritingCb by rememberUpdatedState(onWritingActiveChange)
 
     var erasingIds by remember(page.id) { mutableStateOf<Set<String>>(emptySet()) }
@@ -1373,6 +1448,7 @@ private fun NoteFullBleedPageCanvas(
                             } else {
                                 clearWetInk()
                             }
+                            if (cancelledByMultiTouch) latestTwoFingerScrollEnd()
                         }
                     } else {
                         down.consume()
@@ -1433,6 +1509,7 @@ private fun NoteFullBleedPageCanvas(
                                 onCommitErase(beforeStrokes, remaining)
                             }
                             erasingIds = emptySet()
+                            if (cancelledByMultiTouch) latestTwoFingerScrollEnd()
                         }
                     }
                 }

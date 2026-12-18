@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.sp
  *
  *  - SHADOW：靠阴影分层（原版）
  *  - BORDER_ON_SURFACE2：描边 + 卡片用 surface-2（极简）
- *  - GLASS：描边 + 内高光（iOS 液态玻璃）
+ *  - GLASS：描边 + 内高光（轻透磨砂）
  */
 object CardStyle {
     const val SHADOW = 0
@@ -91,7 +91,7 @@ data class UiMetrics(
     val cardStyle: Int,
     /** 底栏选中块形态，见 [DockPill] */
     val dockPill: Int,
-    /** 底栏是否液态玻璃材质 */
+    /** 底栏是否轻透磨砂材质 */
     val dockGlass: Boolean,
     /** 页面背景是否铺彩色光晕（只有 iOS） */
     val glowBackdrop: Boolean,

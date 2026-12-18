@@ -125,7 +125,7 @@ class NoteDataTest {
     }
 
     @Test
-    fun wideTokens_alwaysUsesUnifiedLiquidGlassStyle() {
+    fun wideTokens_alwaysUsesUnifiedFrostedGlassStyle() {
         val iosLight = wideTokens(UiStyle.IOS, isDark = false)
         val minimalLight = wideTokens(UiStyle.MINIMAL, isDark = false)
         val origDark = wideTokens(UiStyle.ORIGINAL, isDark = true)
@@ -182,5 +182,27 @@ class NoteDataTest {
         assertTrue(store.delete(created.id))
         assertNull(store.load(created.id))
         assertTrue(store.listSummaries().isEmpty())
+    }
+
+    @Test
+    fun bottomAutoAppendTracker_triggersOncePerGestureOnlyAtLastPageBottom() {
+        val tracker = NoteBottomAutoAppendTracker(thresholdPx = 80f, cooldownMs = 500L)
+
+        // 中间页（不在最后一页底部）永不触发
+        assertFalse(tracker.onOverscroll(120f, isAtLastPageBottom = false, nowMs = 1000L))
+
+        // 最后一页底部累计不足阈值时不触发
+        assertFalse(tracker.onOverscroll(40f, isAtLastPageBottom = true, nowMs = 1050L))
+        // 达到阈值触发一次
+        assertTrue(tracker.onOverscroll(45f, isAtLastPageBottom = true, nowMs = 1100L))
+        // 同一手势内即使继续上拉也不重复追加
+        assertFalse(tracker.onOverscroll(120f, isAtLastPageBottom = true, nowMs = 1200L))
+
+        // 手势结束但仍在冷却期内，不触发
+        tracker.onGestureEnd()
+        assertFalse(tracker.onOverscroll(100f, isAtLastPageBottom = true, nowMs = 1400L))
+
+        // 冷却期过后的下一次手势正常触发
+        assertTrue(tracker.onOverscroll(90f, isAtLastPageBottom = true, nowMs = 1700L))
     }
 }

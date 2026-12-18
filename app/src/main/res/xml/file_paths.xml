@@ -7,4 +7,5 @@
 <paths>
     <cache-path name="diagnostics" path="diagnostics/" />
     <cache-path name="camera_captures" path="camera_captures/" />
+    <files-path name="updates" path="updates/" />
 </paths>

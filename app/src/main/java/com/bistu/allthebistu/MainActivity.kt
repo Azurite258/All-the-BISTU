@@ -513,6 +513,67 @@ private fun AppRoot(
     // 平板宽屏下实时同步状态栏文字浅/深色，杜绝「App 暗色但状态栏黑字」的反色冲突
     val view = LocalView.current
     val wideScreenNow = currentWindowWidthClass().isExpanded
+
+    // ── 应用内更新（GitHub Releases 正式版检查 + 24h 低频静默自动检查）──
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var pendingUpdateRelease by remember { mutableStateOf<com.bistu.allthebistu.data.update.UpdateRelease?>(null) }
+    var autoCheckDispatched by remember { mutableStateOf(false) }
+    val currentAppVersion = remember { com.bistu.allthebistu.data.update.AppUpdater.currentVersionInfo(context) }
+
+    fun runUpdateCheck(manual: Boolean) {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        scope.launch {
+            try {
+                val (vc, vn) = currentAppVersion
+                val result = com.bistu.allthebistu.data.update.AppUpdater.checkLatest(vc, vn)
+                if (result !is com.bistu.allthebistu.data.update.UpdateCheckResult.Error) {
+                    settingsStore.markUpdateChecked()
+                }
+                when (result) {
+                    is com.bistu.allthebistu.data.update.UpdateCheckResult.Available -> {
+                        pendingUpdateRelease = result.release
+                    }
+                    is com.bistu.allthebistu.data.update.UpdateCheckResult.UpToDate -> {
+                        if (manual) {
+                            toast(context, "当前已是最新版本（$vn）")
+                        }
+                    }
+                    is com.bistu.allthebistu.data.update.UpdateCheckResult.Error -> {
+                        if (manual) {
+                            val hint = if (result.detail.isNotBlank()) "${result.message}（${result.detail}）" else result.message
+                            toast(context, hint)
+                        }
+                    }
+                }
+            } finally {
+                checkingUpdate = false
+            }
+        }
+    }
+
+    LaunchedEffect(settings.autoUpdateCheck, settings.lastUpdateCheckAt) {
+        if (autoCheckDispatched) return@LaunchedEffect
+        val shouldRun = com.bistu.allthebistu.data.update.AppUpdateParser.shouldAutoCheck(
+            enabled = settings.autoUpdateCheck,
+            lastCheckedAtMs = settings.lastUpdateCheckAt,
+            nowMs = System.currentTimeMillis()
+        )
+        if (shouldRun) {
+            autoCheckDispatched = true
+            runUpdateCheck(manual = false)
+        }
+    }
+
+    pendingUpdateRelease?.let { release ->
+        com.bistu.allthebistu.ui.update.AppUpdateDialog(
+            release = release,
+            currentVersionName = currentAppVersion.second,
+            isExpanded = wideScreenNow,
+            onDismiss = { pendingUpdateRelease = null }
+        )
+    }
+
     SideEffect {
         if (wideScreenNow) {
             val window = (context as? android.app.Activity)?.window
@@ -838,7 +899,12 @@ private fun AppRoot(
                         awaitingChaoxingLogin = true
                         ChaoxingLoginActivity.start(context)
                     },
-                    onOpenReminders = { showReminderSheet = true }
+                    onOpenReminders = { showReminderSheet = true },
+                    checkingUpdate = checkingUpdate,
+                    onCheckUpdate = { runUpdateCheck(manual = true) },
+                    onAutoUpdateCheckChange = { enabled ->
+                        scope.launch { settingsStore.setAutoUpdateCheck(enabled) }
+                    }
                 )
             }
             }

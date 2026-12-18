@@ -107,7 +107,7 @@ fun SideNavRail(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(modifier = Modifier.width(60.dp)) {
-                // 选中滑块：液态玻璃微浮圆角滑块，弹簧跟随 activeIndex
+                // 选中滑块：轻透磨砂微浮圆角滑块，弹簧跟随 activeIndex
                 val sliderShape = RoundedCornerShape(t.railRadius)
                 Box(
                     modifier = Modifier

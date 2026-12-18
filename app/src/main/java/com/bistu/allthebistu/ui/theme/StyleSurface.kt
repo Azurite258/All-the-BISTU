@@ -85,7 +85,7 @@ fun Modifier.styleCard(
         )
         .then(if (m.usesBorder) Modifier.border(1.dp, borderColor, shape) else Modifier)
         .then(
-            // iOS 液态玻璃的「厚度」全靠这一条内高光：`inset 0 1px 0 rgba(255,255,255,.94)`。
+            // 轻透磨砂的「厚度」全靠这一条内高光：`inset 0 1px 0 rgba(255,255,255,.94)`。
             // 0.19-i 一度压到 0.55，玻璃立刻变得像塑料板，退回到 0.86/0.26。
             // 深色下仍然压暗，否则卡片四周会发光。
             if (m.cardStyle == CardStyle.GLASS) {
@@ -197,7 +197,7 @@ fun opaqueSurface(base: Color): Color {
  *
  * 所以现在：回到 0.20-b 的 [opaqueSurface]，透明度这件事彻底不谈。
  * 「通透感」不靠 alpha 撑 —— 靠三层：`styleCard` 里极淡的冷/暖线性渐变（平滑渐变不会成台阶）、
- * `glassEdge` 上沿高光 + 底沿反光、发丝描边。这三样才是液态玻璃的辨识点。
+ * `glassEdge` 上沿高光 + 底沿反光、发丝描边。这三样才是轻透磨砂的辨识点。
  *
  * 要改通透度，就改 `styleCard` 那层线性渐变的 alpha，**不要动这里的 alpha**。
  */
@@ -276,9 +276,9 @@ private fun defaultCardBorderColor(): Color =
     }
 
 /**
- * 页面背景的彩色光晕（目前只有 iOS 液态玻璃用）。
+ * 页面背景的彩色光晕（目前只有轻透磨砂用）。
  *
- * 液态玻璃的前提是**底下得有颜色可透**。只写半透明 + 模糊，透出来的是一片白，
+ * 轻透磨砂的前提是**底下得有颜色可透**。只写半透明 + 模糊，透出来的是一片白，
  * 看起来就是「白色卡片」，跟普通浅色主题没区别。所以这里铺三层径向色晕
  * （蓝 / 粉 / 绿），玻璃才有东西可以折射。
  *

@@ -153,6 +153,10 @@ fun ProfileScreen(
     onOpenChaoxing: () -> Unit = {},
     /** 打开课程提醒设置：手机端入口在课表顶栏，宽屏「课表与提醒」分类里也要有 */
     onOpenReminders: () -> Unit = {},
+    /** 手动检查 GitHub Releases 更新 */
+    checkingUpdate: Boolean = false,
+    onCheckUpdate: () -> Unit = {},
+    onAutoUpdateCheckChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -242,6 +246,9 @@ fun ProfileScreen(
             onOpenReminders = onOpenReminders,
             onExport = { showExportConfirm = true },
             onAbout = { showAbout = true },
+            checkingUpdate = checkingUpdate,
+            onCheckUpdate = onCheckUpdate,
+            onAutoUpdateCheckChange = onAutoUpdateCheckChange,
             modifier = modifier
         )
     } else {
@@ -297,6 +304,16 @@ fun ProfileScreen(
                 title = "关于与致谢",
                 trailing = versionName(context),
                 onClick = { showAbout = true }
+            )
+            ActionRow(
+                title = "检查更新",
+                trailing = if (checkingUpdate) "正在检查…" else "正式版",
+                onClick = { if (!checkingUpdate) onCheckUpdate() }
+            )
+            ActionRow(
+                title = "启动时自动检查更新",
+                trailing = if (settings.autoUpdateCheck) "已开启" else "已关闭",
+                onClick = { onAutoUpdateCheckChange(!settings.autoUpdateCheck) }
             )
             // 以前这里是一行灰掉的「AI 学习助手 · 后续开放」，点了没反应。
             // 现在 AI 学习计划已经能用了，这一行改成**密钥入口**：

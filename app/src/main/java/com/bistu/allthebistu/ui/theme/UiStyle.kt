@@ -34,7 +34,7 @@ object UiStyle {
     private const val LEGACY_MATERIAL3 = 4
     internal val retiredIds = listOf(LEGACY_HYPEROS, LEGACY_LINEAR, LEGACY_MATERIAL3)
 
-    /** iOS 液态玻璃：浅底 + 28dp 大圆角 + 蓝强调 + 悬浮胶囊底栏 */
+    /** iOS 液态玻璃（平板宽屏显示为轻透磨砂）：浅底 + 28dp 大圆角 + 蓝强调 + 悬浮胶囊底栏 */
     const val IOS = 5
 
     /**
@@ -279,7 +279,7 @@ internal val MinimalDark = darkColorScheme(
 )
 
 /**
- * iOS 液态玻璃。
+ * 轻透磨砂。
  *
  * `--accent` 是 #0A84FF，但**文字**必须用 `--accent-text` #0A63D8：
  * 前者压白只有 3.65:1，当按钮文字或图标都不合格。

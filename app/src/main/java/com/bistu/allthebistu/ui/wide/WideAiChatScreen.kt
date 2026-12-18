@@ -14,8 +14,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -265,7 +268,7 @@ internal fun rememberAiImagePickers(
  *
  * - 无外层大卡片框：深色纯黑 / 浅色分组灰直接承载阅读流
  * - 居中舒适阅读列（最大宽 780dp），用户中性右对齐圆角气泡，AI 无气泡纯文本
- * - 底部一条悬浮 Liquid Glass 毛玻璃输入胶囊
+ * - 底部一条悬浮轻透磨砂输入胶囊
  */
 @Composable
 fun WideAiChatScreen(
@@ -877,7 +880,7 @@ private fun AiConversationsDialog(
  *
  * - 无嵌套卡片、无红蓝大提示框
  * - 用户消息右对齐中性圆角气泡；AI 回答左对齐无气泡纯文本
- * - 底部一条悬浮 Liquid Glass 输入胶囊（圆形 + 菜单 / 无框输入 / 圆形上箭头发送）
+ * - 底部一条悬浮轻透磨砂输入胶囊（圆形 + 菜单 / 无框输入 / 圆形上箭头发送）
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -924,21 +927,73 @@ internal fun AiChatPanel(
         0
     }
 
-    LaunchedEffect(messages.size, sending) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val nearBottomThresholdPx = remember(density) { with(density) { 72.dp.toPx().toInt() } }
+    // 用户是否在列表底部附近：手动滑动离开底部后立即停止自动跟随，绝不拉回顶部或底部
+    var followBottom by remember { mutableStateOf(true) }
+    var lastUserMessageId by remember { mutableStateOf<String?>(null) }
+
+    fun currentIsNearBottom(): Boolean {
+        val info = listState.layoutInfo
+        val lastVisible = info.visibleItemsInfo.lastOrNull()
+        return AiChatScrollPolicy.isNearBottom(
+            lastVisibleItemIndex = lastVisible?.index ?: -1,
+            lastVisibleItemOffset = lastVisible?.offset ?: 0,
+            lastVisibleItemSize = lastVisible?.size ?: 0,
+            viewportEndOffset = info.viewportEndOffset,
+            totalItemsCount = info.totalItemsCount,
+            thresholdPx = nearBottomThresholdPx
+        )
+    }
+
+    suspend fun scrollToTrueBottom(animated: Boolean) {
         val total = messages.size + (if (sending && streamingMessageId == null) 1 else 0)
-        if (total > 0) {
-            listState.animateScrollToItem(total - 1)
+        if (total <= 0) return
+        val info = listState.layoutInfo
+        val lastVisible = info.visibleItemsInfo.lastOrNull()
+        if (lastVisible != null && lastVisible.index >= total - 1) {
+            val delta = (lastVisible.offset + lastVisible.size) - info.viewportEndOffset
+            if (delta > 0) {
+                if (animated) listState.animateScrollBy(delta.toFloat())
+                else listState.scrollBy(delta.toFloat())
+            }
+        } else {
+            // 直接定位到最后一项底部（避免 scrollToItem(idx, 0) 把长思维链拉回最顶端）
+            listState.scrollToItem(index = total - 1, scrollOffset = Int.MAX_VALUE / 2)
         }
     }
-    // 流式输出时若用户仍在底部附近，跟随最新增量；用户上翻查看前文时不打断
-    LaunchedEffect(streamingLength) {
-        if (streamingMessageId != null && streamingLength > 0 && messages.isNotEmpty()) {
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            val total = messages.size + (if (sending && streamingMessageId == null) 1 else 0)
-            if (info.totalItemsCount == 0 || lastVisible >= total - 2) {
-                listState.scrollToItem(messages.size - 1)
+
+    // 实时感知用户滚动：只要用户手动滑动，立即根据真实距底距离刷新 followBottom
+    LaunchedEffect(listState, nearBottomThresholdPx) {
+        snapshotFlow {
+            Triple(
+                listState.isScrollInProgress,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset
+            )
+        }.collect { (inProgress, _, _) ->
+            if (inProgress) {
+                followBottom = currentIsNearBottom()
             }
+        }
+    }
+
+    // 新消息到来或发送态变化：新发出用户消息时主动滚到底，其余仅在用户仍在底部附近时跟随
+    LaunchedEffect(messages.size, sending) {
+        val latestUser = messages.lastOrNull()?.takeIf { it.isUser }?.id
+        val isNewUserSend = latestUser != null && latestUser != lastUserMessageId
+        if (isNewUserSend) {
+            lastUserMessageId = latestUser
+            followBottom = true
+        }
+        if (followBottom) {
+            scrollToTrueBottom(animated = isNewUserSend)
+        }
+    }
+    // 流式输出时仅当用户仍在底部附近且未手动拖动，才向下追平增量，绝不跳回顶部
+    LaunchedEffect(streamingLength) {
+        if (streamingMessageId != null && streamingLength > 0 && followBottom && !listState.isScrollInProgress) {
+            scrollToTrueBottom(animated = false)
         }
     }
 
@@ -1115,7 +1170,7 @@ internal fun AiChatPanel(
             }
         }
 
-        // ── 底部悬浮 Liquid Glass 输入胶囊（严格对标 apple-ref.jpg）──
+        // ── 底部悬浮轻透磨砂输入胶囊（严格对标 apple-ref.jpg）──
         val hasMenuActions = onLaunchCamera != null || onLaunchGallery != null ||
             onRequestInstantLasso != null || onRequestAttachLasso != null
         val canSend = !sending && (inputText.isNotBlank() || pendingAttachments.isNotEmpty())
@@ -1228,7 +1283,7 @@ internal fun AiChatPanel(
                 }
             }
         } else {
-            // 笔记内 AI：DSH 风格扁平卡片（上行输入、下行左侧 + / 右侧发送），去掉旧 Liquid Glass 胶囊
+            // 笔记内 AI：DSH 风格扁平卡片（上行输入、下行左侧 + / 右侧发送），去掉旧毛玻璃胶囊
             val composerShape = RoundedCornerShape(22.dp)
             Column(
                 modifier = Modifier
@@ -2293,6 +2348,30 @@ private fun EffortSparkleSlider(
             size = Size(thumbW, thumbH),
             cornerRadius = CornerRadius(thumbRadius, thumbRadius)
         )
+    }
+}
+
+/**
+ * AI 聊天列表自动跟随滚动的纯判定逻辑（与 Compose 解耦，便于单测）。
+ *
+ * 只有当最后一条消息的「真正底部」距离视口底部不超过 [thresholdPx] 时才认为用户在底部附近；
+ * 当流式「深度思考」展开且高度超出视口时，用户上翻到思维链中间或顶部时 [distanceToBottom] > [thresholdPx]，
+ * 会立即返回 false，停止自动滚动。
+ */
+internal object AiChatScrollPolicy {
+    fun isNearBottom(
+        lastVisibleItemIndex: Int,
+        lastVisibleItemOffset: Int,
+        lastVisibleItemSize: Int,
+        viewportEndOffset: Int,
+        totalItemsCount: Int,
+        thresholdPx: Int
+    ): Boolean {
+        if (totalItemsCount <= 0) return true
+        if (lastVisibleItemIndex < totalItemsCount - 1) return false
+        val itemBottom = lastVisibleItemOffset + lastVisibleItemSize
+        val distanceToBottom = itemBottom - viewportEndOffset
+        return distanceToBottom <= thresholdPx
     }
 }
 

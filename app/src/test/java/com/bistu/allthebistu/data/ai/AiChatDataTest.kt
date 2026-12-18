@@ -245,4 +245,54 @@ class AiChatDataTest {
         val restored = AiConversationIndex.parse(raw)
         assertEquals(listOf("c2", "c1"), restored.map { it.id })
     }
+
+    @Test
+    fun aiChatScrollPolicy_stopsAutoFollowWhenReadingTallStreamingReasoning() {
+        // 空列表默认允许跟随
+        assertTrue(
+            com.bistu.allthebistu.ui.wide.AiChatScrollPolicy.isNearBottom(
+                lastVisibleItemIndex = -1,
+                lastVisibleItemOffset = 0,
+                lastVisibleItemSize = 0,
+                viewportEndOffset = 800,
+                totalItemsCount = 0,
+                thresholdPx = 100
+            )
+        )
+        // 最后一条消息（展开的 2000px 思维链）处于视口顶端/中段：itemBottom=2000, viewportEnd=800 → 距底 1200px > 100px → 绝不强拉
+        assertEquals(
+            false,
+            com.bistu.allthebistu.ui.wide.AiChatScrollPolicy.isNearBottom(
+                lastVisibleItemIndex = 2,
+                lastVisibleItemOffset = 0,
+                lastVisibleItemSize = 2000,
+                viewportEndOffset = 800,
+                totalItemsCount = 3,
+                thresholdPx = 100
+            )
+        )
+        // 用户划到思维链真正底部附近：offset=-1150, size=2000 → itemBottom=850, 距底 50px <= 100px → 恢复自动跟随
+        assertTrue(
+            com.bistu.allthebistu.ui.wide.AiChatScrollPolicy.isNearBottom(
+                lastVisibleItemIndex = 2,
+                lastVisibleItemOffset = -1150,
+                lastVisibleItemSize = 2000,
+                viewportEndOffset = 800,
+                totalItemsCount = 3,
+                thresholdPx = 100
+            )
+        )
+        // 后面还有未显示的更晚消息 → 不在底部
+        assertEquals(
+            false,
+            com.bistu.allthebistu.ui.wide.AiChatScrollPolicy.isNearBottom(
+                lastVisibleItemIndex = 1,
+                lastVisibleItemOffset = 200,
+                lastVisibleItemSize = 300,
+                viewportEndOffset = 800,
+                totalItemsCount = 3,
+                thresholdPx = 100
+            )
+        )
+    }
 }

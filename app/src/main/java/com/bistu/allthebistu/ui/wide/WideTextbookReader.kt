@@ -195,7 +195,7 @@ internal fun WideTextbookReader(
             }
         }
 
-        // ── 底部居中悬浮 Liquid Glass 胶囊工具栏 ──
+        // ── 底部居中悬浮轻透磨砂胶囊工具栏 ──
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

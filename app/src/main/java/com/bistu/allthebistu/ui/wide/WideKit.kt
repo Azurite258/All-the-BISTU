@@ -49,13 +49,13 @@ import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.glassEdge
 
 /**
- * 平板宽屏（Expanded，≥840dp）唯一 Apple / iPadOS Liquid Glass 设计令牌。
+ * 平板宽屏（Expanded，≥840dp）唯一轻透磨砂（Glassmorphism）设计令牌。
  *
  * 严格遵循 Apple HIG Materials 材质分层：
  * - **内容层（Content Layer）**：纯净系统分组底（浅 `#F2F2F7` / 深 `#000000`）+
  *   Inset Grouped 纯色面（浅 `#FFFFFF` / 深 `#1C1C1E`）+ 全铺画布（浅 `#FFFFFF` / 深 `#1C1C1E`）。
  *   内容层不用玻璃、不堆叠厚重描边。
- * - **控制层（Control / Chrome Layer）**：Liquid Glass 悬浮胶囊与圆形按钮（半透明玻璃渐变 +
+ * - **控制层（Control / Chrome Layer）**：轻透磨砂悬浮胶囊与圆形按钮（半透明玻璃渐变 +
  *   极细顶部镜面高光棱线 + 柔和环境影），用于工具栏、导航滑块、输入胶囊、浮窗与弹出浮层。
  * - **色彩与字阶**：中性黑白灰为主，系统强调蓝（`#007AFF` / `#0A84FF`）极度克制，数值全等宽 `tnum`。
  */
@@ -112,7 +112,7 @@ data class WideTokens(
 }
 
 /**
- * 宽屏唯一令牌工厂：无论历史 `settings.uiStyle` 存何值，宽屏始终输出 Apple / iPadOS Liquid Glass（浅 / 深）。
+ * 宽屏唯一令牌工厂：无论历史 `settings.uiStyle` 存何值，宽屏始终输出轻透磨砂（浅 / 深）。
  */
 @Suppress("UNUSED_PARAMETER")
 fun wideTokens(style: Int, isDark: Boolean): WideTokens = if (isDark) {
@@ -212,7 +212,7 @@ fun rememberWideTokens(isDark: Boolean = MaterialTheme.colorScheme.background.lu
 
 /**
  * 内容层纯净底色（iPadOS Content First）：
- * 去掉花哨的大面积彩斑光晕，让内容、字重、留白和悬浮 Liquid Glass 控件自然成为视觉主角。
+ * 去掉花哨的大面积彩斑光晕，让内容、字重、留白和悬浮轻透磨砂控件自然成为视觉主角。
  */
 @Composable
 fun WideBackdrop(modifier: Modifier = Modifier) {
@@ -253,7 +253,7 @@ fun Modifier.wideCard(
 }
 
 /**
- * **控制层（Liquid Glass）表面**：严格只用于悬浮工具胶囊、圆形控制钮、输入胶囊、浮窗与弹出菜单。
+ * **控制层（轻透磨砂）表面**：严格只用于悬浮工具胶囊、圆形控制钮、输入胶囊、浮窗与弹出菜单。
  *
  * 高性能 Compose 实现（不每帧大范围模糊，保证 60fps 流畅）：
  * 柔和环境影 → 垂直微高光半透明玻璃渐变 → 顶部 0.75dp 镜面高光棱线。
@@ -311,7 +311,7 @@ fun AppleGlassGroup(
 /**
  * Apple / iPadOS 圆形单色线条图标按钮。
  *
- * - `standaloneGlass = true`：独立悬浮 Liquid Glass 圆钮（如独立返回钮、圆形 AI 钮、圆形 + 钮）
+ * - `standaloneGlass = true`：独立悬浮轻透磨砂圆钮（如独立返回钮、圆形 AI 钮、圆形 + 钮）
  * - `standaloneGlass = false`：放进 [AppleGlassGroup] 内部，与同组按钮共享玻璃底面
  * - `prominent = true`：主行动突出态（浅色纯黑底白图标 / 深色纯白底黑图标，对标参考图发送钮）
  */
