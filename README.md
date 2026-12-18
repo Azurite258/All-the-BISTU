@@ -6,15 +6,10 @@
 
 ## 界面
 
-| 课表 | 课程详情 |
+| 课表 | 生活 |
 | :---: | :---: |
-| <img src="docs/screenshots/01-schedule.png" width="280" alt="课表"> | <img src="docs/screenshots/02-course-detail.png" width="280" alt="课程详情"> |
-| 周视图：节次 + 上下课时间、单双周、连堂课合并 | 点课程弹出详情，备注 / 编辑 / 复制 / 删除都只改本地 |
-
-| 生活 | 我的 |
-| :---: | :---: |
-| <img src="docs/screenshots/03-life.png" width="280" alt="生活"> | <img src="docs/screenshots/04-profile.png" width="280" alt="我的"> |
-| 一卡通当月消费与流水、图书馆空座、空教室查询 | 三套界面风格、配色、字体、壁纸，全部即时生效 |
+| <img src="docs/screenshots/01-schedule.png" width="280" alt="课表"> | <img src="docs/screenshots/03-life.png" width="280" alt="生活"> |
+| 周视图：节次 + 上下课时间、单双周、连堂课合并 | 一卡通当月消费与流水、图书馆空座、空教室查询 |
 
 > 手机端截图版本为 v0.20-c，平板端截图为 stable-0.25，后续版本可能略有不同，但肯定大差不差的啦~
 
@@ -22,10 +17,20 @@
 
 平板端是独立的一套 `ui/wide/` 视觉层：左侧 7 项导航（课表 / 学习 / 课本 / 生活 / 笔记 / AI 提问 / 我的），iOS 液态玻璃令牌与动效，宽屏学习、电子课本、生活、我的同步适配；平板笔记支持压感手写、橡皮即时预览、套索与按页撤销重做，还能圈画笔记内容作为附件直接问 AI。
 
-| 宽屏课表 | 平板笔记 | AI 提问 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/tablet-01-schedule.png" width="280" alt="宽屏课表"> | <img src="docs/screenshots/tablet-02-notes.png" width="280" alt="平板笔记：手写积分圈画问 AI"> | <img src="docs/screenshots/tablet-03-ai.png" width="280" alt="AI 提问"> |
-| 侧栏 7 项 + 本周概览：待交作业、近期考试与倒计时 | 手写积分后套索圈画成附件问 AI，正文与公式流式呈现 | 多会话 + 多服务商，模型与推理等级切换，流式思维链 + KaTeX |
+| 宽屏课表 |
+| :---: |
+| <img src="docs/screenshots/tablet-01-schedule.png" width="720" alt="宽屏课表"> |
+| 侧栏 7 项 + 本周概览：待交作业、近期考试与倒计时 |
+
+| 平板笔记 |
+| :---: |
+| <img src="docs/screenshots/tablet-02-notes.png" width="720" alt="平板笔记：手写积分圈画问 AI"> |
+| 手写积分后套索圈画成附件问 AI，正文与公式流式呈现 |
+
+| AI 提问 |
+| :---: |
+| <img src="docs/screenshots/tablet-03-ai.png" width="720" alt="AI 提问"> |
+| 多会话 + 多服务商，模型与推理等级切换，流式思维链 + KaTeX |
 
 ## 功能
 
