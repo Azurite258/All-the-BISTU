@@ -7,7 +7,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.bistu.allthebistu.data.prefs.ThemeMode
 
 /**
@@ -41,6 +43,25 @@ fun Study1Theme(
 
     val style = UiStyle.sanitize(uiStyle)
 
+    // 平板/桌面宽屏（≥600dp）：卡片对齐 ui/wide 的纯色扁平样式（18dp 圆角、无渐变高光/描边）；
+    // 手机 Compact（<600dp）保留原来的 iOS 玻璃渐变卡片不动。
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val baseMetrics = UiStyle.metrics(style)
+    val metrics = if (widthDp >= 600 && baseMetrics.cardStyle == CardStyle.GLASS) {
+        baseMetrics.copy(
+            cardRadius = 18.dp,
+            innerRadius = 12.dp,
+            courseRadius = 12.dp,
+            pagePadding = 24.dp,
+            cardPadding = 20.dp,
+            cardGap = 16.dp,
+            cardElevation = 0.dp,
+            cardStyle = CardStyle.SHADOW
+        )
+    } else {
+        baseMetrics
+    }
+
     val colorScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val context = LocalContext.current
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -50,7 +71,7 @@ fun Study1Theme(
 
     CompositionLocalProvider(
         LocalUiStyle provides style,
-        LocalUiMetrics provides UiStyle.metrics(style)
+        LocalUiMetrics provides metrics
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

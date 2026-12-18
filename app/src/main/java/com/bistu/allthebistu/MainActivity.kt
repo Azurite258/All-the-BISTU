@@ -158,9 +158,9 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 CompositionLocalProvider(LocalDensity provides appDensity) {
-                    // 平板 Expanded 档走 v3 宽屏背景（浅蓝底 + 新光晕），手机/中档仍用旧 StyleGlow
+                    // 平板/桌面档（Medium/Expanded，usesNavRail）走 WideBackdrop；手机 Compact 仍用旧 StyleGlow
                     val wideBackdrop =
-                        currentWindowWidthClass().isExpanded && !AppWallpaper.enabled
+                        currentWindowWidthClass().usesNavRail && !AppWallpaper.enabled
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         // 设了壁纸就把底色让出来，交给下面的 WallpaperBackdrop；
