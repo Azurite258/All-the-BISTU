@@ -1,8 +1,10 @@
 package com.bistu.allthebistu
 
 import androidx.compose.ui.text.font.FontWeight
+import com.bistu.allthebistu.ui.theme.isBrandFontFileName
 import com.bistu.allthebistu.ui.theme.isMiSansFileName
 import com.bistu.allthebistu.ui.theme.isVariableFontFileName
+import com.bistu.allthebistu.ui.theme.pickBrandFont
 import com.bistu.allthebistu.ui.theme.pickMiSansFonts
 import com.bistu.allthebistu.ui.theme.weightOfFontFileName
 import org.junit.Assert.assertEquals
@@ -176,5 +178,89 @@ class MiSansFontTest {
 
         assertEquals(weights.sorted(), weights)
         assertEquals(weights.distinct().size, weights.size)
+    }
+
+    // ── 多品牌系统字体探测（米 / OV / 荣耀 / 华为）──
+
+    @Test
+    fun `识别各品牌常见字体文件名`() {
+        listOf(
+            "MiSansVF.ttf",
+            "OPPOSans-Regular.ttf",
+            "OPPOSans4.0.ttf",
+            "OPPO_Sans-Medium.ttf",
+            "VivoSans-Regular.ttf",
+            "vivoSans-Bold.ttf",
+            "VivoSansVF.ttf",
+            "HonorSans-Regular.ttf",
+            "HONORSansCN-Medium.ttf",
+            "HarmonyOS_Sans_SC_Regular.ttf"
+        ).forEach { assertTrue(it, isBrandFontFileName(it)) }
+    }
+
+    @Test
+    fun `非字体文件与非品牌字体不会被当成品牌字体`() {
+        listOf(
+            "OPPOSans-Regular.xml",
+            "VivoSans-Bold",
+            "HonorSans-Regular.ttf.bak",
+            "Roboto-Regular.ttf",
+            "NotoSansCJK-Regular.ttc",
+            ""
+        ).forEach { assertFalse(it, isBrandFontFileName(it)) }
+    }
+
+    @Test
+    fun `按品牌挑出对应的系统字体`() {
+        val oppo = pickBrandFont(
+            listOf("Roboto-Regular.ttf", "OPPOSans-Regular.ttf", "OPPOSans-Bold.ttf")
+        )
+        assertEquals("OPPO Sans", oppo?.spec?.label)
+        assertEquals(listOf("OPPOSans-Regular.ttf", "OPPOSans-Bold.ttf"), oppo?.fileNames)
+
+        val vivo = pickBrandFont(
+            listOf("NotoSans.ttf", "VivoSans-Bold.ttf", "VivoSans-Regular.ttf")
+        )
+        assertEquals("vivo Sans", vivo?.spec?.label)
+
+        val honor = pickBrandFont(listOf("HonorSans-Medium.ttf", "HonorSans-Regular.ttf"))
+        assertEquals("Honor Sans", honor?.spec?.label)
+
+        val huawei = pickBrandFont(listOf("HarmonyOS_Sans_SC-Regular.ttf"))
+        assertEquals("HarmonyOS Sans", huawei?.spec?.label)
+
+        val xiaomi = pickBrandFont(listOf("MiSansVF.ttf"))
+        assertEquals("MiSans", xiaomi?.spec?.label)
+    }
+
+    @Test
+    fun `只有系统默认字体时返回空`() {
+        assertEquals(
+            null,
+            pickBrandFont(listOf("Roboto-Regular.ttf", "NotoSansCJK-Regular.ttc"))
+        )
+        assertEquals(null, pickBrandFont(emptyList()))
+    }
+
+    @Test
+    fun `多品牌候选时可变字体优先且保留静态备胎`() {
+        val picked = pickBrandFont(
+            listOf(
+                "VivoSans-Bold.ttf",
+                "VivoSansVF.ttf",
+                "VivoSans-Regular.ttf"
+            )
+        )
+        assertEquals("vivo Sans", picked?.spec?.label)
+        assertEquals("VivoSansVF.ttf", picked?.fileNames?.first())
+        assertTrue(picked?.fileNames?.contains("VivoSans-Regular.ttf") == true)
+        assertTrue(picked?.fileNames?.contains("VivoSans-Bold.ttf") == true)
+    }
+
+    @Test
+    fun `短后缀静态字重也能识别`() {
+        assertEquals(FontWeight.Normal, weightOfFontFileName("OPPOSans-R.ttf"))
+        assertEquals(FontWeight.Medium, weightOfFontFileName("OPPOSans-M.ttf"))
+        assertEquals(FontWeight.Bold, weightOfFontFileName("OPPOSans-B.ttf"))
     }
 }

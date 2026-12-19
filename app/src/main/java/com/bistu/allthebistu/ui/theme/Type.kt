@@ -14,7 +14,8 @@ import androidx.compose.ui.unit.sp
  * - 行高宽松（正文 1.5 倍行距）
  *
  * ── 字体族统一由 [AppFont.family] 决定 ──
- * 设备自带 MiSans（小米 / 红米 / POCO）时全局换成 MiSans，否则就是系统默认字体。
+ * 设备自带品牌字体（MiSans / OPPO Sans / vivo Sans / Honor Sans / HarmonyOS Sans）
+ * 时全局换成对应品牌字体，否则就是系统默认字体。
  * 这里**不要**再写死 `FontFamily.Default`：那会让 App 在小米机型上
  * 明明有 MiSans 却用 Roboto/Noto，标题的字形和字距跟系统其他 App 对不上。
  *

@@ -2041,8 +2041,9 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "字体：本应用使用了 MiSans 字体（© 小米科技有限责任公司，" +
-                        "依据《MiSans 字体知识产权许可协议》授权使用）。",
+                    text = "字体：在小米、OPPO、vivo、荣耀、华为等设备上优先使用系统自带的品牌字体" +
+                        "（MiSans / OPPO Sans / vivo Sans / Honor Sans / HarmonyOS Sans），" +
+                        "不可用时回退系统默认字体。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
