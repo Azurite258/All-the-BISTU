@@ -61,11 +61,27 @@ object UiStyle {
         else -> "原版"
     }
 
+    /**
+     * 按设备形态区分风格显示名：
+     * - 手机 Compact（isTablet == false）：保持「iOS 液态玻璃」
+     * - 平板竖屏 Medium / 横屏 Expanded（isTablet == true）：与实际纯底 + 扁平卡片一致，显示「轻透磨砂」
+     */
+    fun displayLabel(value: Int, isTablet: Boolean): String = when (sanitize(value)) {
+        IOS -> if (isTablet) "轻透磨砂" else "iOS 液态玻璃"
+        else -> label(value)
+    }
+
     /** 设置页里那句短说明，用户靠它区分风格，不靠名字 */
     fun tagline(value: Int): String = when (sanitize(value)) {
         MINIMAL -> "近白 · 单色 · 无阴影"
         IOS -> "半透明 · 悬浮胶囊"
         else -> "深色 · 蓝色强调"
+    }
+
+    /** 按设备形态区分风格副标题（平板竖/横屏为纯色底 + 扁平卡片，不再写玻璃/胶囊） */
+    fun displayTagline(value: Int, isTablet: Boolean): String = when (sanitize(value)) {
+        IOS -> if (isTablet) "纯净纯底 · 扁平卡片" else tagline(value)
+        else -> tagline(value)
     }
 
     /**

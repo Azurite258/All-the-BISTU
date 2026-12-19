@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -230,7 +231,7 @@ private fun NotesListView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(t.pageBg)
+            .background(widePageBackground())
             .windowInsetsPadding(WindowInsets.statusBars)
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -346,28 +347,36 @@ private fun NotebookSummaryCard(
             .widePressScale()
             .wideCard(t)
             .combinedClickable(onClick = onClick, onLongClick = onDelete)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        NotePageThumbnailPreview(
+            notebookId = summary.id,
+            updatedAt = summary.updatedAt,
+            strokes = summary.firstPageStrokes,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(132.dp)
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 极简竖色标 + 圆角微卡
+            // 极简竖色标
             Box(
                 modifier = Modifier
-                    .size(width = 6.dp, height = 42.dp)
+                    .size(width = 5.dp, height = 36.dp)
                     .clip(CircleShape)
                     .background(coverColor)
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = summary.title,
-                    fontSize = 16.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = t.textPrimary,
                     maxLines = 1,
@@ -376,7 +385,7 @@ private fun NotebookSummaryCard(
                 Text(
                     text = "${summary.pageCount} 页 · $timeLabel",
                     style = TextStyle(
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         color = t.textMuted,
                         fontFeatureSettings = "tnum"
                     ),
@@ -392,6 +401,140 @@ private fun NotebookSummaryCard(
                 tintOverride = t.textMuted,
                 onClick = onDelete
             )
+        }
+    }
+}
+
+/**
+ * 笔记本卡片首页缩略预览（仅用于平板宽屏列表页）：
+ * - 有笔迹时对首页笔迹按抽稀缓存轻量化渲染（遵循主题自适应墨色，按 A4 页面比例铺满缩略区宽度，
+ *   垂直方向围绕首页笔迹范围取景，避免左右大片留白）；
+ * - 无笔迹时显示简洁的空白纸面占位，避免卡片空洞或高耗时重绘。
+ */
+@Composable
+private fun NotePageThumbnailPreview(
+    notebookId: String,
+    updatedAt: Long,
+    strokes: List<NoteStroke>,
+    modifier: Modifier = Modifier
+) {
+    val t = rememberWideTokens()
+    val hasInk = remember(notebookId, updatedAt, strokes.size) {
+        NoteGeometry.hasPreviewInk(strokes)
+    }
+    val sampledStrokes = remember(notebookId, updatedAt, strokes.size) {
+        if (!hasInk) emptyList()
+        else strokes.take(120).mapNotNull { stroke ->
+            if (stroke.points.isEmpty()) null
+            else stroke.copy(points = NoteGeometry.thumbnailStrokePoints(stroke.points, maxPointsPerStroke = 48))
+        }
+    }
+    val shape = RoundedCornerShape(12.dp)
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(t.noteCanvasBg)
+            .border(0.5.dp, t.cardBorder, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!hasInk) {
+            // 简洁空白纸面占位：淡色横线提示 + 右下角轻量文字
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val lineColor = t.textMuted.copy(alpha = if (t.isDark) 0.14f else 0.16f)
+                val padX = size.width * 0.12f
+                for (i in 1..3) {
+                    val y = size.height * (0.26f * i)
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(padX, y),
+                        end = Offset(size.width - padX, y),
+                        strokeWidth = 1f
+                    )
+                }
+            }
+            Text(
+                text = "空白页",
+                fontSize = 11.5.sp,
+                color = t.textMuted.copy(alpha = 0.72f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // 按 A4 页面比例铺满缩略区宽度，垂直方向围绕首页笔迹范围取景，避免左右大片留白
+                val pad = 8f
+                val availW = (size.width - pad * 2f).coerceAtLeast(1f)
+                val availH = (size.height - pad * 2f).coerceAtLeast(1f)
+                val pageHeight = availW / NoteDefaults.A4_ASPECT_RATIO
+                val visibleFrac = (availH / pageHeight).coerceIn(0f, 1f)
+
+                var minY = 1f
+                var maxY = 0f
+                sampledStrokes.forEach { stroke ->
+                    stroke.points.forEach { point ->
+                        val y = point.y.coerceIn(0f, 1f)
+                        if (y < minY) minY = y
+                        if (y > maxY) maxY = y
+                    }
+                }
+                val topY = if (visibleFrac >= 1f) {
+                    0f
+                } else {
+                    val centerY = (minY + maxY) * 0.5f
+                    (centerY - visibleFrac * 0.5f).coerceIn(0f, 1f - visibleFrac)
+                }
+
+                fun mapPoint(point: NotePoint): Offset {
+                    val x = pad + point.x.coerceIn(0f, 1f) * availW
+                    val y = pad + (point.y.coerceIn(0f, 1f) - topY) * pageHeight
+                    return Offset(x, y)
+                }
+
+                clipRect(
+                    left = pad,
+                    top = pad,
+                    right = pad + availW,
+                    bottom = pad + availH
+                ) {
+                    val reusablePath = Path()
+                    sampledStrokes.forEach { stroke ->
+                        val pts = stroke.points
+                        val inkColor = Color(
+                            NoteGeometry.displayStrokeColorArgb(
+                                storedArgb = stroke.colorArgb,
+                                isDarkCanvas = t.isDark
+                            )
+                        )
+                        val strokePx = (stroke.widthNorm * availW).coerceIn(1.2f, 4.5f)
+                        if (pts.size == 1) {
+                            drawCircle(
+                                color = inkColor,
+                                radius = (strokePx * 0.6f).coerceAtLeast(1f),
+                                center = mapPoint(pts[0])
+                            )
+                        } else {
+                            reusablePath.reset()
+                            val start = mapPoint(pts[0])
+                            reusablePath.moveTo(start.x, start.y)
+                            for (i in 1 until pts.size) {
+                                val p = mapPoint(pts[i])
+                                reusablePath.lineTo(p.x, p.y)
+                            }
+                            drawPath(
+                                path = reusablePath,
+                                color = inkColor,
+                                style = Stroke(
+                                    width = strokePx,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -30,15 +30,15 @@ import com.bistu.allthebistu.ui.theme.CardSpec
 import com.bistu.allthebistu.ui.theme.cardPadding
 import com.bistu.allthebistu.ui.theme.styleCard
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 /**
  * 学习页上的「超星学习通」卡片。
  *
  * 这里**就是**超星的唯一入口，没有中间页：
- * 没登录 → 点一下直接进网页登录；登录过 → 点一下就地同步，
- * 同步结果（待交作业、剩余时间）直接长在这张卡上。
- *
- * 之前中间那页「诊断页」已经删掉了 —— 多了那一跳，用户还得再点一次才能登录，
- * 而诊断信息本来就是给我们排障用的，写进 AppLog 就够了。
+ * 没登录 → 点一下直接进网页登录；登录过 → 点一下进作业/考试清单，长按换号。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -58,11 +58,7 @@ fun ChaoxingEntryCard(
     val colors = MaterialTheme.colorScheme
     val pending = remember(report) { report?.pendingWorks.orEmpty() }
 
-    // ── 未登录：整张卡只有一行，点哪儿都是去登录 ──
-    //
-    // 以前是「标题行 + 副标题 + 查看全部」三层叠在一张卡里：未登录时那个入口点进去一片空白，
-    // 副标题还可能挂着上一次同步残留的进度（"正在同步 4/24…"），看着像坏了。
-    // 现在只有一行；「考试」是教务的数据，跟超星登不登录无关，单独留了个右手边的小入口。
+    // ── 未登录：清晰展示标题、说明与登录动作（去掉旧「测试中」标签） ──
     if (!loggedIn) {
         Row(
             modifier = modifier
@@ -72,45 +68,29 @@ fun ChaoxingEntryCard(
                 .cardPadding(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "超星学习通",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = "测试中",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.onPrimary,
-                modifier = Modifier
-                    .background(colors.primary.copy(alpha = 0.62f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            )
-            Spacer(Modifier.weight(1f))
-            // 教务考试的唯一入口，别因为超星没登录就把这条路掐了
-            Text(
-                text = "考试",
-                fontSize = 12.sp,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onOpenExams)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-            Spacer(Modifier.width(2.dp))
-            Text(
-                text = "点一下登录",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.primary
-            )
-            Spacer(Modifier.width(2.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "超星学习通",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "登录后同步课程作业与通知",
+                    fontSize = 11.5.sp,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             CardChevron(enabled = true)
         }
         return
     }
+
+    val statusMeta = remember(syncing, report) { chaoxingHeaderStatus(syncing, report) }
 
     Column(
         modifier = modifier
@@ -130,37 +110,39 @@ fun ChaoxingEntryCard(
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface
             )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = "测试中",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.onPrimary,
-                modifier = Modifier
-                    .background(colors.primary.copy(alpha = 0.62f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            )
             Spacer(Modifier.weight(1f))
-            // 表头不再放箭头：卡片底部那行「查看全部作业与考试 ›」已经是入口，
-            // 一张卡里两个箭头，亮度还不一样，看着像两套东西
+            if (statusMeta != null) {
+                Text(
+                    text = statusMeta.text,
+                    fontSize = 11.sp,
+                    fontWeight = if (statusMeta.isError) FontWeight.Medium else FontWeight.Normal,
+                    color = if (statusMeta.isError) colors.error else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        // 副标题只在「同步中 / 没数据 / 同步失败」时出现。
-        // 正常有数据时不写「待交 23 条 · 共 58 条」——下面列了哪几条、入口写了几条，
-        // 同一句话在一张卡里说三遍，用户看到的全是重复信息。
         val sub = subtitle(syncing, progress, report)
         if (sub != null) {
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = sub,
                 fontSize = CardSpec.metaSize,
-                color = if (report?.fatal != null && !syncing) colors.error else colors.onSurfaceVariant
+                color = if ((report?.fatal != null || report?.noticeError != null) && !syncing) {
+                    colors.error
+                } else {
+                    colors.onSurfaceVariant
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        // 待交作业直接列在这张卡上，最多 3 条（再多就不该塞在卡片里了）
-        if (!syncing && pending.isNotEmpty()) {
+        // 待交作业直接列在这张卡上，最多 3 条
+        if (!syncing && report?.fatal == null && pending.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
             pending.take(3).forEach { work ->
+                val isOverdue = work.dueAt != null && work.dueAt < System.currentTimeMillis()
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -178,18 +160,12 @@ fun ChaoxingEntryCard(
                         text = shortRemain(work.remainText),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = colors.primary
+                        color = if (isOverdue) colors.error else colors.primary
                     )
                 }
             }
         }
 
-        // 卡片上最多只能列 3 条，剩下的必须有个去处 —— 否则 20 条待交作业
-        // 在界面上等于不存在。这一行是整张卡里唯一能进清单页的入口。
-        //
-        // 2026-11-30 起这一行**常驻**（以前要求 report 非空且没 fatal 才显示）：
-        // 清单页的「考试」页签放的是**教务**的考试安排，跟超星登不登录没关系，
-        // 超星没同步过也得能进去看考试。
         if (!syncing) {
             Spacer(Modifier.height(8.dp))
             Row(
@@ -213,23 +189,38 @@ fun ChaoxingEntryCard(
     }
 }
 
-/**
- * 卡片副标题。
- *
- * 只有三种情况需要它：正在同步、从没同步过、上次同步整体失败。
- * 正常有数据时返回 null —— 条数不在这里重复（列表里有几条、入口写着「查看全部」），
- * 一张卡里把「待交 23 条 · 共 58 条」说三遍是纯噪音。
- */
+private data class ChaoxingStatusBadge(val text: String, val isError: Boolean)
+
+private fun chaoxingHeaderStatus(syncing: Boolean, report: SyncReport?): ChaoxingStatusBadge? = when {
+    syncing -> ChaoxingStatusBadge("同步中…", isError = false)
+    report == null -> null
+    report.fatal != null -> ChaoxingStatusBadge("同步失败", isError = true)
+    else -> {
+        val parts = buildList {
+            if (report.pendingCount > 0) add("待交 ${report.pendingCount}")
+            val unread = report.unreadNotices ?: 0
+            if (unread > 0) add("未读 $unread")
+            if (isEmpty()) add("暂无待交")
+            if (report.finishedAt > 0L) add(formatSyncClock(report.finishedAt))
+        }
+        ChaoxingStatusBadge(parts.joinToString(" · "), isError = false)
+    }
+}
+
 private fun subtitle(
     syncing: Boolean,
     progress: String,
     report: SyncReport?,
 ): String? = when {
-    syncing -> progress.ifBlank { "正在同步作业…" }
-    report == null -> "已登录 · 点一下同步作业"
+    syncing -> progress.ifBlank { "正在同步作业与通知…" }
+    report == null -> "已登录 · 点一下同步作业（长按换号）"
     report.fatal != null -> "同步没成功：${report.fatal}（点一下重新登录）"
+    report.noticeError != null -> "通知同步部分失败：${report.noticeError}"
     else -> null
 }
+
+private fun formatSyncClock(ts: Long): String =
+    SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(ts))
 
 /** "剩余90小时37分钟" → "90小时37分钟"，卡片上省两个字的宽度 */
 private fun shortRemain(raw: String): String = raw.removePrefix("剩余").trim()

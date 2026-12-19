@@ -34,7 +34,7 @@ object CardSpec {
     val metaSize = 11.5.sp
 
     /** 右侧箭头字号。比正文大一圈且加粗，远看也能看出「这条可以点」 */
-    val chevronSize = 20.sp
+    val chevronSize = 24.sp
 }
 
 /** 卡片正文内边距：统一 16 × 14 */
@@ -45,7 +45,7 @@ fun Modifier.cardPadding(): Modifier =
  * 卡片右侧的「›」。
  *
  * 三个硬要求：**贴最右**（调用方把它放在 Row 末尾，前面用 weight 吃掉剩余宽度）、
- * **尺寸统一**、**不能太细**（SemiBold，20sp）。
+ * **尺寸统一**、**不能太细**（Bold，24sp）。
  * 以前每张卡自己写 15/16sp、透明度 0.6/0.7 混着来，扫一眼就参差不齐。
  */
 @Composable
@@ -53,9 +53,9 @@ fun CardChevron(modifier: Modifier = Modifier, enabled: Boolean = true) {
     Text(
         text = "›",
         fontSize = CardSpec.chevronSize,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant
-            .copy(alpha = if (enabled) 0.62f else 0.28f),
+            .copy(alpha = if (enabled) 0.72f else 0.28f),
         modifier = modifier
     )
 }

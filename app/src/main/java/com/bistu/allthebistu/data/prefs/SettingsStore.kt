@@ -147,6 +147,13 @@ object ThemeMode {
     const val SYSTEM = 0
     const val LIGHT = 1
     const val DARK = 2
+
+    /**
+     * 解析实际生效的主题模式：平板（Medium/Expanded）未显式选择时默认深色，
+     * 手机 Compact 保持跟随系统；显式 LIGHT/DARK 始终尊重。
+     */
+    fun effective(mode: Int, isTablet: Boolean): Int =
+        if (isTablet && mode == SYSTEM) DARK else mode
 }
 
 object CourseColorScheme {

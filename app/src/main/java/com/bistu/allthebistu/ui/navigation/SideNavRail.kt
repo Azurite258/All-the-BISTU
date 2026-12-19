@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,7 +48,11 @@ import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.prefs.AvatarStore
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.icons.MonoIcons
+import com.bistu.allthebistu.ui.theme.liquidGlassCardBrush
+import com.bistu.allthebistu.ui.theme.liquidGlassEdge
+import com.bistu.allthebistu.ui.theme.liquidGlassSheen
 import com.bistu.allthebistu.ui.wide.WideMotion
+import com.bistu.allthebistu.ui.wide.wideBackdropShowsThrough
 import com.bistu.allthebistu.ui.wide.WideTokens
 import com.bistu.allthebistu.ui.wide.rememberWideMotionEnabled
 import com.bistu.allthebistu.ui.wide.rememberWideTokens
@@ -67,6 +72,8 @@ fun SideNavRail(
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
+    val showThrough = wideBackdropShowsThrough(t)
+    val lightGlassRail = showThrough && !t.isDark
     val isExpanded = currentWindowWidthClass().isExpanded
     // 「笔记」与「AI 提问」仅对平板宽屏（≥840dp Expanded）开放；Medium 过渡档维持原有 5 项
     val tabs = if (isExpanded) {
@@ -88,7 +95,22 @@ fun SideNavRail(
         modifier = modifier
             .width(76.dp)
             .fillMaxHeight()
-            .background(t.railBg)
+            .then(
+                when {
+                    !showThrough -> Modifier.background(t.railBg)
+                    t.isDark -> Modifier
+                    // 浅色渐变上给侧栏一层半透明磨砂玻璃承载，不再是裸透明空条
+                    else -> Modifier.background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xB8FFFFFF),
+                                Color(0x8AFFFFFF),
+                                Color(0x9EF3F7FF)
+                            )
+                        )
+                    )
+                }
+            )
     ) {
         // 极细 0.5dp 右分隔线，接近小米设置双栏的克制分隔
         Box(
@@ -96,7 +118,7 @@ fun SideNavRail(
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .width(0.5.dp)
-                .background(t.railBorder)
+                .background(if (lightGlassRail) Color(0x1C000000) else t.railBorder)
         )
         Column(
             modifier = Modifier
@@ -115,22 +137,40 @@ fun SideNavRail(
                         .width(60.dp)
                         .height(itemHeight)
                         .then(
-                            if (t.railIndShadow != Color.Transparent) {
-                                Modifier.shadow(
-                                    elevation = 3.dp,
-                                    shape = sliderShape,
-                                    clip = false,
-                                    ambientColor = t.railIndShadow,
-                                    spotColor = t.railIndShadow
-                                )
-                            } else Modifier
-                        )
-                        .clip(sliderShape)
-                        .background(t.railIndBg)
-                        .then(
-                            if (t.railIndBorder != Color.Transparent) {
-                                Modifier.border(0.6.dp, t.railIndBorder, sliderShape)
-                            } else Modifier
+                            if (lightGlassRail) {
+                                Modifier
+                                    .shadow(
+                                        elevation = 4.dp,
+                                        shape = sliderShape,
+                                        clip = false,
+                                        ambientColor = Color(0x338FB5FF),
+                                        spotColor = Color(0x33B4A8FF)
+                                    )
+                                    .clip(sliderShape)
+                                    .background(liquidGlassCardBrush(false))
+                                    .liquidGlassSheen(false)
+                                    .liquidGlassEdge(sliderShape, false)
+                            } else {
+                                Modifier
+                                    .then(
+                                        if (t.railIndShadow != Color.Transparent) {
+                                            Modifier.shadow(
+                                                elevation = 3.dp,
+                                                shape = sliderShape,
+                                                clip = false,
+                                                ambientColor = t.railIndShadow,
+                                                spotColor = t.railIndShadow
+                                            )
+                                        } else Modifier
+                                    )
+                                    .clip(sliderShape)
+                                    .background(t.railIndBg)
+                                    .then(
+                                        if (t.railIndBorder != Color.Transparent) {
+                                            Modifier.border(0.6.dp, t.railIndBorder, sliderShape)
+                                        } else Modifier
+                                    )
+                            }
                         )
                 )
                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap)) {
@@ -157,8 +197,14 @@ private fun RailItem(
     onClick: () -> Unit
 ) {
     val motionEnabled = rememberWideMotionEnabled()
+    val lightAccent = !t.isDark && wideBackdropShowsThrough(t)
     val contentColor by animateColorAsState(
-        targetValue = if (selected) t.railIndText else t.textMuted,
+        targetValue = when {
+            selected && lightAccent -> t.accent
+            selected -> t.railIndText
+            lightAccent -> Color(0xCC3C3C43)
+            else -> t.textMuted
+        },
         animationSpec = tween(160),
         label = "railItemColor"
     )
@@ -179,7 +225,12 @@ private fun RailItem(
     ) {
         Box(modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
             if (tab == MainTab.PROFILE) {
-                RailAvatar(tint = contentColor, selected = selected, ring = t.railIndText, fallbackBg = t.pill)
+                RailAvatar(
+                    tint = contentColor,
+                    selected = selected,
+                    ring = if (lightAccent) t.accent else t.railIndText,
+                    fallbackBg = t.pill
+                )
             } else {
                 Icon(
                     imageVector = tab.icon,

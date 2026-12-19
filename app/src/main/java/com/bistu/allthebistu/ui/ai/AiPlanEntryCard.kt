@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,28 +34,29 @@ fun AiPlanEntryCard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .styleCard()
             .clickable(onClick = onClick)
-            .cardPadding()
+            .cardPadding(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "AI 学习计划",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
-                modifier = Modifier.weight(1f)
+                color = colors.onSurface
             )
-            CardChevron()
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = "说清要学什么、有多少时间，帮你排一份计划",
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant
+            )
         }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = "说清要学什么、有多少时间，帮你排一份计划",
-            fontSize = 12.sp,
-            color = colors.onSurfaceVariant
-        )
+        Spacer(Modifier.width(8.dp))
+        CardChevron()
     }
 }

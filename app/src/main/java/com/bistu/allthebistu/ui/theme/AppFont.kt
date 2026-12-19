@@ -4,29 +4,28 @@ import android.graphics.Typeface
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.bistu.allthebistu.R
 import com.bistu.allthebistu.data.log.AppLog
 import java.io.File
 
 /**
- * 全局字体：设备**自带** MiSans 就用 MiSans，没有就一个字都不动，保持系统默认。
+ * 全局字体：优先使用设备自带的 MiSans（小米 / 红米 / POCO），没有就使用随包内置的
+ * MiSans 可变字体（`res/font/misans_vf.ttf`），最后才退回系统默认字体。
  *
- * 为什么是「设备自带」而不是把字体打进 APK：
- *  - MiSans 的授权允许随系统分发，但它不是开源自托管字体，塞进 APK 里再分发说不清楚；
- *  - 可变字体一档就十几 MB，为一个纯视觉偏好把包体积翻倍不划算；
- *  - 小米 / 红米 / POCO（HyperOS、MIUI 14 之后）系统里本来就有 MiSans，
- *    直接借系统那份即可，字形、字重、字距都和其他系统 App 完全一致。
+ * 内置字体来自小米官方发布的 MiSans，依据《MiSans 字体知识产权许可协议》使用：
+ *  - 免费商用、可嵌入软件，本应用在「关于」中注明使用了 MiSans 字体；
+ *  - 不得改编字体，不得单独再分发字体文件本身；随包附带了许可文本
+ *    `assets/misans_license.txt`。
  *
- * 所以这里只做「探测 + 借用」，探测不到就退回 [FontFamily.Default]——
- * 对非小米设备来说，本次改动在观感上等于零。
- *
- * ── 两条探测通道（按可靠性排序）──
+ * ── 解析顺序（按可靠性排序）──
  *  1. 读 `/system/fonts` 找 `MiSans*.ttf`。命中率最高，而且能拿到**可变字体**，
  *     按 `wght` 轴精确给出 400/500/600/700 四档，HyperOS 的粗细层次才完整。
  *  2. 读不到文件时，用 `Typeface.create("MiSans")` 试一次族名。
  *     "MiSans" 没注册成 family 时，系统会把请求落回默认 family，
  *     拿到的 native 实例与 `sans-serif` 完全相同 —— 这正是「不支持」的判据。
- *
- * 两条都失败 → 系统默认，绝不硬塞一个近似字体。
+ *  3. 系统没有自带 MiSans（非小米设备 / 模拟器）就使用随包内置的 MiSans 可变字体，
+ *     保证所有设备上的字形与字重一致。
+ *  4. 连内置资源也无法创建时退回 [FontFamily.Default]，不让首帧崩掉。
  */
 object AppFont {
 
@@ -75,26 +74,34 @@ object AppFont {
         private set
 
     private fun resolve(): FontFamily {
+        resolveSystem()?.let { return it }
+        bundledFamily()?.let {
+            source = "MiSans（内置可变字体）"
+            AppLog.i(TAG, "已启用 MiSans：$source")
+            return it
+        }
+        AppLog.w(TAG, "MiSans 不可用，保持系统默认")
+        return FontFamily.Default
+    }
+
+    private fun resolveSystem(): FontFamily? {
         val dir = File(SYSTEM_FONT_DIR)
         val fileNameList = runCatching { dir.list()?.toList().orEmpty() }
             .getOrDefault(emptyList())
         val picked = pickMiSansFonts(fileNameList)
 
         if (picked.isEmpty()) {
-            byFamilyName()?.let {
+            return byFamilyName()?.also {
                 source = "MiSans（系统字体族名）"
                 AppLog.i(TAG, "已启用 MiSans：按字体族名解析成功")
-                return it
             }
-            AppLog.i(TAG, "未发现 MiSans（$SYSTEM_FONT_DIR 下无匹配字体），保持系统默认")
-            return FontFamily.Default
         }
 
         val files = picked.map { File(dir, it) }.filter { it.canRead() }
         if (files.isEmpty()) {
             // 常见于列目录成功但文件权限收紧的定制系统
-            AppLog.w(TAG, "找到 MiSans 文件名但读不到内容：$picked，保持系统默认")
-            return FontFamily.Default
+            AppLog.w(TAG, "找到 MiSans 文件名但读不到内容：$picked，改试内置字体")
+            return null
         }
 
         // 先可变字体（一个文件覆盖全部字重）——不行再退回静态字体
@@ -120,8 +127,22 @@ object AppFont {
             return it
         }
 
-        AppLog.w(TAG, "MiSans 字体文件解析失败：$picked，保持系统默认")
-        return FontFamily.Default
+        AppLog.w(TAG, "系统 MiSans 字体文件解析失败：$picked，改试内置字体")
+        return null
+    }
+
+    /**
+     * 随包内置的 MiSans 可变字体（`res/font/misans_vf.ttf`）。
+     *
+     * 资源字体由 Compose 的 ResourceFont 异步/同步取 Typeface；这里只组装四档
+     * 字重声明，构造本身不会读磁盘。若资源缺失或解析失败会在 [family] 外层
+     * 兜底回退默认字体。
+     */
+    private fun bundledFamily(): FontFamily? {
+        val fonts = NEEDED_WEIGHTS.mapNotNull { weight ->
+            runCatching { Font(R.font.misans_vf, weight) }.getOrNull()
+        }
+        return if (fonts.size == NEEDED_WEIGHTS.size) FontFamily(fonts) else null
     }
 
     /**

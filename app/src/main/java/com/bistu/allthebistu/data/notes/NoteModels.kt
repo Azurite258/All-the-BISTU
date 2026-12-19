@@ -47,13 +47,14 @@ data class Notebook(
     val pages: List<NotePage>
 )
 
-/** 列表页用的轻量摘要 */
+/** 列表页用的轻量摘要（附带首页笔迹用于缩略预览，不改变本地 JSON 格式） */
 data class NotebookSummary(
     val id: String,
     val title: String,
     val coverColorArgb: Long,
     val pageCount: Int,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val firstPageStrokes: List<NoteStroke> = emptyList()
 )
 
 object NoteDefaults {

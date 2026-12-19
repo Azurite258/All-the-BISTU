@@ -201,6 +201,8 @@ internal fun StudyWideScreen(
                 works = chaoxing?.pendingWorks.orEmpty(),
                 exams = exams,
                 hasReport = chaoxing != null,
+                fatalError = chaoxing?.fatal,
+                noticeError = chaoxing?.noticeError,
                 syncAt = chaoxing?.finishedAt ?: 0L,
                 onOpenWorks = onOpenWorks,
                 onOpenExams = onOpenExams,
@@ -271,6 +273,8 @@ private fun StudyTodoCard(
     works: List<ChaoxingWork>,
     exams: List<ExamArrangement>,
     hasReport: Boolean,
+    fatalError: String? = null,
+    noticeError: String? = null,
     syncAt: Long,
     onOpenWorks: () -> Unit,
     onOpenExams: () -> Unit,
@@ -313,6 +317,8 @@ private fun StudyTodoCard(
             if (filter != 2) {
                 if (!hasReport) {
                     EmptyHint("还没有超星报告", "去「同步」拉一次作业列表")
+                } else if (!fatalError.isNullOrBlank()) {
+                    EmptyHint("超星同步失败", fatalError, onClick = onOpenWorks)
                 } else if (works.isEmpty()) {
                     EmptyHint("没有待交作业", "超星上目前没有未提交的任务")
                 } else {
@@ -324,6 +330,14 @@ private fun StudyTodoCard(
                         GroupTitle("本周内")
                         laterWorks.forEach { WorkRow(it, now, onClick = onOpenWorks) }
                     }
+                }
+                if (!noticeError.isNullOrBlank() && fatalError.isNullOrBlank()) {
+                    Text(
+                        text = "通知同步部分失败：$noticeError",
+                        fontSize = 11.5.sp,
+                        color = t.danger,
+                        modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                    )
                 }
             }
             if (filter != 1) {

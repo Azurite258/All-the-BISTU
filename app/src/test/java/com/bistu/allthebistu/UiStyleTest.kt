@@ -288,4 +288,20 @@ class UiStyleTest {
             assertTrue("${UiStyle.label(style)} 缺少说明，用户看不出差别", UiStyle.tagline(style).isNotBlank())
         }
     }
+
+    @Test
+    fun `平板竖横屏与手机端的风格显示名称保持一致`() {
+        // 手机端保持「iOS 液态玻璃」，平板端（竖屏 Medium / 横屏 Expanded）显示「轻透磨砂」
+        assertEquals("iOS 液态玻璃", UiStyle.displayLabel(UiStyle.IOS, isTablet = false))
+        assertEquals("轻透磨砂", UiStyle.displayLabel(UiStyle.IOS, isTablet = true))
+        assertNotEquals(
+            UiStyle.displayTagline(UiStyle.IOS, isTablet = false),
+            UiStyle.displayTagline(UiStyle.IOS, isTablet = true)
+        )
+        // 其他旧风格在手机/平板端名称与简介不变
+        assertEquals("原版", UiStyle.displayLabel(UiStyle.ORIGINAL, isTablet = false))
+        assertEquals("原版", UiStyle.displayLabel(UiStyle.ORIGINAL, isTablet = true))
+        assertEquals("极简浅色", UiStyle.displayLabel(UiStyle.MINIMAL, isTablet = false))
+        assertEquals("极简浅色", UiStyle.displayLabel(UiStyle.MINIMAL, isTablet = true))
+    }
 }

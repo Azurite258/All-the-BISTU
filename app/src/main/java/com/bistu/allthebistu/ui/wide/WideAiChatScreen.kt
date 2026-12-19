@@ -492,7 +492,7 @@ fun WideAiChatScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(t.aiPaneBg)
+            .background(widePageBackground())
             .windowInsetsPadding(WindowInsets.statusBars)
             .imePadding()
     ) {
@@ -1104,7 +1104,7 @@ internal fun AiChatPanel(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    (if (compact) Color.Transparent else t.aiPaneBg),
+                                    (if (compact) Color.Transparent else widePageBackground()),
                                     Color.Transparent
                                 )
                             )

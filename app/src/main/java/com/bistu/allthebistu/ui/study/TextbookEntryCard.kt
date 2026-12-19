@@ -33,37 +33,40 @@ fun TextbookEntryCard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .styleCard()
             .clickable(onClick = onClick)
-            .cardPadding()
+            .cardPadding(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "电子课本",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface
-            )
-            Spacer(Modifier.width(7.dp))
-            if (count > 0) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "$count 本",
-                    fontSize = 11.sp,
-                    color = colors.onSurfaceVariant
+                    text = "电子课本",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
                 )
+                Spacer(Modifier.width(7.dp))
+                if (count > 0) {
+                    Text(
+                        text = "$count 本",
+                        fontSize = 11.sp,
+                        color = colors.onSurfaceVariant
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
-            CardChevron()
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = if (count > 0) "接着上次的进度继续读"
+                else "导入上课要用的 PDF 教材，按课程自动归类",
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant
+            )
         }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = if (count > 0) "接着上次的进度继续读"
-            else "导入上课要用的 PDF 教材，按课程自动归类",
-            fontSize = 12.sp,
-            color = colors.onSurfaceVariant
-        )
+        Spacer(Modifier.width(8.dp))
+        CardChevron()
     }
 }

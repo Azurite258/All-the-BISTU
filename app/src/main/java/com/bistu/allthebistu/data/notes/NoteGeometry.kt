@@ -185,6 +185,44 @@ object NoteGeometry {
         val outH = (height * scale).toInt().coerceAtLeast(1)
         return outW to outH
     }
+
+    /** 判断首页是否包含可绘制的墨迹 */
+    fun hasPreviewInk(strokes: List<NoteStroke>): Boolean =
+        strokes.any { it.points.isNotEmpty() }
+
+    /**
+     * 对单条笔迹做均匀抽稀，保留首尾点，供笔记列表缩略图轻量化绘制使用。
+     */
+    fun thumbnailStrokePoints(
+        points: List<NotePoint>,
+        maxPointsPerStroke: Int = 48
+    ): List<NotePoint> {
+        val cap = maxPointsPerStroke.coerceAtLeast(2)
+        if (points.size <= cap) return points
+        val lastIdx = points.lastIndex
+        val result = ArrayList<NotePoint>(cap)
+        for (i in 0 until cap) {
+            val srcIdx = ((i.toLong() * lastIdx) / (cap - 1)).toInt().coerceIn(0, lastIdx)
+            result.add(points[srcIdx])
+        }
+        return result
+    }
+
+    /**
+     * 将归一化点（0..1）映射到目标矩形像素坐标，自动裁剪到合法范围并支持内边距。
+     */
+    fun mapNormalizedPointToRect(
+        point: NotePoint,
+        widthPx: Float,
+        heightPx: Float,
+        padPx: Float = 0f
+    ): Pair<Float, Float> {
+        val safeW = (widthPx - padPx * 2f).coerceAtLeast(0f)
+        val safeH = (heightPx - padPx * 2f).coerceAtLeast(0f)
+        val x = padPx + point.x.coerceIn(0f, 1f) * safeW
+        val y = padPx + point.y.coerceIn(0f, 1f) * safeH
+        return x to y
+    }
 }
 
 /**

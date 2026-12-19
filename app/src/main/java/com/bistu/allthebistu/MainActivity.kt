@@ -139,8 +139,16 @@ class MainActivity : ComponentActivity() {
             val settingsStore = remember { SettingsStore(context) }
             val settings by settingsStore.settings.collectAsState(initial = AppSettings())
 
+            val outerWidthClass = currentWindowWidthClass()
+            val effectiveThemeMode = ThemeMode.effective(settings.themeMode, outerWidthClass.usesNavRail)
+            val darkTheme = when (effectiveThemeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                else -> isSystemInDarkTheme()
+            }
+
             Study1Theme(
-                themeMode = settings.themeMode,
+                themeMode = effectiveThemeMode,
                 uiStyle = settings.uiStyle
             ) {
                 // 全局字体缩放：把「字体档位」翻译成 fontScale 乘到系统的 fontScale 上。
@@ -158,13 +166,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 CompositionLocalProvider(LocalDensity provides appDensity) {
-                    // 平板/桌面档（Medium/Expanded，usesNavRail）走 WideBackdrop；手机 Compact 仍用旧 StyleGlow
+                    // 平板/桌面档深色走 WideBackdrop 纯底；平板浅色与手机 Compact 共用 StyleGlow 渐变
                     val wideBackdrop =
-                        currentWindowWidthClass().usesNavRail && !AppWallpaper.enabled
+                        outerWidthClass.usesNavRail && darkTheme && !AppWallpaper.enabled
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         // 设了壁纸就把底色让出来，交给下面的 WallpaperBackdrop；
-                        // 宽屏背景由 WideBackdrop 自己铺满，Surface 也必须是透明的
+                        // 深色宽屏背景由 WideBackdrop 自己铺满，Surface 也必须是透明的
                         color = if (AppWallpaper.enabled || wideBackdrop) Color.Transparent
                         else MaterialTheme.colorScheme.surface
                     ) {
@@ -505,7 +513,7 @@ private fun AppRoot(
 
     // ── 深色模式 ──
     val systemDark = isSystemInDarkTheme()
-    val isDark = when (settings.themeMode) {
+    val isDark = when (ThemeMode.effective(settings.themeMode, currentWindowWidthClass().usesNavRail)) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
         else -> systemDark

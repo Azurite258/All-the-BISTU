@@ -23,14 +23,43 @@ import com.bistu.allthebistu.data.net.RetryPolicy
 import com.bistu.allthebistu.data.privacy.UserDataCleaner
 import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.login.AutoLoginResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.bistu.allthebistu.ui.theme.AppWallpaper
+
+/**
+ * 课表刷新策略（纯函数，便于单测）。
+ *
+ * 启动时有新鲜缓存（默认 15 分钟内）不再强制触发阻塞式网络刷新与顶部转圈，
+ * 手动下拉刷新或缓存过期/缺失时照常走网络。
+ */
+internal object ScheduleRefreshPolicy {
+    /** 启动静默自动刷新的新鲜窗口：15 分钟内复用本地缓存，避免反复进 App 长时间转圈 */
+    const val AUTO_REFRESH_STALE_MS: Long = 15L * 60L * 1000L
+
+    fun shouldAutoRefreshOnStartup(
+        hasCache: Boolean,
+        lastSyncAtMs: Long,
+        nowMs: Long,
+        isLoggedIn: Boolean
+    ): Boolean {
+        if (!isLoggedIn) return false
+        if (!hasCache || lastSyncAtMs <= 0L) return true
+        return (nowMs - lastSyncAtMs) >= AUTO_REFRESH_STALE_MS
+    }
+
+    fun isCacheFresh(lastSyncAtMs: Long, nowMs: Long): Boolean =
+        lastSyncAtMs > 0L && (nowMs - lastSyncAtMs) in 0L until AUTO_REFRESH_STALE_MS
+}
 
 /**
  * 课表页的全部状态。
@@ -133,69 +162,89 @@ class ScheduleViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ───────────────────────────────────────────────────────────
-    // 启动：缓存秒开 → 恢复会话 → 后台静默刷新
+    // 启动：并行 IO 缓存秒开 → 恢复会话 → 按新鲜度决定是否后台刷新
     // ───────────────────────────────────────────────────────────
     private fun bootstrap() {
         viewModelScope.launch {
-            // ① 先把上次同步的课表亮出来。
-            // 这一步不碰网络：没网、教务系统宕机、机房断电，
-            // 用户打开 App 也能立刻看到自己的课表，而不是转圈等待。
-            val cached = repository.loadCached()
-            if (cached != null) {
-                publish(cached)
-                _uiState.update {
-                    it.copy(
-                        // 有缓存时用顶部指示器表示「正在后台同步」，不再整页转圈
-                        isLoading = false,
-                        isRefreshing = true
+            val t0 = System.currentTimeMillis()
+            // ① 并行在 IO 线程读取：课表缓存 / 学业报告 / 考试缓存，绝不阻塞主线程
+            // （AuthHolder 持有 Compose mutableStateOf，必须在主线程初始化与更新，不能放到 Dispatchers.IO）
+            val (cached, cachedReport, cachedExams) = coroutineScope {
+                val scheduleDef = async { repository.loadCached() }
+                val reportDef = async(Dispatchers.IO) { reportStore.load() }
+                val examDef = async(Dispatchers.IO) { examStore.load() }
+
+                // 课表缓存最优先：一旦读完立刻点亮界面，不等其他 IO
+                val firstCached = scheduleDef.await()
+                if (firstCached != null) {
+                    publish(firstCached)
+                    _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
+                }
+                val tCache = System.currentTimeMillis() - t0
+                AppLog.d(TAG, "bootstrap: cache=${tCache}ms (hit=${firstCached != null})")
+
+                val rpt = reportDef.await()
+                val exm = examDef.await()
+                Triple(firstCached, rpt, exm)
+            }
+
+            // ② 在主线程安全恢复登录态（仅读本地持久化 Cookie，不做网络请求）
+            val result = AuthHolder.autoLogin(getApplication())
+
+            if (cachedReport != null || (cachedExams != null && cachedExams.items.isNotEmpty())) {
+                _uiState.update { state ->
+                    state.copy(
+                        studyReport = cachedReport ?: state.studyReport,
+                        exams = if (cachedExams != null && cachedExams.items.isNotEmpty()) cachedExams.items else state.exams,
+                        examFetchedAt = if (cachedExams != null && cachedExams.items.isNotEmpty()) cachedExams.fetchedAt else state.examFetchedAt
                     )
                 }
             }
 
-            // 先显示上次抓到的学业报告（离线也能看）
-            reportStore.load()?.let { cachedReport ->
-                _uiState.update { it.copy(studyReport = cachedReport) }
-            }
-
-            // 考试安排同理：先把缓存亮出来，界面立刻有「还有几天」可看
-            examStore.load()?.let { snapshot ->
-                if (snapshot.items.isNotEmpty()) {
-                    _uiState.update {
-                        it.copy(exams = snapshot.items, examFetchedAt = snapshot.fetchedAt)
-                    }
-                }
-            }
-
-            // ② 恢复登录态
-            val result = AuthHolder.autoLogin(getApplication())
-            AppLog.d(TAG, "自动登录结果: $result")
+            val tAuth = System.currentTimeMillis() - t0
+            AppLog.d(TAG, "bootstrap: autoLogin=${tAuth}ms result=$result")
             AuthHolder.auth?.let(repository::setAuth)
             lastKnownLoggedIn = AuthHolder.isLoggedIn
 
             when (result) {
                 is AutoLoginResult.Success -> {
+                    val needNetwork = ScheduleRefreshPolicy.shouldAutoRefreshOnStartup(
+                        hasCache = cached != null,
+                        lastSyncAtMs = cached?.timestamp ?: 0L,
+                        nowMs = System.currentTimeMillis(),
+                        isLoggedIn = AuthHolder.isLoggedIn
+                    )
                     _uiState.update {
                         it.copy(
                             isLoggedIn = AuthHolder.isLoggedIn,
                             autoLoginHint = null,
-                            // 没有缓存才整页 loading，有缓存就保持界面可见
                             isLoading = cached == null,
-                            isRefreshing = cached != null
+                            isRefreshing = cached != null && needNetwork
                         )
                     }
-                    // 已登录 → 跳过缓存读，直接拉最新；失败会自动回退到刚显示的缓存
-                    val loaded = loadWithRetry(forceRefresh = true)
-                    // 这次同步可能刚用 TGC 换过新票（JwxtApi.ensureSession 会静默续期），
-                    // 把新 Cookie 落盘，下次冷启动就不用再换一遍
-                    if (loaded.source == Source.NETWORK) {
-                        runCatching { AuthHolder.persist(getApplication()) }
+                    if (!needNetwork) {
+                        AppLog.d(TAG, "bootstrap: 缓存仍在新鲜窗口内（<15min），跳过启动强制刷新")
+                        if (cachedReport == null) refreshStudyReport()
+                        if (cachedExams == null || cachedExams.items.isEmpty()) refreshExams()
+                        return@launch
                     }
-                    publish(loaded)
-                    _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
-                    refreshStudyReport()
-                    // 考试安排一学期变不了几次，只在「刚登录/刚启动成功」时拉一次，
-                    // 下拉刷新和打开页签另有触发（免得每次下拉都去打 4 次试探请求）
-                    refreshExams()
+
+                    // 挂到 loadJob 统一去重/可取消：用户此时下拉刷新会直接取消本次启动刷新，避免双请求
+                    loadJob?.cancel()
+                    loadJob = viewModelScope.launch {
+                        val tNetStart = System.currentTimeMillis()
+                        val loaded = loadWithRetry(forceRefresh = true)
+                        if (loaded.source == Source.NETWORK) {
+                            withContext(Dispatchers.IO) {
+                                runCatching { AuthHolder.persist(getApplication()) }
+                            }
+                        }
+                        publish(loaded)
+                        _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
+                        AppLog.d(TAG, "bootstrap: network=${System.currentTimeMillis() - tNetStart}ms source=${loaded.source}")
+                        refreshStudyReport()
+                        refreshExams()
+                    }
                 }
 
                 is AutoLoginResult.NeedManual -> {
@@ -203,14 +252,11 @@ class ScheduleViewModel(app: Application) : AndroidViewModel(app) {
                         it.copy(
                             isLoggedIn = AuthHolder.isLoggedIn,
                             autoLoginHint = result.reason,
-                            // 未登录 → 每次启动都提示一次（不记忆、不打扰已登录用户）
                             showLoginPrompt = true,
                             isLoading = cached == null,
                             isRefreshing = false
                         )
                     }
-                    // 有缓存就先用缓存（说明是「会话过期」而不是「从没登录过」），
-                    // 没有缓存才回落到示例数据
                     if (cached == null) {
                         val loaded = repository.loadSchedule()
                         publish(loaded)
@@ -220,6 +266,13 @@ class ScheduleViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private data class BootstrapSnapshot(
+        val cached: LoadResult?,
+        val report: com.bistu.allthebistu.data.StudyReport?,
+        val exams: ExamSnapshot?,
+        val authResult: AutoLoginResult
+    )
 
     // ───────────────────────────────────────────────────────────
     // 对外操作
@@ -399,21 +452,23 @@ class ScheduleViewModel(app: Application) : AndroidViewModel(app) {
         // 测试账号：本地随机一份报告，不走网络
         if (AuthHolder.isTestSession) {
             val report = TestAccount.studyReport()
-            reportStore.save(report)
+            viewModelScope.launch(Dispatchers.IO) { reportStore.save(report) }
             _uiState.update { it.copy(studyReport = report, reportLoading = false) }
             return
         }
+        if (reportJob?.isActive == true) return
         val auth = AuthHolder.auth ?: return
-        viewModelScope.launch {
+        reportJob = viewModelScope.launch {
             _uiState.update { it.copy(reportLoading = true) }
             runCatching { JwxtApi(auth).fetchStudyReport() }
                 .onSuccess { report ->
-                    reportStore.save(report)
+                    withContext(Dispatchers.IO) { reportStore.save(report) }
                     _uiState.update { it.copy(studyReport = report, reportLoading = false) }
                     AppLog.d(TAG, "学业报告: 已修 ${report.creditsEarned}/${report.creditsRequired}，" +
                             "已选 ${report.creditsSelection}")
                 }
                 .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     AppLog.w(TAG, "学业报告获取失败: ${e.message}")
                     _uiState.update { it.copy(reportLoading = false) }
                 }

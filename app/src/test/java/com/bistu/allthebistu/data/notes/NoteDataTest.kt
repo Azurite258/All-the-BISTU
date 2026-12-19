@@ -172,6 +172,8 @@ class NoteDataTest {
         assertEquals(1, summaries.size)
         assertEquals("高数课堂笔记", summaries.first().title)
         assertEquals(2, summaries.first().pageCount)
+        assertEquals(1, summaries.first().firstPageStrokes.size)
+        assertEquals("st1", summaries.first().firstPageStrokes.first().id)
 
         val loaded = store.load(created.id)
         assertNotNull(loaded)
@@ -204,5 +206,32 @@ class NoteDataTest {
 
         // 冷却期过后的下一次手势正常触发
         assertTrue(tracker.onOverscroll(90f, isAtLastPageBottom = true, nowMs = 1700L))
+    }
+
+    @Test
+    fun thumbnailHelpers_detectInkDecimatePointsAndClampCoordinates() {
+        assertFalse(NoteGeometry.hasPreviewInk(emptyList()))
+        assertFalse(NoteGeometry.hasPreviewInk(listOf(NoteStroke("empty", 0xFF000000, 0.003f, emptyList()))))
+        val densePoints = (0..200).map { i -> NotePoint(i / 200f, (i % 50) / 50f) }
+        val stroke = NoteStroke("dense", 0xFF000000, 0.003f, densePoints)
+        assertTrue(NoteGeometry.hasPreviewInk(listOf(stroke)))
+
+        // 抽稀保留首尾点且不超过上限
+        val sampled = NoteGeometry.thumbnailStrokePoints(densePoints, maxPointsPerStroke = 32)
+        assertEquals(32, sampled.size)
+        assertEquals(densePoints.first(), sampled.first())
+        assertEquals(densePoints.last(), sampled.last())
+
+        // 点数不足上限时原样返回
+        val shortPts = listOf(NotePoint(0.1f, 0.2f), NotePoint(0.8f, 0.9f))
+        assertEquals(shortPts, NoteGeometry.thumbnailStrokePoints(shortPts, maxPointsPerStroke = 32))
+
+        // 归一化点映射到像素矩形并安全裁剪越界值
+        val (x1, y1) = NoteGeometry.mapNormalizedPointToRect(NotePoint(0.5f, 0.25f), 200f, 100f, padPx = 10f)
+        assertEquals(100f, x1, 0.01f)
+        assertEquals(30f, y1, 0.01f)
+        val (xClamp, yClamp) = NoteGeometry.mapNormalizedPointToRect(NotePoint(-0.5f, 1.8f), 200f, 100f, padPx = 10f)
+        assertEquals(10f, xClamp, 0.01f)
+        assertEquals(90f, yClamp, 0.01f)
     }
 }

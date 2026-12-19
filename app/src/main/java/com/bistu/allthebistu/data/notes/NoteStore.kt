@@ -36,7 +36,8 @@ class NoteStore(private val rootDir: File) {
                             title = book.title,
                             coverColorArgb = book.coverColorArgb,
                             pageCount = book.pages.size.coerceAtLeast(1),
-                            updatedAt = book.updatedAt
+                            updatedAt = book.updatedAt,
+                            firstPageStrokes = book.pages.firstOrNull()?.strokes.orEmpty()
                         )
                     }.getOrNull()
                 }

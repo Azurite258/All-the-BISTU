@@ -3,7 +3,12 @@ package com.bistu.allthebistu.ui.profile
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import com.bistu.allthebistu.BuildConfig
+import com.bistu.allthebistu.data.auth.TestAccount
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.login.AuthHolder
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,6 +96,7 @@ import com.bistu.allthebistu.ui.wide.WideTabTransition
 import com.bistu.allthebistu.ui.wide.WideTagChip
 import com.bistu.allthebistu.ui.wide.WideTagKind
 import com.bistu.allthebistu.ui.wide.rememberWideTokens
+import com.bistu.allthebistu.ui.wide.wideBackdropShowsThrough
 import com.bistu.allthebistu.ui.wide.wideCard
 import com.bistu.allthebistu.ui.wide.wideTokens
 
@@ -185,20 +191,30 @@ internal fun ProfileWideScreen(
                 modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
             )
 
-            // 胶囊搜索框（无硬边框）
+            // 胶囊搜索框：浅色用通透的白色玻璃胶囊，不再用灰底
+            val searchShape = RoundedCornerShape(99.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(t.searchBg)
+                    .clip(searchShape)
+                    .background(
+                        if (!t.isDark) {
+                            Brush.horizontalGradient(
+                                listOf(Color(0xD9FFFFFF), Color(0xB8F4F7FF))
+                            )
+                        } else {
+                            SolidColor(t.searchBg)
+                        }
+                    )
+                    .border(1.dp, if (!t.isDark) Color(0xA6FFFFFF) else Color.Transparent, searchShape)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = MonoIcons.Search,
                     contentDescription = null,
-                    tint = t.textMuted,
+                    tint = if (!t.isDark) Color(0xCC007AFF) else t.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -211,7 +227,11 @@ internal fun ProfileWideScreen(
                     modifier = Modifier.fillMaxWidth(),
                     decorationBox = { inner ->
                         if (searchQuery.isEmpty()) {
-                            Text("搜索设置项", fontSize = 14.sp, color = t.textMuted)
+                            Text(
+                                "搜索设置项",
+                                fontSize = 14.sp,
+                                color = if (!t.isDark) Color(0xA63C3C43) else t.textMuted
+                            )
                         }
                         inner()
                     }
@@ -247,7 +267,7 @@ internal fun ProfileWideScreen(
                     HyperNavRow(
                         item = ProfileSection.APPEARANCE,
                         selected = section == ProfileSection.APPEARANCE,
-                        trailingText = "轻透磨砂",
+                        trailingText = UiStyle.displayLabel(UiStyle.IOS, isTablet = true),
                         onClick = { section = ProfileSection.APPEARANCE }
                     )
                 }
@@ -646,7 +666,13 @@ internal fun ProfileWideScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(stickyAlpha)
-                    .background(t.pageBg.copy(alpha = 0.94f))
+                    .background(
+                        if (!t.isDark && wideBackdropShowsThrough(t)) {
+                            Color.Transparent
+                        } else {
+                            t.pageBg.copy(alpha = 0.94f)
+                        }
+                    )
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .height(52.dp),
                 contentAlignment = Alignment.Center
@@ -663,18 +689,24 @@ internal fun ProfileWideScreen(
 
     if (showDevDialog) {
         var devStats by remember { mutableStateOf<Triple<Long, Long, Int>?>(null) }
-        val versionCode = remember {
-            runCatching {
-                val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                    info.longVersionCode
-                } else {
-                    @Suppress("DEPRECATION")
-                    info.versionCode.toLong()
-                }
-            }.getOrDefault(0L)
+        var devRefreshTick by remember { mutableIntStateOf(0) }
+        val widthClass = currentWindowWidthClass()
+        val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val versionCode = remember { versionCodeOf(context) }
+        val deviceInfo = remember(version, versionCode, widthClass, screenWidthDp) {
+            DeveloperInfoFormatter.formatDeviceInfo(
+                versionName = version,
+                versionCode = versionCode,
+                packageName = context.packageName,
+                manufacturer = Build.MANUFACTURER.orEmpty(),
+                model = Build.MODEL.orEmpty(),
+                androidRelease = Build.VERSION.RELEASE.orEmpty(),
+                sdkInt = Build.VERSION.SDK_INT,
+                widthClassLabel = widthClass.name,
+                screenWidthDp = screenWidthDp
+            )
         }
-        androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.LaunchedEffect(devRefreshTick) {
             devStats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val cSize = dirSize(context.cacheDir)
                 val fSize = dirSize(context.filesDir)
@@ -687,14 +719,13 @@ internal fun ProfileWideScreen(
         }
         AlertDialog(
             onDismissRequest = { showDevDialog = false },
-            title = { Text("开发者模式 · 诊断信息") },
+            title = { Text("开发者模式 · 诊断与调试") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("版本：$version（versionCode $versionCode）", fontSize = 13.sp)
-                    Text("包名：${context.packageName}", fontSize = 12.5.sp)
+                    Text(deviceInfo, fontSize = 12.5.sp, lineHeight = 18.sp)
                     Text("缓存目录：${devStats?.let { formatBytes(it.first) } ?: "计算中…"}", fontSize = 12.5.sp)
                     Text("数据目录：${devStats?.let { formatBytes(it.second) } ?: "计算中…"}", fontSize = 12.5.sp)
                     Text("笔记本文件：${devStats?.third?.let { "$it 个" } ?: "计算中…"}", fontSize = 12.5.sp)
@@ -702,7 +733,62 @@ internal fun ProfileWideScreen(
                         "AI 模型：${if (settings.hasAiKey) "已配置（${settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }}）" else "未配置"}",
                         fontSize = 12.5.sp
                     )
-                    Text("数据路径：${context.filesDir.absolutePath}", fontSize = 11.sp, color = t.textMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WideChip(
+                            text = "复制信息",
+                            onClick = { copyTextToClipboard(context, "dev_info", deviceInfo) }
+                        )
+                        WideChip(
+                            text = "清理缓存",
+                            onClick = {
+                                scope.launch {
+                                    val freed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        clearCache(context)
+                                    }
+                                    cacheTick++
+                                    devRefreshTick++
+                                    Toast.makeText(
+                                        context,
+                                        if (freed > 0) "已清理 ${formatBytes(freed)} 缓存" else "缓存已经是空的",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WideChip(
+                            text = "重建提醒",
+                            onClick = {
+                                rescheduleAllReminders(context)
+                                Toast.makeText(context, "已重新排程课程、日程与作业提醒", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        WideChip(
+                            text = "导出诊断",
+                            onClick = {
+                                showDevDialog = false
+                                onExport()
+                            }
+                        )
+                    }
+                    if (BuildConfig.DEBUG && TestAccount.ENABLED) {
+                        val isTest = AuthHolder.isTestSession
+                        WideChip(
+                            text = if (isTest) "退出演示模式（Debug）" else "进入演示模式（Debug）",
+                            primary = !isTest,
+                            onClick = {
+                                if (isTest) {
+                                    showDevDialog = false
+                                    onLogout()
+                                } else {
+                                    AuthHolder.setTestSession(context, TestAccount.newProfile())
+                                    Toast.makeText(context, "已进入演示数据模式", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { showDevDialog = false }) { Text("关闭") } }
@@ -777,7 +863,7 @@ private fun OverviewDetailContent(
         )
         HyperKeyValueRow(
             title = "界面风格",
-            value = "轻透磨砂",
+            value = UiStyle.displayLabel(UiStyle.IOS, isTablet = true),
             onClick = onJumpAppearance
         )
         HyperKeyValueRow(
@@ -870,7 +956,7 @@ private fun OverviewDetailContent(
         Text(
             text = "隐私保护机制",
             fontSize = 12.sp,
-            color = t.textMuted
+            color = if (!t.isDark) Color(0xA63C3C43) else t.textMuted
         )
     }
 
@@ -910,6 +996,7 @@ private fun HyperAccountRow(
     onClick: () -> Unit
 ) {
     val t = rememberWideTokens()
+    val light = !t.isDark
     val displayName = nickname.ifBlank { if (isLoggedIn) "BISTU 同学" else "登录校园账号" }
 
     Row(
@@ -923,7 +1010,7 @@ private fun HyperAccountRow(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(if (isLoggedIn) t.accentSoft else t.pill),
+                .background(if (isLoggedIn || light) t.accentSoft else t.pill),
             contentAlignment = Alignment.Center
         ) {
             if (avatar != null) {
@@ -937,7 +1024,7 @@ private fun HyperAccountRow(
                 Icon(
                     imageVector = MonoIcons.Person,
                     contentDescription = null,
-                    tint = if (isLoggedIn) t.accent else t.textMuted,
+                    tint = if (isLoggedIn || light) t.accent else t.textMuted,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -956,7 +1043,7 @@ private fun HyperAccountRow(
             Text(
                 text = if (isLoggedIn) "北京信息科技大学 · 已登录" else "享受课表同步与更多服务",
                 fontSize = 12.sp,
-                color = t.textMuted,
+                color = if (light) Color(0xA63C3C43) else t.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -980,26 +1067,43 @@ private fun HyperNavRow(
     onClick: () -> Unit
 ) {
     val t = rememberWideTokens()
+    val light = !t.isDark
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .background(if (selected) t.rowSelected else Color.Transparent)
+            .background(
+                when {
+                    selected && light -> Brush.horizontalGradient(
+                        listOf(Color(0x2E007AFF), Color(0x08007AFF))
+                    )
+                    selected -> SolidColor(t.rowSelected)
+                    else -> SolidColor(Color.Transparent)
+                }
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         HyperIconBadge(
             icon = item.icon,
-            backgroundColor = t.pill,
-            iconTint = if (selected) t.textPrimary else t.textSecondary,
+            backgroundColor = when {
+                light && selected -> Color(0x2E007AFF)
+                light -> Color(0x14007AFF)
+                else -> t.pill
+            },
+            iconTint = when {
+                light -> t.accent
+                selected -> t.textPrimary
+                else -> t.textSecondary
+            },
             size = 30.dp
         )
         Spacer(Modifier.width(14.dp))
         Text(
             text = item.label,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Normal,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = t.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1010,7 +1114,7 @@ private fun HyperNavRow(
             Text(
                 text = trailingText,
                 fontSize = 13.sp,
-                color = t.textMuted,
+                color = if (light) Color(0xA63C3C43) else t.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1029,7 +1133,7 @@ private fun WideSectionSubtitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
-        color = t.textMuted,
+        color = if (!t.isDark) Color(0xA63C3C43) else t.textMuted,
         modifier = modifier.padding(start = 6.dp)
     )
 }
@@ -1041,21 +1145,31 @@ private fun ColorDots(
     onChange: (Int) -> Unit
 ) {
     val t = rememberWideTokens(isDark = isDark)
-    val dots = listOf(
+    // 深色下降低圆点的饱和度，避免几颗高饱和色块在暗色卡片上过于扎眼
+    val dots = if (isDark) listOf(
+        Color(0xFF7193D6) to CourseColorScheme.FOLLOW_STYLE,
+        Color(0xFFC98D5E) to CourseColorScheme.SCHOOL,
+        Color(0xFF838BC6) to CourseColorScheme.MORANDI,
+        Color(0xFF62A991) to CourseColorScheme.DOPAMINE
+    ) else listOf(
         Color(0xFF2563EB) to CourseColorScheme.FOLLOW_STYLE,
         Color(0xFFFF6900) to CourseColorScheme.SCHOOL,
         Color(0xFF5E6AD2) to CourseColorScheme.MORANDI,
         Color(0xFF10B981) to CourseColorScheme.DOPAMINE
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(if (isDark) 12.dp else 10.dp)) {
         dots.forEach { (color, value) ->
             val selected = current == value
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(if (isDark) 20.dp else 22.dp)
                     .clip(CircleShape)
                     .then(
-                        if (selected) Modifier.border(2.dp, t.textPrimary, CircleShape).padding(3.dp)
+                        if (selected) Modifier.border(
+                            width = if (isDark) 1.5.dp else 2.dp,
+                            color = if (isDark) Color(0xB3FFFFFF) else t.textPrimary,
+                            shape = CircleShape
+                        ).padding(if (isDark) 3.5.dp else 3.dp)
                         else Modifier
                     )
                     .clip(CircleShape)

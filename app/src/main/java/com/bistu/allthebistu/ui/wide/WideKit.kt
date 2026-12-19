@@ -45,8 +45,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.ui.icons.MonoIcons
+import com.bistu.allthebistu.ui.theme.AppWallpaper
+import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.glassEdge
+import com.bistu.allthebistu.ui.theme.liquidGlassCardBrush
+import com.bistu.allthebistu.ui.theme.liquidGlassEdge
+import com.bistu.allthebistu.ui.theme.liquidGlassSheen
 
 /**
  * 平板宽屏（Expanded，≥840dp）唯一轻透磨砂（Glassmorphism）设计令牌。
@@ -191,12 +196,12 @@ fun wideTokens(style: Int, isDark: Boolean): WideTokens = if (isDark) {
         ok = Color(0xFF188038),
         okSoft = Color(0x14188038),
         textPrimary = Color(0xFF000000),
-        textSecondary = Color(0x993C3C43),
-        textMuted = Color(0xFF8E8E93),
+        textSecondary = Color(0xCC3C3C43),
+        textMuted = Color(0xA63C3C43),
         divider = Color(0x16000000),
-        pill = Color(0xFFE8E8ED),
-        rowSelected = Color(0xFFE5E5EA),
-        searchBg = Color(0xFFE5E5EA),
+        pill = Color(0xFFE6E9F8),
+        rowSelected = Color(0xFFE6E9F8),
+        searchBg = Color(0xFFE6E9F8),
         gridLine = Color(0x10000000),
         innerRadius = 12.dp,
         courseRadius = 12.dp,
@@ -224,11 +229,29 @@ fun WideBackdrop(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * 宽屏页面是否应该「透明」，让根层的壁纸或浅色 [StyleGlow] 渐变完整透出来。
+ *
+ * 深色平板仍走 WideBackdrop 的纯色 pageBg，保持现有观感；
+ * 浅色「轻透磨砂」与设置壁纸时，宽屏页面/侧栏不能再铺不透明的 pageBg/railBg，
+ * 否则会把渐变切成一块块灰白空白色块。
+ */
 @Composable
-fun widePageBackground(): Color = rememberWideTokens().pageBg
+fun wideBackdropShowsThrough(t: WideTokens = rememberWideTokens()): Boolean =
+    AppWallpaper.enabled || (!t.isDark && LocalUiMetrics.current.glowBackdrop)
+
+@Composable
+fun widePageBackground(): Color {
+    val t = rememberWideTokens()
+    return if (wideBackdropShowsThrough(t)) Color.Transparent else t.pageBg
+}
 
 /**
- * **内容层（Inset Grouped）表面**：纯色分组容器，靠背景色差建立层级，不加厚重描边、不用玻璃材质。
+ * **内容层（Inset Grouped）表面**：分组容器。
+ *
+ * 当 [color] 仍是默认的 `t.cardSolid` 时，走和手机一致的液态玻璃：
+ * 半透明渐变底 + 左上高光/右下蓝紫柔光 + 蓝紫边缘反光 + 彩色环境影；
+ * 调用方显式传入自定义颜色时保持纯色平面，避免污染特殊卡片。
  */
 @Composable
 fun Modifier.wideCard(
@@ -236,6 +259,22 @@ fun Modifier.wideCard(
     shape: Shape = RoundedCornerShape(t.cardRadius),
     color: Color = t.cardSolid
 ): Modifier {
+    // 浅色默认卡片走液态玻璃；深色/自定义颜色保持无光感的平面纯色
+    val liquid = !t.isDark && color == t.cardSolid
+    if (liquid) {
+        return this
+            .shadow(
+                elevation = if (t.isDark) 16.dp else 12.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = if (t.isDark) Color(0x1F2D5CFF) else Color(0x4D8FB5FF),
+                spotColor = if (t.isDark) Color(0x1F6F5BFF) else Color(0x52B49CFF)
+            )
+            .clip(shape)
+            .background(liquidGlassCardBrush(t.isDark))
+            .liquidGlassSheen(t.isDark)
+            .liquidGlassEdge(shape, t.isDark)
+    }
     return this
         .then(
             if (!t.isDark) {
@@ -250,6 +289,12 @@ fun Modifier.wideCard(
         )
         .clip(shape)
         .background(color)
+        .then(
+            // 深色模式下给默认卡片一圈很淡的发丝边，把卡片从纯黑底上「托」出来，避免大块死灰
+            if (t.isDark && color == t.cardSolid) {
+                Modifier.border(0.6.dp, Color(0x14FFFFFF), shape)
+            } else Modifier
+        )
 }
 
 /**
@@ -450,7 +495,7 @@ fun AppleSplitDivider(modifier: Modifier = Modifier) {
 }
 
 /**
- * 「我的」页顶部简洁 Hero（iPadOS 柔和中性渐变，去除了高饱和彩虹光斑）。
+ * 「我的」页顶部简洁 Hero（iPadOS 柔和中性渐变）。
  */
 @Composable
 fun HyperHeroBanner(
@@ -460,6 +505,7 @@ fun HyperHeroBanner(
     height: Dp = 180.dp
 ) {
     val t = rememberWideTokens()
+    val showThrough = wideBackdropShowsThrough(t)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -469,15 +515,20 @@ fun HyperHeroBanner(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            drawRect(color = t.pageBg)
-            val tint = if (t.isDark) Color(0xFF0A84FF).copy(alpha = 0.14f) else Color(0xFF007AFF).copy(alpha = 0.08f)
-            drawRect(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(0f to tint, 1f to Color.Transparent),
-                    center = Offset(w * 0.5f, h * 0.25f),
-                    radius = w * 0.55f
+            if (!showThrough) {
+                drawRect(color = t.pageBg)
+            }
+            // 深色模式不铺蓝色光晕，保持纯黑克制
+            if (!t.isDark) {
+                val tint = Color(0xFF007AFF).copy(alpha = 0.08f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(0f to tint, 1f to Color.Transparent),
+                        center = Offset(w * 0.5f, h * 0.25f),
+                        radius = w * 0.55f
+                    )
                 )
-            )
+            }
         }
 
         Column(
@@ -681,11 +732,21 @@ fun WideChip(
     val t = rememberWideTokens()
     val shape = RoundedCornerShape(999.dp)
     val bg by animateColorAsState(
-        targetValue = if (primary) t.accent else t.pill,
+        targetValue = when {
+            primary && t.isDark -> Color(0x29409CFF)
+            primary -> t.accent
+            t.isDark -> Color(0x0FFFFFFF)
+            else -> t.pill
+        },
         animationSpec = tween(160),
         label = "chipBg"
     )
-    val fg = color ?: if (primary) t.onAccent else t.textPrimary
+    val fg = color ?: when {
+        primary && t.isDark -> Color(0xFFA9C9FF)
+        primary -> t.onAccent
+        t.isDark -> t.textSecondary
+        else -> t.textPrimary
+    }
     val contentColor = if (enabled) fg else fg.copy(alpha = 0.36f)
 
     Row(
@@ -693,6 +754,10 @@ fun WideChip(
             .widePressScale(enabled = enabled)
             .height(height)
             .clip(shape)
+            .then(
+                if (t.isDark && !primary) Modifier.border(0.5.dp, Color(0x1CFFFFFF), shape)
+                else Modifier
+            )
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = if (leadingIcon != null) 12.dp else 14.dp),
@@ -977,7 +1042,11 @@ fun <T> WideSegmented(
     Row(
         modifier = modifier
             .clip(outer)
-            .background(t.pill)
+            .then(
+                if (t.isDark) Modifier.border(0.5.dp, Color(0x1AFFFFFF), outer)
+                else Modifier
+            )
+            .background(if (t.isDark) Color(0x0DFFFFFF) else t.pill)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -986,7 +1055,11 @@ fun <T> WideSegmented(
             val active = value == selected
             val itemShape = RoundedCornerShape(999.dp)
             val textColor by animateColorAsState(
-                targetValue = if (active) t.textPrimary else t.textSecondary,
+                targetValue = when {
+                    active -> t.textPrimary
+                    t.isDark -> t.textMuted
+                    else -> t.textSecondary
+                },
                 animationSpec = tween(150),
                 label = "segText"
             )
@@ -995,10 +1068,15 @@ fun <T> WideSegmented(
                     .widePressScale(pressedScale = 0.96f)
                     .clip(itemShape)
                     .then(
-                        if (active) Modifier
-                            .shadow(1.5.dp, itemShape, clip = false, ambientColor = Color(0x18000000), spotColor = Color(0x18000000))
-                            .background(if (t.isDark) Color(0xFF3A3A3C) else Color.White)
-                        else Modifier
+                        if (active) {
+                            if (t.isDark) {
+                                Modifier.background(Color(0x26FFFFFF))
+                            } else {
+                                Modifier
+                                    .shadow(1.5.dp, itemShape, clip = false, ambientColor = Color(0x18000000), spotColor = Color(0x18000000))
+                                    .background(Color.White)
+                            }
+                        } else Modifier
                     )
                     .clickable { onSelect(value) }
                     .padding(horizontal = 13.dp, vertical = 6.dp),
@@ -1064,6 +1142,5 @@ fun WideSettingRow(
 
 @Composable
 fun WidePageModifier(modifier: Modifier = Modifier): Modifier {
-    val t = rememberWideTokens()
-    return modifier.fillMaxSize().background(t.pageBg)
+    return modifier.fillMaxSize().background(widePageBackground())
 }

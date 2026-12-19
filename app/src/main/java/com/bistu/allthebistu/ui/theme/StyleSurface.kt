@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -20,10 +21,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 
 /**
  * 卡片底：按当前界面风格决定「阴影 / 圆角 / 描边 / 顶部内高光」。
@@ -43,9 +46,23 @@ fun Modifier.styleCard(
     borderColor: Color = defaultCardBorderColor(),
 ): Modifier {
     val m = LocalUiMetrics.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isTablet = currentWindowWidthClass().usesNavRail
+    val baseColor = defaultCardColor()
+    // 平板浅色默认卡片走液态玻璃，带半透明渐变、彩光投影和蓝紫/高光边缘；
+    // 手机端保持原有 iOS 卡片配色与质感不再改动；深色保持无光感的扁平深灰卡片。
+    val liquid = !isDark && isTablet && m.glowBackdrop && color == baseColor
     return this
         .then(
-            if (m.usesShadow && m.cardElevation > 0.dp) {
+            if (liquid && m.usesShadow) {
+                Modifier.shadow(
+                    elevation = if (m.cardElevation > 0.dp) m.cardElevation else 8.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = if (isDark) Color(0x1F2D5CFF) else Color(0x478FB5FF),
+                    spotColor = if (isDark) Color(0x1F6F5BFF) else Color(0x4DB49CFF)
+                )
+            } else if (m.usesShadow && m.cardElevation > 0.dp) {
                 // Compose 的阴影只有一个 elevation，方向稿的 box-shadow 是两层，
                 // 取大范围那层的量级；两个色都压得克制，深色主题里不会糊成一圈灰晕
                 Modifier.shadow(
@@ -59,22 +76,28 @@ fun Modifier.styleCard(
                 Modifier
             }
         )
-        .clip(shape)
-        .background(color)
+        .then(
+            if (liquid) {
+                Modifier
+                    .clip(shape)
+                    .background(liquidGlassCardBrush(isDark))
+                    .liquidGlassSheen(isDark)
+                    .liquidGlassEdge(shape, isDark)
+            } else {
+                Modifier.clip(shape).background(color)
+            }
+        )
         .then(
             // 卡片底是不透明的（见 defaultCardColor 的注释），这里再叠一层极淡的冷/暖渐变，
             // 模拟「透出一点环境光」。它是一条平滑的线性渐变，且 alpha 只有 5%~7%，
             // 即使背景怎么变，也不会在卡片里形成能看见的台阶 —— 这就是和 alpha 混合的区别。
-            if (m.cardStyle == CardStyle.GLASS) {
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            if (!liquid && !isDark && m.cardStyle == CardStyle.GLASS) {
                 Modifier.background(
                     Brush.linearGradient(
                         listOf(
-                            (if (isDark) Color(0xFF16294A) else Color(0xFFD3E4FF))
-                                .copy(alpha = if (isDark) 0.22f else 0.07f),
+                            Color(0xFFD3E4FF).copy(alpha = 0.07f),
                             Color.Transparent,
-                            (if (isDark) Color(0xFF3D1B2E) else Color(0xFFFFDAEE))
-                                .copy(alpha = if (isDark) 0.18f else 0.05f)
+                            Color(0xFFFFDAEE).copy(alpha = 0.05f)
                         )
                     ),
                     shape
@@ -83,17 +106,16 @@ fun Modifier.styleCard(
                 Modifier
             }
         )
-        .then(if (m.usesBorder) Modifier.border(1.dp, borderColor, shape) else Modifier)
+        .then(if (!liquid && m.usesBorder) Modifier.border(1.dp, borderColor, shape) else Modifier)
         .then(
             // 轻透磨砂的「厚度」全靠这一条内高光：`inset 0 1px 0 rgba(255,255,255,.94)`。
             // 0.19-i 一度压到 0.55，玻璃立刻变得像塑料板，退回到 0.86/0.26。
             // 深色下仍然压暗，否则卡片四周会发光。
-            if (m.cardStyle == CardStyle.GLASS) {
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            if (!liquid && !isDark && m.cardStyle == CardStyle.GLASS) {
                 Modifier.glassEdge(
                     shape = shape,
-                    topAlpha = if (isDark) 0.18f else 0.86f,
-                    edgeAlpha = if (isDark) 0.10f else 0.26f
+                    topAlpha = 0.86f,
+                    edgeAlpha = 0.26f
                 )
             } else {
                 Modifier
@@ -159,6 +181,185 @@ private fun CornerRadius.insetBy(strokeWidth: Float) = CornerRadius(
     (x - strokeWidth / 2f).coerceAtLeast(0f),
     (y - strokeWidth / 2f).coerceAtLeast(0f)
 )
+
+/**
+ * 液态玻璃卡片底色：半透明渐变，顶部偏白、底部带蓝紫/青色环境光。
+ */
+@Composable
+fun liquidGlassCardBrush(isDark: Boolean): Brush = Brush.linearGradient(
+    colors = if (isDark) {
+        listOf(
+            Color(0xF51E1E21),
+            Color(0xF31C1C1E),
+            Color(0xF21C1B21)
+        )
+    } else {
+        listOf(
+            Color(0xFDFDFFFF),
+            Color(0xFAFAFEFF),
+            Color(0xF7F6FAFF)
+        )
+    }
+)
+
+/**
+ * 卡片内部光晕：左上角高光 + 右下角蓝紫柔光。
+ */
+fun Modifier.liquidGlassSheen(isDark: Boolean): Modifier = drawBehind {
+    val maxDim = maxOf(size.width, size.height)
+    if (maxDim <= 0f) return@drawBehind
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.035f),
+                Color.Transparent
+            ),
+            center = Offset(size.width * 0.12f, 0f),
+            radius = maxDim * 0.95f
+        )
+    )
+    val aura = if (isDark) Color(0xFF9A82FF) else Color(0xFFB49CFF)
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                aura.copy(alpha = if (isDark) 0.045f else 0.09f),
+                Color.Transparent
+            ),
+            center = Offset(size.width, size.height),
+            radius = maxDim * 0.85f
+        )
+    )
+}
+
+/**
+ * 液态玻璃边缘光：左上白高光，右下蓝紫反光，替代单调的纯白内描边。
+ */
+fun Modifier.liquidGlassEdge(
+    shape: Shape,
+    isDark: Boolean,
+    strokeWidth: Dp = 1.dp
+): Modifier = drawWithContent {
+    drawContent()
+    val w = strokeWidth.toPx()
+    if (w <= 0f) return@drawWithContent
+    val brush = Brush.linearGradient(
+        colors = if (isDark) {
+            listOf(
+                Color.White.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.04f),
+                Color(0xFFB9A2FF).copy(alpha = 0.08f),
+                Color(0xFF8CC8FF).copy(alpha = 0.06f)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = 0.94f),
+                Color.White.copy(alpha = 0.40f),
+                Color(0xFFC9B4FF).copy(alpha = 0.50f),
+                Color(0xFFBED8FF).copy(alpha = 0.40f)
+            )
+        },
+        start = Offset.Zero,
+        end = Offset(size.width, size.height)
+    )
+    when (val outline = shape.createOutline(size, layoutDirection, this)) {
+        is androidx.compose.ui.graphics.Outline.Rounded -> {
+            val r = outline.roundRect
+            val inset = androidx.compose.ui.geometry.RoundRect(
+                left = r.left + w / 2f,
+                top = r.top + w / 2f,
+                right = r.right - w / 2f,
+                bottom = r.bottom - w / 2f,
+                topLeftCornerRadius = r.topLeftCornerRadius.insetBy(w),
+                topRightCornerRadius = r.topRightCornerRadius.insetBy(w),
+                bottomRightCornerRadius = r.bottomRightCornerRadius.insetBy(w),
+                bottomLeftCornerRadius = r.bottomLeftCornerRadius.insetBy(w)
+            )
+            val path = androidx.compose.ui.graphics.Path().apply { addRoundRect(inset) }
+            drawPath(path, brush, style = Stroke(width = w))
+            // 右下角光泽描边：整段圆角弧线发亮，并向右侧和底边延出长条渐隐高光，浅色底上也有湿润反光
+            val rad = minOf(inset.bottomRightCornerRadius.x, inset.bottomRightCornerRadius.y)
+            if (rad > w) {
+                val cornerX = inset.right - rad
+                val cornerY = inset.bottom - rad
+                val glossStrength = if (isDark) 0.20f else 0.96f
+                val glossTint = if (isDark) Color(0xFFB9E2FF) else Color(0xFFEDF5FF)
+                val arcRectTopLeft = Offset(cornerX - rad, cornerY - rad)
+                val arcSize = Size(rad * 2f, rad * 2f)
+                val glossBrush = Brush.sweepGradient(
+                    colorStops = arrayOf(
+                        0.00f to glossTint.copy(alpha = glossStrength * 0.28f),
+                        0.055f to Color.White.copy(alpha = glossStrength * 0.90f),
+                        0.125f to Color.White.copy(alpha = glossStrength),
+                        0.20f to Color.White.copy(alpha = glossStrength * 0.94f),
+                        0.25f to glossTint.copy(alpha = glossStrength * 0.36f),
+                        1f to Color.Transparent
+                    ),
+                    center = Offset(cornerX, cornerY)
+                )
+                // 外层柔光 + 内层锐亮
+                drawArc(
+                    brush = glossBrush,
+                    startAngle = 0f,
+                    sweepAngle = 90f,
+                    useCenter = false,
+                    topLeft = arcRectTopLeft,
+                    size = arcSize,
+                    alpha = if (isDark) 0.42f else 0.50f,
+                    style = Stroke(width = w * 2.8f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    brush = glossBrush,
+                    startAngle = 0f,
+                    sweepAngle = 90f,
+                    useCenter = false,
+                    topLeft = arcRectTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = w * 1.35f, cap = StrokeCap.Round)
+                )
+                // 圆角两侧沿边延出长段渐隐亮边，外层柔光 + 内层锐亮，让光泽贯穿右下角两侧
+                val tailColor = glossTint.copy(alpha = glossStrength * 0.84f)
+                val brightEnd = Color.White.copy(alpha = glossStrength * 0.98f)
+                val rightTail = minOf(maxOf(rad * 5.0f, inset.height * 0.30f), inset.height * 0.48f)
+                val bottomTail = minOf(maxOf(rad * 5.0f, inset.width * 0.28f), inset.width * 0.48f)
+                val fadeStops = arrayOf(
+                    0.0f to Color.Transparent,
+                    0.16f to glossTint.copy(alpha = glossStrength * 0.26f),
+                    0.52f to tailColor,
+                    0.86f to brightEnd,
+                    1.0f to brightEnd
+                )
+                listOf(
+                    Pair(Offset(inset.right, cornerY - rightTail), Offset(inset.right, cornerY)),
+                    Pair(Offset(cornerX - bottomTail, inset.bottom), Offset(cornerX, inset.bottom))
+                ).forEach { (tailStart, tailEnd) ->
+                    val tailBrush = Brush.linearGradient(
+                        colorStops = fadeStops,
+                        start = tailStart,
+                        end = tailEnd
+                    )
+                    drawLine(
+                        brush = tailBrush,
+                        start = tailStart,
+                        end = tailEnd,
+                        alpha = if (isDark) 0.42f else 0.46f,
+                        strokeWidth = w * 2.8f,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        brush = tailBrush,
+                        start = tailStart,
+                        end = tailEnd,
+                        strokeWidth = w * 1.45f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+        is androidx.compose.ui.graphics.Outline.Generic ->
+            drawPath(outline.path, brush, style = Stroke(width = w))
+        else -> Unit
+    }
+}
 
 /**
  * 把半透明色合成到页面底色上，得到一个不透明版本。
@@ -282,8 +483,7 @@ private fun defaultCardBorderColor(): Color =
  * 看起来就是「白色卡片」，跟普通浅色主题没区别。所以这里铺三层径向色晕
  * （蓝 / 粉 / 绿），玻璃才有东西可以折射。
  *
- * 深色模式下换成深蓝 / 深紫 / 墨绿：同样的位置、同样的半径，只是亮度压到
- * 不会把浅色文字吃掉的程度。
+ * 深色模式不再叠加光晕，直接铺主题底色，保持无光感的纯深色界面。
  */
 @Composable
 fun StyleGlow(modifier: Modifier = Modifier) {
@@ -292,15 +492,21 @@ fun StyleGlow(modifier: Modifier = Modifier) {
 
     val base = MaterialTheme.colorScheme.background
     val isDark = base.luminance() < 0.5f
-    val glowA = if (isDark) Color(0xFF16294A) else Color(0xFFD3E4FF)
-    val glowB = if (isDark) Color(0xFF3D1B2E) else Color(0xFFFFDAEE)
-    val glowC = if (isDark) Color(0xFF123321) else Color(0xFFD9F2E2)
+    val isTablet = currentWindowWidthClass().usesNavRail
+    // 手机恢复昨天的浅蓝/浅粉/浅绿柔光；平板用更轻薄克制的蓝紫青雾霭
+    val glowA = if (isTablet) Color(0xFFE9F1FF) else Color(0xFFD3E4FF)
+    val glowB = if (isTablet) Color(0xFFEFE8FF) else Color(0xFFFFDAEE)
+    val glowC = if (isTablet) Color(0xFFE7F5FC) else Color(0xFFD9F2E2)
+    val glowD = if (isTablet) Color(0xFFF6F0FF) else Color(0xFFECE0FF)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         // 先铺底色：光晕是叠在主题背景上的，不能只画三个渐变（边缘会露出下层 surface 的白）
         drawRect(color = base)
+
+        // 深色直接铺主题底色，不叠加任何径向光晕，保持无光感
+        if (isDark) return@Canvas
 
         fun glow(cx: Float, cy: Float, radius: Float, color: Color) {
             drawRect(
@@ -312,9 +518,16 @@ fun StyleGlow(modifier: Modifier = Modifier) {
             )
         }
 
-        // 位置与半径照抄方向稿的三个 radial-gradient
-        glow(w * 0.12f, h * 0.02f, w * 1.18f, glowA)
-        glow(w * 0.96f, h * 0.26f, w * 1.10f, glowB)
-        glow(w * 0.44f, h * 1.06f, w * 1.28f, glowC)
+        // 手机沿用方向稿的三团柔光；平板保留蓝紫青四团但更轻
+        if (isTablet) {
+            glow(w * 0.08f, h * 0.02f, w * 1.08f, glowA)
+            glow(w * 0.90f, h * 0.18f, w * 0.98f, glowB)
+            glow(w * 0.24f, h * 1.04f, w * 1.18f, glowC)
+            glow(w * 0.80f, h * 0.92f, w * 0.95f, glowD)
+        } else {
+            glow(w * 0.12f, h * 0.02f, w * 1.18f, glowA)
+            glow(w * 0.96f, h * 0.26f, w * 1.10f, glowB)
+            glow(w * 0.44f, h * 1.06f, w * 1.28f, glowC)
+        }
     }
 }

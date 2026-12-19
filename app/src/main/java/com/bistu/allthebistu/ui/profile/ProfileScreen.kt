@@ -1,14 +1,23 @@
 package com.bistu.allthebistu.ui.profile
 
 import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import com.bistu.allthebistu.BuildConfig
 import com.bistu.allthebistu.R
+import com.bistu.allthebistu.data.auth.TestAccount
 import com.bistu.allthebistu.data.log.DiagnosticsExport
 import com.bistu.allthebistu.data.prefs.AppIconManager
 import com.bistu.allthebistu.data.prefs.CustomIconStore
+import com.bistu.allthebistu.data.reminder.CourseReminderScheduler
+import com.bistu.allthebistu.data.reminder.EventReminderScheduler
+import com.bistu.allthebistu.data.reminder.WorkReminderScheduler
+import com.bistu.allthebistu.ui.login.AuthHolder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,6 +117,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -170,6 +180,13 @@ fun ProfileScreen(
     var showAppearance by remember { mutableStateOf(false) }
     /** 界面风格和外观是**平级**的两个入口，不是外观里的子项 */
     var showUiStyle by remember { mutableStateOf(false) }
+    /** 数据与关于二级页：收拢更新、诊断、关于与开发者模式，精简主列表 */
+    var showDataAbout by remember { mutableStateOf(false) }
+    /** 开发者模式二级页：真实设备/存储信息与本地调试动作 */
+    var showDevMode by remember { mutableStateOf(false) }
+
+    val widthClass = currentWindowWidthClass()
+    val isTablet = widthClass.usesNavRail
 
     // 换完头像文件已变，靠这个版本号把「重新解码」这件事推给重组
     var avatarVersion by remember { mutableIntStateOf(0) }
@@ -208,8 +225,37 @@ fun ProfileScreen(
         UiStyleScreen(
             current = settings.uiStyle,
             isDark = isDark,
+            isTablet = isTablet,
             onSelect = onUiStyleChange,
             onBack = { showUiStyle = false },
+            modifier = modifier
+        )
+        return
+    }
+
+    // 开发者模式二级页
+    if (showDevMode) {
+        DeveloperModeScreen(
+            settings = settings,
+            onExportDiagnostics = { showExportConfirm = true },
+            onLogout = onLogout,
+            onBack = { showDevMode = false },
+            modifier = modifier
+        )
+        return
+    }
+
+    // 数据与关于二级页
+    if (showDataAbout) {
+        DataAndAboutScreen(
+            settings = settings,
+            checkingUpdate = checkingUpdate,
+            onCheckUpdate = onCheckUpdate,
+            onAutoUpdateCheckChange = onAutoUpdateCheckChange,
+            onExport = { showExportConfirm = true },
+            onAbout = { showAbout = true },
+            onOpenDeveloperMode = { showDevMode = true },
+            onBack = { showDataAbout = false },
             modifier = modifier
         )
         return
@@ -292,51 +338,27 @@ fun ProfileScreen(
             UiStyleEntryRow(
                 style = settings.uiStyle,
                 isDark = isDark,
+                isTablet = isTablet,
                 onClick = { showUiStyle = true }
             )
         }
 
-        // ══════ 其他 ══════
-        SectionLabel("其他")
-
+        // ══════ 功能与关于（精简主列表：低频项统一收进「数据与关于」）══════
         SurfaceCard {
-            ActionRow(
-                title = "关于与致谢",
-                trailing = versionName(context),
-                onClick = { showAbout = true }
-            )
-            ActionRow(
-                title = "检查更新",
-                trailing = if (checkingUpdate) "正在检查…" else "正式版",
-                onClick = { if (!checkingUpdate) onCheckUpdate() }
-            )
-            ActionRow(
-                title = "启动时自动检查更新",
-                trailing = if (settings.autoUpdateCheck) "已开启" else "已关闭",
-                onClick = { onAutoUpdateCheckChange(!settings.autoUpdateCheck) }
-            )
-            // 以前这里是一行灰掉的「AI 学习助手 · 后续开放」，点了没反应。
-            // 现在 AI 学习计划已经能用了，这一行改成**密钥入口**：
-            // 开启状态（文字用 onSurface，浅色下就是黑色）+ 右侧显示配没配。
             ActionRow(
                 title = "API Key 设置",
                 trailing = if (settings.hasAiKey) "已配置" else "未配置",
                 onClick = onOpenAiSettings
             )
-            // 登录出问题时不用连电脑：日志和（Debug 下的）接口原文一次打包，
-            // 分享前统一脱敏，直接发给我就能定位
             ActionRow(
-                title = "导出诊断信息",
-                trailing = "日志 + 报文 · 自动脱敏",
-                onClick = { showExportConfirm = true }
+                title = "数据与关于",
+                trailing = versionName(context),
+                onClick = { showDataAbout = true }
             )
-            // 占位入口：里面暂时没有任何功能，先别往这里写东西
             ActionRow(
                 title = "开发者模式",
-                trailing = "暂未开放",
-                onClick = {
-                    Toast.makeText(context, "开发者模式还没做", Toast.LENGTH_SHORT).show()
-                }
+                trailing = "版本与调试工具",
+                onClick = { showDevMode = true }
             )
         }
 
@@ -867,6 +889,7 @@ private fun RadioDot(selected: Boolean) {
 private fun UiStyleEntryRow(
     style: Int,
     isDark: Boolean,
+    isTablet: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -886,7 +909,7 @@ private fun UiStyleEntryRow(
         StyleDots(style = style, isDark = isDark)
         Spacer(Modifier.width(6.dp))
         Text(
-            text = UiStyle.label(style),
+            text = UiStyle.displayLabel(style, isTablet),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -936,6 +959,7 @@ private fun StyleDots(style: Int, isDark: Boolean) {
 private fun UiStyleScreen(
     current: Int,
     isDark: Boolean,
+    isTablet: Boolean,
     onSelect: (Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -990,6 +1014,7 @@ private fun UiStyleScreen(
                         style = style,
                         selected = current == style,
                         isDark = isDark,
+                        isTablet = isTablet,
                         optionShape = RoundedCornerShape(insetCornerRadius(LocalUiMetrics.current.cardRadius, optionInset)),
                         onClick = { onSelect(style) }
                     )
@@ -1011,6 +1036,7 @@ private fun UiStyleOptionRow(
     style: Int,
     selected: Boolean,
     isDark: Boolean,
+    isTablet: Boolean,
     optionShape: RoundedCornerShape,
     onClick: () -> Unit,
 ) {
@@ -1038,14 +1064,14 @@ private fun UiStyleOptionRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = UiStyle.label(style),
+                text = UiStyle.displayLabel(style, isTablet),
                 fontSize = 14.sp,
                 lineHeight = 18.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = UiStyle.tagline(style),
+                text = UiStyle.displayTagline(style, isTablet),
                 fontSize = 11.sp,
                 lineHeight = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2013,6 +2039,14 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "字体：本应用使用了 MiSans 字体（© 小米科技有限责任公司，" +
+                        "依据《MiSans 字体知识产权许可协议》授权使用）。",
+                    fontSize = 12.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         },
         confirmButton = {
@@ -2025,3 +2059,330 @@ private fun AboutDialog(onDismiss: () -> Unit) {
 internal fun versionName(context: Context): String = runCatching {
     context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—"
 }.getOrDefault("—")
+
+internal fun versionCodeOf(context: Context): Long = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        info.longVersionCode
+    } else {
+        @Suppress("DEPRECATION")
+        info.versionCode.toLong()
+    }
+}.getOrDefault(0L)
+
+internal object DeveloperInfoFormatter {
+    fun formatDeviceInfo(
+        versionName: String,
+        versionCode: Long,
+        packageName: String,
+        manufacturer: String,
+        model: String,
+        androidRelease: String,
+        sdkInt: Int,
+        widthClassLabel: String,
+        screenWidthDp: Int
+    ): String = buildString {
+        appendLine("版本：$versionName (versionCode $versionCode)")
+        appendLine("包名：$packageName")
+        appendLine("设备：$manufacturer $model")
+        appendLine("系统：Android $androidRelease (API $sdkInt)")
+        append("窗口：$widthClassLabel (${screenWidthDp}dp)")
+    }
+
+    fun formatBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return when {
+            safe >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", safe / (1024.0 * 1024.0))
+            safe >= 1024L -> String.format(java.util.Locale.US, "%.1f KB", safe / 1024.0)
+            else -> "$safe B"
+        }
+    }
+}
+
+internal fun copyTextToClipboard(context: Context, label: String, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+}
+
+internal fun clearAppCacheDir(context: Context): Long {
+    val cache = context.cacheDir ?: return 0L
+    var freed = 0L
+    runCatching {
+        cache.listFiles()?.forEach { child ->
+            freed += directoryBytes(child)
+            child.deleteRecursively()
+        }
+    }
+    return freed
+}
+
+internal fun directoryBytes(dir: java.io.File?): Long {
+    if (dir == null || !dir.exists()) return 0L
+    return runCatching {
+        dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }.getOrDefault(0L)
+}
+
+internal fun rescheduleAllReminders(context: Context) {
+    CourseReminderScheduler.rescheduleAsync(context)
+    EventReminderScheduler.rescheduleAsync(context)
+    WorkReminderScheduler.rescheduleAsync(context)
+}
+
+/** 「数据与关于」二级页：收纳更新、诊断、关于与开发者模式，精简「我的」主列表 */
+@Composable
+private fun DataAndAboutScreen(
+    settings: AppSettings,
+    checkingUpdate: Boolean,
+    onCheckUpdate: () -> Unit,
+    onAutoUpdateCheckChange: (Boolean) -> Unit,
+    onExport: () -> Unit,
+    onAbout: () -> Unit,
+    onOpenDeveloperMode: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(pageBackgroundColor())
+            .windowInsetsPadding(WindowInsets.statusBars)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = MonoIcons.ArrowBack,
+                    contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                text = "数据与关于",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = LocalUiMetrics.current.pagePadding,
+                    end = LocalUiMetrics.current.pagePadding,
+                    top = 6.dp,
+                    bottom = 28.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionLabel("更新与诊断")
+            SurfaceCard {
+                ActionRow(
+                    title = "检查更新",
+                    trailing = if (checkingUpdate) "正在检查…" else "正式版",
+                    onClick = { if (!checkingUpdate) onCheckUpdate() }
+                )
+                ActionRow(
+                    title = "启动时自动检查更新",
+                    trailing = if (settings.autoUpdateCheck) "已开启" else "已关闭",
+                    onClick = { onAutoUpdateCheckChange(!settings.autoUpdateCheck) }
+                )
+                ActionRow(
+                    title = "导出诊断信息",
+                    trailing = "日志 + 报文 · 自动脱敏",
+                    onClick = onExport
+                )
+            }
+
+            SectionLabel("关于与调试")
+            SurfaceCard {
+                ActionRow(
+                    title = "关于与致谢",
+                    trailing = versionName(context),
+                    onClick = onAbout
+                )
+                ActionRow(
+                    title = "开发者模式",
+                    trailing = "版本与调试工具",
+                    onClick = onOpenDeveloperMode
+                )
+            }
+        }
+    }
+}
+
+/** 真实可用的开发者模式二级页（手机与平板竖屏共用） */
+@Composable
+private fun DeveloperModeScreen(
+    settings: AppSettings,
+    onExportDiagnostics: () -> Unit,
+    onLogout: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val widthClass = currentWindowWidthClass()
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val vName = remember { versionName(context) }
+    val vCode = remember { versionCodeOf(context) }
+    val infoText = remember(vName, vCode, widthClass, screenWidthDp) {
+        DeveloperInfoFormatter.formatDeviceInfo(
+            versionName = vName,
+            versionCode = vCode,
+            packageName = context.packageName,
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            model = Build.MODEL.orEmpty(),
+            androidRelease = Build.VERSION.RELEASE.orEmpty(),
+            sdkInt = Build.VERSION.SDK_INT,
+            widthClassLabel = widthClass.name,
+            screenWidthDp = screenWidthDp
+        )
+    }
+
+    var statsTick by remember { mutableIntStateOf(0) }
+    var storageStats by remember { mutableStateOf<Triple<Long, Long, Int>?>(null) }
+    LaunchedEffect(statsTick) {
+        storageStats = withContext(Dispatchers.IO) {
+            val cSize = directoryBytes(context.cacheDir)
+            val fSize = directoryBytes(context.filesDir)
+            val nCount = runCatching {
+                java.io.File(context.filesDir, "notes").listFiles()
+                    ?.count { it.isFile && it.name.endsWith(".json") } ?: 0
+            }.getOrDefault(0)
+            Triple(cSize, fSize, nCount)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(pageBackgroundColor())
+            .windowInsetsPadding(WindowInsets.statusBars)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = MonoIcons.ArrowBack,
+                    contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                text = "开发者模式",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = LocalUiMetrics.current.pagePadding,
+                    end = LocalUiMetrics.current.pagePadding,
+                    top = 6.dp,
+                    bottom = 32.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionLabel("版本与设备信息")
+            SurfaceCard {
+                Text(
+                    text = infoText,
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(6.dp))
+                ActionRow(
+                    title = "复制版本与设备信息",
+                    trailing = "剪贴板",
+                    onClick = { copyTextToClipboard(context, "dev_info", infoText) }
+                )
+            }
+
+            SectionLabel("本机存储与运行状态")
+            SurfaceCard {
+                val stats = storageStats
+                Text(
+                    text = buildString {
+                        appendLine("缓存目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.first) } ?: "计算中…"}")
+                        appendLine("数据目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.second) } ?: "计算中…"}")
+                        appendLine("笔记本文件：${stats?.third?.let { "$it 个" } ?: "计算中…"}")
+                        append("AI 接口：${if (settings.hasAiKey) "已配置（${settings.aiModel}）" else "未配置"}")
+                    },
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            SectionLabel("本地调试工具")
+            SurfaceCard {
+                ActionRow(
+                    title = "导出诊断信息",
+                    trailing = "自动脱敏",
+                    onClick = onExportDiagnostics
+                )
+                ActionRow(
+                    title = "清理应用缓存",
+                    trailing = storageStats?.let { DeveloperInfoFormatter.formatBytes(it.first) } ?: "…",
+                    onClick = {
+                        scope.launch {
+                            val freed = withContext(Dispatchers.IO) { clearAppCacheDir(context) }
+                            statsTick++
+                            Toast.makeText(
+                                context,
+                                if (freed > 0) "已清理 ${DeveloperInfoFormatter.formatBytes(freed)} 缓存" else "缓存已经是空的",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                )
+                ActionRow(
+                    title = "重建课程与作业提醒",
+                    trailing = "立即排程",
+                    onClick = {
+                        rescheduleAllReminders(context)
+                        Toast.makeText(context, "已重新排程课程、日程与作业提醒", Toast.LENGTH_SHORT).show()
+                    }
+                )
+                if (BuildConfig.DEBUG && TestAccount.ENABLED) {
+                    val isTest = AuthHolder.isTestSession
+                    ActionRow(
+                        title = if (isTest) "退出演示账号（Debug）" else "进入演示数据模式（Debug）",
+                        trailing = if (isTest) "当前已启用" else "本地模拟",
+                        onClick = {
+                            if (isTest) {
+                                onLogout()
+                                Toast.makeText(context, "已退出演示数据模式", Toast.LENGTH_SHORT).show()
+                            } else {
+                                AuthHolder.setTestSession(context, TestAccount.newProfile())
+                                Toast.makeText(context, "已进入演示数据模式", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
