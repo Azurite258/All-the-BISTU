@@ -655,11 +655,10 @@ private fun HintCard(title: String, body: String) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = body,
-            fontSize = CardSpec.bodySize,
-            lineHeight = 20.sp,
+            fontSize = CardSpec.subtitleSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

@@ -30,6 +30,9 @@ object CardSpec {
     /** 卡片内正文（次要说明、考场、备注） */
     val bodySize = 13.sp
 
+    /** 入口卡副标题（学习页等一排卡片下面的说明行，统一字号） */
+    val subtitleSize = 12.sp
+
     /** 辅助信息（课程名、截止时间、来源） */
     val metaSize = 11.5.sp
 

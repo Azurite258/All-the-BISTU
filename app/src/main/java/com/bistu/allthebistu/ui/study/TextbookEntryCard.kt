@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.ui.theme.styleCard
 import com.bistu.allthebistu.ui.theme.CardChevron
+import com.bistu.allthebistu.ui.theme.CardSpec
 import com.bistu.allthebistu.ui.theme.cardPadding
 
 /**
@@ -62,7 +63,7 @@ fun TextbookEntryCard(
             Text(
                 text = if (count > 0) "接着上次的进度继续读"
                 else "导入上课要用的 PDF 教材，按课程自动归类",
-                fontSize = 12.sp,
+                fontSize = CardSpec.subtitleSize,
                 color = colors.onSurfaceVariant
             )
         }

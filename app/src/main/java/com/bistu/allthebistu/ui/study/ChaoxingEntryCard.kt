@@ -75,12 +75,12 @@ fun ChaoxingEntryCard(
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = "登录后同步课程作业与通知",
-                    fontSize = 11.5.sp,
+                    fontSize = CardSpec.subtitleSize,
                     color = colors.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

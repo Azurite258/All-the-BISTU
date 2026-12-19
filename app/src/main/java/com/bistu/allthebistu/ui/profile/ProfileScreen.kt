@@ -363,7 +363,6 @@ fun ProfileScreen(
         }
 
         if (isLoggedIn) {
-            Spacer(Modifier.height(2.dp))
             SurfaceCard {
                 Box(
                     modifier = Modifier

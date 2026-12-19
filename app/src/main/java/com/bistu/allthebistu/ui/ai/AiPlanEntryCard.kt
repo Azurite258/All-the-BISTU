@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.ui.theme.styleCard
 import com.bistu.allthebistu.ui.theme.CardChevron
+import com.bistu.allthebistu.ui.theme.CardSpec
 import com.bistu.allthebistu.ui.theme.cardPadding
 
 /**
@@ -52,7 +53,7 @@ fun AiPlanEntryCard(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = "说清要学什么、有多少时间，帮你排一份计划",
-                fontSize = 12.sp,
+                fontSize = CardSpec.subtitleSize,
                 color = colors.onSurfaceVariant
             )
         }
