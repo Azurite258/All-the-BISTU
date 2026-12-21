@@ -526,7 +526,9 @@ private fun AppRoot(
         !uiState.isLoggedIn &&
         currentTab != MainTab.NOTES &&
         currentTab != MainTab.AI_CHAT &&
-        !hideProfileChrome
+        !hideProfileChrome &&
+        // 平板侧栏档有自己的账号登录入口，不再显示悬浮登录条，内容恢复铺满全高
+        !currentWindowWidthClass().usesNavRail
     var loginBarHeightPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val baseMetrics = LocalUiMetrics.current
@@ -618,12 +620,6 @@ private fun AppRoot(
                 modifier = Modifier
                     .widthIn(max = contentMaxWidth)
                     .fillMaxHeight()
-                    // 平板宽屏未登录时给底部悬浮登录条留出空间，避免压住概览/卡片右下角内容
-                    // 引导条本体 40dp + 距手势区 14dp + 间距；内容容器已扣过导航栏 inset
-                    .then(
-                        if (widthClass.isExpanded && showLoginPrompt) Modifier.padding(bottom = 66.dp)
-                        else Modifier
-                    )
             ) {
 
         // 教材库 / 阅读器 / 超星清单打开时**不渲染**底下这套：玻璃风格的页面背景是透明的
@@ -842,25 +838,15 @@ private fun AppRoot(
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier
-                .align(if (widthClass.isExpanded) Alignment.BottomEnd else Alignment.BottomCenter)
+                .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(
-                    end = if (widthClass.isExpanded) 20.dp else 0.dp,
-                    bottom = if (widthClass.isExpanded) 14.dp else baseMetrics.contentBottom
-                )
+                .padding(bottom = baseMetrics.contentBottom)
         ) {
-            if (widthClass.isExpanded) {
-                com.bistu.allthebistu.ui.wide.WideLoginPromptBar(
-                    onLogin = { openLogin() },
-                    onDismiss = { viewModel.dismissLoginPrompt() }
-                )
-            } else {
-                LoginPromptBar(
-                    onLogin = { openLogin() },
-                    onDismiss = { viewModel.dismissLoginPrompt() },
-                    onHeightChange = { loginBarHeightPx = it }
-                )
-            }
+            LoginPromptBar(
+                onLogin = { openLogin() },
+                onDismiss = { viewModel.dismissLoginPrompt() },
+                onHeightChange = { loginBarHeightPx = it }
+            )
         }
 
         // 悬浮导航栏（底部加 insets，避开手势导航条/虚拟按键）
