@@ -97,6 +97,7 @@ import com.bistu.allthebistu.data.prefs.SettingsStore
 import com.bistu.allthebistu.data.prefs.ThemeMode
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.icons.MonoIcons
+import com.bistu.allthebistu.ui.adaptive.SheetHandle
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.DiscreteSlider
 import com.bistu.allthebistu.ui.schedule.CourseColors
@@ -163,10 +164,8 @@ fun ProfileScreen(
     onOpenChaoxing: () -> Unit = {},
     /** 打开课程提醒设置：手机端入口在课表顶栏，宽屏「课表与提醒」分类里也要有 */
     onOpenReminders: () -> Unit = {},
-    /** 手动检查 GitHub Releases 更新 */
-    checkingUpdate: Boolean = false,
-    onCheckUpdate: () -> Unit = {},
-    onAutoUpdateCheckChange: (Boolean) -> Unit = {},
+    /** 通知宿主当前是否打开了「我的」二级页（外观 / 界面风格 / 开发者模式），用于隐藏全局底栏和登录引导条 */
+    onSubpageChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -180,10 +179,14 @@ fun ProfileScreen(
     var showAppearance by remember { mutableStateOf(false) }
     /** 界面风格和外观是**平级**的两个入口，不是外观里的子项 */
     var showUiStyle by remember { mutableStateOf(false) }
-    /** 数据与关于二级页：收拢更新、诊断、关于与开发者模式，精简主列表 */
-    var showDataAbout by remember { mutableStateOf(false) }
     /** 开发者模式二级页：真实设备/存储信息与本地调试动作 */
     var showDevMode by remember { mutableStateOf(false) }
+
+    val inSubpage = showAppearance || showUiStyle || showDevMode
+    LaunchedEffect(inSubpage) { onSubpageChange(inSubpage) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onSubpageChange(false) }
+    }
 
     val widthClass = currentWindowWidthClass()
     val isTablet = widthClass.usesNavRail
@@ -245,22 +248,6 @@ fun ProfileScreen(
         return
     }
 
-    // 数据与关于二级页
-    if (showDataAbout) {
-        DataAndAboutScreen(
-            settings = settings,
-            checkingUpdate = checkingUpdate,
-            onCheckUpdate = onCheckUpdate,
-            onAutoUpdateCheckChange = onAutoUpdateCheckChange,
-            onExport = { showExportConfirm = true },
-            onAbout = { showAbout = true },
-            onOpenDeveloperMode = { showDevMode = true },
-            onBack = { showDataAbout = false },
-            modifier = modifier
-        )
-        return
-    }
-
     // ── 宽屏：左分类索引 + 右分类内容 ──
     // 手机上往下滚一长条就行；1200dp 宽的时候那样铺开会把每行拉得很长、
     // 右侧全是空白，找一项还得滚半天，所以宽屏改成主从两栏。
@@ -292,9 +279,6 @@ fun ProfileScreen(
             onOpenReminders = onOpenReminders,
             onExport = { showExportConfirm = true },
             onAbout = { showAbout = true },
-            checkingUpdate = checkingUpdate,
-            onCheckUpdate = onCheckUpdate,
-            onAutoUpdateCheckChange = onAutoUpdateCheckChange,
             modifier = modifier
         )
     } else {
@@ -353,7 +337,7 @@ fun ProfileScreen(
             ActionRow(
                 title = "数据与关于",
                 trailing = versionName(context),
-                onClick = { showDataAbout = true }
+                onClick = { showAbout = true }
             )
             ActionRow(
                 title = "开发者模式",
@@ -652,6 +636,7 @@ private fun AccountSheet(
     AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        dragHandle = { SheetHandle() },
         containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),
         modifier = Modifier.widthIn(max = SheetMaxWidth)
     ) {
@@ -2005,7 +1990,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("关于", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        title = { Text("关于与致谢", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 Text(
@@ -2034,15 +2019,6 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 Text(
                     text = "Powered by Azurite & 待雪晴季\n" +
                         "同时感谢所有为本项目做出贡献的同学们！！",
-                    fontSize = 12.sp,
-                    lineHeight = 19.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "字体：在小米、OPPO、vivo、荣耀、华为等设备上优先使用系统自带的品牌字体" +
-                        "（MiSans / OPPO Sans / vivo Sans / Honor Sans / HarmonyOS Sans），" +
-                        "不可用时回退系统默认字体。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2128,97 +2104,6 @@ internal fun rescheduleAllReminders(context: Context) {
     CourseReminderScheduler.rescheduleAsync(context)
     EventReminderScheduler.rescheduleAsync(context)
     WorkReminderScheduler.rescheduleAsync(context)
-}
-
-/** 「数据与关于」二级页：收纳更新、诊断、关于与开发者模式，精简「我的」主列表 */
-@Composable
-private fun DataAndAboutScreen(
-    settings: AppSettings,
-    checkingUpdate: Boolean,
-    onCheckUpdate: () -> Unit,
-    onAutoUpdateCheckChange: (Boolean) -> Unit,
-    onExport: () -> Unit,
-    onAbout: () -> Unit,
-    onOpenDeveloperMode: () -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    BackHandler(onBack = onBack)
-    val context = LocalContext.current
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(pageBackgroundColor())
-            .windowInsetsPadding(WindowInsets.statusBars)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = MonoIcons.ArrowBack,
-                    contentDescription = "返回",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            Text(
-                text = "数据与关于",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = LocalUiMetrics.current.pagePadding,
-                    end = LocalUiMetrics.current.pagePadding,
-                    top = 6.dp,
-                    bottom = 28.dp
-                ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SectionLabel("更新与诊断")
-            SurfaceCard {
-                ActionRow(
-                    title = "检查更新",
-                    trailing = if (checkingUpdate) "正在检查…" else "正式版",
-                    onClick = { if (!checkingUpdate) onCheckUpdate() }
-                )
-                ActionRow(
-                    title = "启动时自动检查更新",
-                    trailing = if (settings.autoUpdateCheck) "已开启" else "已关闭",
-                    onClick = { onAutoUpdateCheckChange(!settings.autoUpdateCheck) }
-                )
-                ActionRow(
-                    title = "导出诊断信息",
-                    trailing = "日志 + 报文 · 自动脱敏",
-                    onClick = onExport
-                )
-            }
-
-            SectionLabel("关于与调试")
-            SurfaceCard {
-                ActionRow(
-                    title = "关于与致谢",
-                    trailing = versionName(context),
-                    onClick = onAbout
-                )
-                ActionRow(
-                    title = "开发者模式",
-                    trailing = "版本与调试工具",
-                    onClick = onOpenDeveloperMode
-                )
-            }
-        }
-    }
 }
 
 /** 真实可用的开发者模式二级页（手机与平板竖屏共用） */

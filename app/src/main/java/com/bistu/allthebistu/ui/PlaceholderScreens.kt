@@ -434,7 +434,7 @@ private fun CampusCard(
     // 它来自门户 `card.spentMonth`，是当月真数据。
     // 余额只在明细页按「交易后余额」逐笔展示，卡面指路去微信企业号看实时余额。
     val monthText = when {
-        overview == null -> if (loading) "…" else "--"
+        overview == null -> "--"
         overview.error != null -> "--"
         else -> PortalCardApi.formatMoney(overview.monthSpent)
     }

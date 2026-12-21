@@ -93,6 +93,23 @@ object RoomDirectoryApi {
         return Page(rooms = rooms, total = node.optInt("totalSize", rooms.size))
     }
 
+    /** 教室清单解析结果仍保留全部行；页面展示前用 [filterSupported] 只留沙河校区可用教学楼 */
+    /**
+     * 空教室查询只展示沙河校区这几栋楼：信息楼 A–D、文理楼 A–C、工学楼 A–C。
+     * 教务清单里还混着别的校区和工程训练中心/信控中心等不需要按楼查的场地。
+     */
+    private val SUPPORTED_BUILDINGS = setOf(
+        "信息楼A座", "信息楼B座", "信息楼C座", "信息楼D座",
+        "文理楼A座", "文理楼B座", "文理楼C座",
+        "工学楼A座", "工学楼B座", "工学楼C座",
+    )
+
+    private const val SUPPORTED_CAMPUS = "沙河校区"
+
+    /** 只保留沙河校区的信息楼 / 文理楼 / 工学楼（已按 [refineBuilding] 拆好信息楼 A–D） */
+    fun filterSupported(rooms: List<Room>): List<Room> =
+        rooms.filter { it.campus == SUPPORTED_CAMPUS && it.building in SUPPORTED_BUILDINGS }
+
     /** 单行 → [Room]；教室代码或名字缺失就丢掉（没法用来查课表） */
     internal fun toRoom(row: JSONObject): Room? {
         val code = row.optString("CODE").trim()

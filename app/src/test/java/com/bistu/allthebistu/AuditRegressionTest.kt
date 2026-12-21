@@ -4,7 +4,6 @@ import com.bistu.allthebistu.data.Course
 import com.bistu.allthebistu.data.ExamArrangementParser
 import com.bistu.allthebistu.data.ScheduleData
 import com.bistu.allthebistu.data.TermWeek
-import com.bistu.allthebistu.data.ai.StudyPlanner
 import com.bistu.allthebistu.data.auth.BistuAuth
 import com.bistu.allthebistu.data.auth.StoredCookie
 import com.bistu.allthebistu.data.chaoxing.ChaoxingCourse
@@ -195,36 +194,6 @@ class AuditRegressionTest {
         val dirty = ExamArrangementParser.parseDetailed("""{"code":"0","datas":{"wdks":{"rows":[{"ZWH":"12"}]}}}""")
         assertTrue(dirty is ExamArrangementParser.ParseOutcome.AllRowsInvalid)
         assertEquals(1, (dirty as ExamArrangementParser.ParseOutcome.AllRowsInvalid).rawRowCount)
-    }
-
-    @Test
-    fun `AI 学习计划支持第 8 到 14 天且跨周按目标周次过滤课表`() {
-        val today = 1_760_000_000_000L
-        val json = """{"items":[{"day":10,"start":"14:00","end":"15:30","title":"复习线代"}]}"""
-        val parsed = StudyPlanner.parse(json, today, maxDays = 14)
-        assertEquals(1, parsed.size)
-        assertEquals("复习线代", parsed.first().title)
-
-        // 周日（todayDow=7）向后看 2 天：offset=0 是第 1 周周日，offset=1 是第 2 周周一
-        val week2OnlyCourse = testCourse(
-            name = "第2周实验",
-            weeks = setOf(2),
-            dayOfWeek = 1,
-            beginSection = 1,
-            endSection = 2,
-            beginTime = "08:00",
-            endTime = "09:35"
-        )
-        val slots = StudyPlanner.freeSlots(
-            courses = listOf(week2OnlyCourse),
-            week = 1,
-            todayDow = 7,
-            nowMinutes = 12 * 60,
-            horizonDays = 2
-        )
-        val mondaySlots = slots.filter { it.dayOffset == 1 }
-        // 第 2 周周一 08:00-09:35 有课，不应出现从 08:00 开始的空闲时段
-        assertTrue(mondaySlots.none { it.startMinutes < 9 * 60 + 35 })
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.bistu.allthebistu.ui.life
 
 import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
+import com.bistu.allthebistu.ui.adaptive.SheetHandle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -189,9 +190,10 @@ private fun EmptyRoomSheet(onDismiss: () -> Unit) {
             termWeeks = dao.getTermWeeks(termCode).map { it.toTermWeek() }
 
             val page = JwxtApi(auth).fetchRoomDirectory(termCode)
-            rooms = page.rooms
-            building = defaultBuilding(page.rooms)
-            AppLog.d("EmptyRoom", "教室清单: ${page.rooms.size}/${page.total} 间")
+            val supported = RoomDirectoryApi.filterSupported(page.rooms)
+            rooms = supported
+            building = defaultBuilding(supported)
+            AppLog.d("EmptyRoom", "教室清单: ${supported.size}/${page.rooms.size}（教务 ${page.total} 间）")
         } catch (e: Exception) {
             AppLog.e("EmptyRoom", "拉教室清单失败", e)
             error = describe(e)
@@ -281,11 +283,12 @@ private fun EmptyRoomSheet(onDismiss: () -> Unit) {
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     AdaptiveSheet(
         onDismissRequest = onDismiss,
         containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),
         sheetState = sheetState,
+        dragHandle = { SheetHandle() },
         modifier = Modifier.widthIn(max = SheetMaxWidth)
     ) {
         Column(

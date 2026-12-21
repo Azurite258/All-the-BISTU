@@ -47,7 +47,7 @@ sealed interface AiResult {
  * 所以换供应商只需要用户改设置里的两行，不需要发版。
  *
  * ## 流式与普通请求
- * `chat()`（连通性测试、学习计划）仍是普通一次性响应；`chatMessages()` 在调用方传入
+ * `chat()`（连通性测试等）仍是普通一次性响应；`chatMessages()` 在调用方传入
  * `onReasoningDelta` / `onContentDelta` 时改为 SSE 流式，实时把思考过程与正文增量推给界面。
  */
 object AiClient {

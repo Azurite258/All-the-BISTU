@@ -142,9 +142,6 @@ internal fun ProfileWideScreen(
     onOpenReminders: () -> Unit,
     onExport: () -> Unit,
     onAbout: () -> Unit,
-    checkingUpdate: Boolean = false,
-    onCheckUpdate: () -> Unit = {},
-    onAutoUpdateCheckChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var section by remember { mutableStateOf(ProfileSection.OVERVIEW) }
@@ -152,18 +149,10 @@ internal fun ProfileWideScreen(
     var showWallpaper by remember { mutableStateOf(false) }
     var showAppIcons by remember { mutableStateOf(false) }
     var showDevDialog by remember { mutableStateOf(false) }
-    var cacheTick by remember { mutableIntStateOf(0) }
-    var cacheSize by remember { mutableStateOf(0L) }
     val t = rememberWideTokens(isDark = isDark)
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val version = remember { wideVersionName(context) }
-
-    androidx.compose.runtime.LaunchedEffect(cacheTick) {
-        cacheSize = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            dirSize(context.cacheDir)
-        }
-    }
 
     val q = searchQuery.trim()
     fun matches(item: ProfileSection): Boolean =
@@ -591,63 +580,9 @@ internal fun ProfileWideScreen(
                                     .wideCard(t)
                             ) {
                                 HyperKeyValueRow(
-                                    title = "应用缓存",
-                                    value = "${formatBytes(cacheSize)} · 点击清理",
-                                    onClick = {
-                                        scope.launch {
-                                            val freed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                clearCache(context)
-                                            }
-                                            cacheTick++
-                                            Toast.makeText(
-                                                context,
-                                                if (freed > 0) "已清理 ${formatBytes(freed)} 缓存" else "缓存已经是空的",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                )
-                                HyperKeyValueRow(
-                                    title = "导出诊断快照",
-                                    value = "日志 + 自动脱敏",
-                                    onClick = onExport
-                                )
-                                HyperKeyValueRow(
-                                    title = "当前版本",
+                                    title = "关于与致谢",
                                     value = version,
                                     onClick = onAbout
-                                )
-                                HyperKeyValueRow(
-                                    title = "检查更新",
-                                    value = if (checkingUpdate) "正在检查…" else "GitHub Releases",
-                                    onClick = { if (!checkingUpdate) onCheckUpdate() }
-                                )
-                                WideSettingRow(
-                                    title = "启动时自动检查更新",
-                                    subtitle = if (settings.autoUpdateCheck) "每 24 小时静默检查一次正式版" else "已关闭"
-                                ) {
-                                    WideChip(
-                                        text = if (settings.autoUpdateCheck) "已开启" else "已关闭",
-                                        primary = settings.autoUpdateCheck,
-                                        height = 28.dp,
-                                        onClick = { onAutoUpdateCheckChange(!settings.autoUpdateCheck) }
-                                    )
-                                }
-                                HyperKeyValueRow(
-                                    title = "开源仓库",
-                                    value = "All-the-BISTU",
-                                    onClick = {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(
-                                                    Intent.ACTION_VIEW,
-                                                    Uri.parse("https://github.com/Azurite258/All-the-BISTU")
-                                                )
-                                            )
-                                        }.onFailure {
-                                            Toast.makeText(context, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
                                 )
                                 HyperKeyValueRow(
                                     title = "开发者模式",
@@ -746,7 +681,6 @@ internal fun ProfileWideScreen(
                                     val freed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                         clearCache(context)
                                     }
-                                    cacheTick++
                                     devRefreshTick++
                                     Toast.makeText(
                                         context,
@@ -928,7 +862,7 @@ private fun OverviewDetailContent(
         ) {
             HyperSpecItem(
                 value = if (settings.hasAiKey) provider.name else "未配置",
-                label = "AI 计划引擎",
+                label = "AI 提问引擎",
                 modifier = Modifier.weight(1f)
             )
             HyperSpecItem(

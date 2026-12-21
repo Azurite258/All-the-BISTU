@@ -67,19 +67,8 @@ data class AppSettings(
     val visionApiKey: String = "",
     /** 平板笔记「手指书写」开关：默认关闭（仅手写笔可落墨，手指只滚页） */
     val noteFingerDrawEnabled: Boolean = false,
-    /**
-     * 用户的长期学习偏好，自由文本（如「晚上 10 点后不学」「周三有社团」）。
-     *
-     * 和「要学什么」区别开：那是**这一次**的内容，每次生成都要重填；
-     * 这条是**长期**的，存下来以后每次自动带上，用户不用反复描述自己。
-     */
-    val aiStudyNote: String = "",
     /** 平板 AI 提问页的会话列表形态：false = 悬浮居中弹窗（默认），true = 左侧整列侧栏 */
-    val aiChatSidebarEnabled: Boolean = false,
-    /** 启动时低频（24 小时内最多一次）静默检查 GitHub Releases 正式版更新 */
-    val autoUpdateCheck: Boolean = true,
-    /** 上次自动检查更新的时间戳（毫秒） */
-    val lastUpdateCheckAt: Long = 0L
+    val aiChatSidebarEnabled: Boolean = false
 ) {
     /**
      * 当前生效的课程配色。
@@ -258,11 +247,7 @@ class SettingsStore(private val context: Context) {
         val VISION_API_KEY = stringPreferencesKey("vision_api_key")
         val NOTE_FINGER_DRAW = booleanPreferencesKey("note_finger_draw_enabled")
 
-        /** 用户的长期学习偏好（自由文本），每次生成计划都会拼进提示词 */
-        val AI_STUDY_NOTE = stringPreferencesKey("ai_study_note")
         val AI_CHAT_SIDEBAR = booleanPreferencesKey("ai_chat_sidebar_enabled")
-        val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check_enabled")
-        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
     }
 
     /** 读取设置流 */
@@ -290,10 +275,7 @@ class SettingsStore(private val context: Context) {
             visionBaseUrl = prefs[Keys.VISION_BASE_URL].orEmpty(),
             visionApiKey = prefs[Keys.VISION_API_KEY].orEmpty(),
             noteFingerDrawEnabled = prefs[Keys.NOTE_FINGER_DRAW] ?: false,
-            aiStudyNote = prefs[Keys.AI_STUDY_NOTE].orEmpty(),
-            aiChatSidebarEnabled = prefs[Keys.AI_CHAT_SIDEBAR] ?: false,
-            autoUpdateCheck = prefs[Keys.AUTO_UPDATE_CHECK] ?: true,
-            lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT] ?: 0L
+            aiChatSidebarEnabled = prefs[Keys.AI_CHAT_SIDEBAR] ?: false
         )
     }
 
@@ -437,33 +419,9 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.NOTE_FINGER_DRAW] = enabled }
     }
 
-    /**
-     * 保存用户的长期学习偏好。
-     *
-     * 会 trim + 截到 200 字：这段文本每次生成都要塞进提示词，太长会把 token 预算吃光，
-     * 而且输入框本身也限制了 200 字，这里再兜一道，防止旧版本写进来的超长值继续传下去。
-     * 传空等于清除。
-     */
-    suspend fun setAiStudyNote(note: String) {
-        val text = note.trim().take(200)
-        context.dataStore.edit {
-            if (text.isEmpty()) it.remove(Keys.AI_STUDY_NOTE) else it[Keys.AI_STUDY_NOTE] = text
-        }
-    }
-
     /** 切换平板 AI 提问页会话列表形态（false = 悬浮弹窗，true = 左侧栏） */
     suspend fun setAiChatSidebarEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AI_CHAT_SIDEBAR] = enabled }
-    }
-
-    /** 开关启动时自动检查更新 */
-    suspend fun setAutoUpdateCheck(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.AUTO_UPDATE_CHECK] = enabled }
-    }
-
-    /** 记录上次自动检查更新的时间戳（用于 24 小时节流） */
-    suspend fun markUpdateChecked(nowMs: Long = System.currentTimeMillis()) {
-        context.dataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = nowMs }
     }
 
     /**

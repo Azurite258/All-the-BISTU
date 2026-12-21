@@ -479,17 +479,23 @@ private fun GridHeaderRow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
                             .background(accent)
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = "周$label",
-                            fontSize = 10.5.sp,
+                            fontSize = HeaderWeekdaySize,
+                            lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = onAccent
                         )
                         if (dateText != null) {
-                            Text(text = dateText, fontSize = 9.5.sp, color = onAccent)
+                            Text(
+                                text = dateText,
+                                fontSize = HeaderDateSize,
+                                lineHeight = 12.sp,
+                                color = onAccent
+                            )
                         }
                     }
                 } else {
@@ -500,13 +506,15 @@ private fun GridHeaderRow(
                         Text(
                             text = (if (dayWidth < 40.dp) label else "周$label"),
                             fontSize = HeaderWeekdaySize,
-                            fontWeight = FontWeight.Medium,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = timeTextColor
                         )
                         if (dateText != null) {
                             Text(
                                 text = dateText,
                                 fontSize = HeaderDateSize,
+                                lineHeight = 12.sp,
                                 color = timeTextColor
                             )
                         }

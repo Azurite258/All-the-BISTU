@@ -190,12 +190,12 @@ private fun CampusCard(
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             LabeledBox(
                 label = "本月消费",
-                value = overview?.let { PortalCardApi.formatMoney(it.monthSpent) } ?: "—",
+                value = overview?.let { PortalCardApi.formatMoney(it.monthSpent) } ?: "--",
                 modifier = Modifier.weight(1f)
             )
             LabeledBox(
                 label = "网费充值",
-                value = overview?.networkTopUp?.let { PortalCardApi.formatMoney(it.amount) } ?: "—",
+                value = overview?.networkTopUp?.let { PortalCardApi.formatMoney(it.amount) } ?: "--",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -374,8 +374,9 @@ private fun EmptyRoomWide(
             termCode = meta?.termCode ?: ScheduleRepository.DEFAULT_TERM
             termWeeks = dao.getTermWeeks(termCode).map { it.toTermWeek() }
             val page = JwxtApi(auth).fetchRoomDirectory(termCode)
-            rooms = page.rooms
-            building = RoomDirectoryApi.groupByBuilding(page.rooms).keys.firstOrNull().orEmpty()
+            val supported = RoomDirectoryApi.filterSupported(page.rooms)
+            rooms = supported
+            building = RoomDirectoryApi.groupByBuilding(supported).keys.firstOrNull().orEmpty()
         } catch (e: Exception) {
             error = wideErrorText(e)
         } finally {

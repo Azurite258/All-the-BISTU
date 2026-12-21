@@ -694,9 +694,13 @@ private fun HyperIconButton(
     val m = LocalUiMetrics.current
     val uiStyle = LocalUiStyle.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    // 原版与极简沿用卡片底色；iOS 沿用玻璃按钮底色。
-    val bg = if (uiStyle == UiStyle.IOS) Color.White.copy(alpha = 0.55f)
-        else MaterialTheme.colorScheme.surface
+    // 原版与极简沿用卡片底色；iOS 浅色沿用半透明白，深色改用低透明度 onSurface，
+    // 与下方周次卡里的翻周圆钮同一套配色，避免深色下变成一坨显眼的浅灰圆饼。
+    val bg = when {
+        uiStyle == UiStyle.IOS && isDark -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        uiStyle == UiStyle.IOS -> Color.White.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.surface
+    }
     val tint = MaterialTheme.colorScheme.onSurface
     Box(
         modifier = Modifier

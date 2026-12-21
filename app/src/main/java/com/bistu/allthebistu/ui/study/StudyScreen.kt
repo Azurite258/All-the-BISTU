@@ -28,7 +28,6 @@ import com.bistu.allthebistu.data.Source
 import com.bistu.allthebistu.data.chaoxing.SyncReport
 import com.bistu.allthebistu.data.event.EventTag
 import com.bistu.allthebistu.data.event.UserEvent
-import com.bistu.allthebistu.ui.ai.AiPlanEntryCard
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.event.EventTags
 import com.bistu.allthebistu.ui.schedule.CourseColors
@@ -63,8 +62,6 @@ fun StudyScreen(
     /** 点某条日程 → 打开编辑面板 */
     onEventClick: (UserEvent) -> Unit = {},
     onAddEvent: () -> Unit = {},
-    /** 点「AI 学习计划」小卡片 → 进二级页 */
-    onOpenAiPlan: () -> Unit = {},
     /** 点「电子课本」小卡片 → 进教材库 */
     onOpenTextbooks: () -> Unit = {},
     /** 教材库里有几本，用来在入口卡上显示 */
@@ -76,8 +73,6 @@ fun StudyScreen(
     /** 点卡片上的「查看全部」→ 打开作业/考试/通知清单页 */
     onOpenWorks: () -> Unit = {},
     onOpenExams: () -> Unit = onOpenWorks,
-    /** 点「通知未读」数字 → 打开清单页的通知页签 */
-    onOpenNotices: () -> Unit = {},
     /** 超星是否已登录（决定卡片副标题） */
     chaoxingLoggedIn: Boolean = false,
     /** 正在同步（卡片显示进度、点不动） */
@@ -144,13 +139,13 @@ fun StudyScreen(
             nowMinutes = nowMinutes,
             paletteIndex = paletteIndex,
             report = uiState.studyReport,
+            semesterCredits = remember(data) { semesterCreditOf(data?.courses.orEmpty()) },
             chaoxing = chaoxingReport,
             exams = uiState.exams,
             colorScheme = colorScheme,
             isDark = isDark,
             onOpenWorks = onOpenWorks,
             onOpenExams = onOpenExams,
-            onOpenNotices = onOpenNotices,
             onSync = onOpenChaoxing,
             onEventClick = onEventClick,
             onAddEvent = onAddEvent,
@@ -205,8 +200,8 @@ fun StudyScreen(
                     syncing = chaoxingSyncing,
                     syncProgress = chaoxingProgress,
                     chaoxing = chaoxingReport,
-                    onClick = onOpenChaoxing,
-                    onOpenNotices = onOpenNotices
+                    credits = semesterCreditOf(data.courses),
+                    onClick = onOpenChaoxing
                 )
 
                 Spacer(Modifier.height(LocalUiMetrics.current.cardGap))
@@ -272,7 +267,6 @@ fun StudyScreen(
                 Spacer(Modifier.height(LocalUiMetrics.current.cardGap))
 
                 // 超星学习通：卡片本身就是入口，登录/同步都不再有中间页。
-                // 放在 AI 学习计划之上——它是「今天要交什么」的硬信息，优先级高于计划建议
                 ChaoxingEntryCard(
                     loggedIn = chaoxingLoggedIn,
                     syncing = chaoxingSyncing,
@@ -283,13 +277,6 @@ fun StudyScreen(
                     onOpenWorks = onOpenWorks,
                     onOpenExams = onOpenExams
                 )
-
-                Spacer(Modifier.height(LocalUiMetrics.current.cardGap))
-
-                // AI 学习计划：这里只放一张两行的小入口卡，输入和结果都在二级页。
-                // 上一版把键盘、按钮、结果列表全塞进来，把学习页撑得老长，
-                // 还和「学期进度」「今日日程」抢注意力（2026-11-04 用户改稿）。
-                AiPlanEntryCard(onClick = onOpenAiPlan)
 
                 Spacer(Modifier.height(LocalUiMetrics.current.cardGap))
 
@@ -307,12 +294,12 @@ fun StudyScreen(
 }
 
 /**
- * 学习页顶部那张卡：学期进度 + 学习通数据（作业未写 / 通知未读）。
+ * 学习页顶部那张卡：学期进度 + 学业统计（作业未写 / 已选学分）。
  *
  * 2026-11-26 合并：原来「学期进度」「今天几节课」「作业/通知」三张卡各占一块，
  * 每张都只有一两行内容，上下堆着看很松散。现在**一张卡两段**：
- * 上面一条进度，下面两个数字。学分那三个数字去掉了 —— 那是偶尔查一次的信息，
- * 天天盯着学习页看不值得占位置。
+ * 上面一条进度，下面两个数字。第二个数字由「通知未读」改为「已选学分」，
+ * 这样没登录学习通时也不会只剩两个「—」。
  *
  * 整张卡可点：等同点下面的超星卡（没登录进登录页，登录过就地同步）。
  */
@@ -324,13 +311,12 @@ private fun SemesterOverviewCard(
     syncing: Boolean,
     syncProgress: String,
     chaoxing: SyncReport?,
-    onClick: () -> Unit,
-    onOpenNotices: () -> Unit = {}
+    credits: Double,
+    onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val barProgress = (week.toFloat() / totalWeeks.coerceAtLeast(1)).coerceIn(0f, 1f)
     val pending = chaoxing?.pendingCount
-    val unread = chaoxing?.unreadNotices
 
     Column(
         modifier = Modifier
@@ -384,12 +370,10 @@ private fun SemesterOverviewCard(
                 modifier = Modifier.weight(1f)
             )
             StatBlock(
-                value = statText(syncing, unread),
-                unit = if (unread == null || syncing) "" else "条",
-                label = "通知未读",
-                // 整张卡是 clickable 的，这里嵌套一层：子级 clickable 先消费事件，
-                // 点数字进通知列表，点卡片其他地方还是原来的同步
-                modifier = Modifier.weight(1f).clickable(enabled = !syncing, onClick = onOpenNotices)
+                value = creditText(credits),
+                unit = "学分",
+                label = "已选学分",
+                modifier = Modifier.weight(1f)
             )
         }
 
@@ -410,6 +394,13 @@ private fun statText(syncing: Boolean, value: Int?): String = when {
     syncing -> "…"
     value == null -> "—"
     else -> value.toString()
+}
+
+/** 学分最多保留一位小数；整数不显示 ".0" */
+internal fun creditText(credits: Double): String {
+    val rounded = kotlin.math.round(credits * 10.0) / 10.0
+    return if (rounded % 1.0 == 0.0) rounded.toInt().toString()
+    else String.format(java.util.Locale.US, "%.1f", rounded)
 }
 
 private fun statsSubtitle(
@@ -468,8 +459,8 @@ private fun StatBlock(
  * 所以先按课程码去重再累加，否则学分会被重复计算。
  * 学分字段是字符串且可能为空，解析不出来就按 0 处理。
  *
- * 2026-11-26 起学习页不再显示学分（用户嫌占地方），这两个函数暂时没了界面调用方，
- * 但单测还在守着它们 —— 之后「我的」页或成绩模块要用就直接接。
+ * 2026-11-26 曾从学习页移除，2026-12-21 起用于学习页顶部卡片的「已选学分」显示。
+ * [distinctCourseCount] 仍无界面调用方，保留给后续成绩/学业模块与单测使用。
  */
 internal fun semesterCreditOf(courses: List<Course>): Double =
     courses.distinctBy { it.code.ifBlank { it.name } }

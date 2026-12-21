@@ -1,6 +1,7 @@
 package com.bistu.allthebistu.ui.reminder
 
 import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
+import com.bistu.allthebistu.ui.adaptive.SheetHandle
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -173,6 +174,7 @@ fun ReminderSettingsSheet(
     AdaptiveSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        dragHandle = { SheetHandle() },
         // 必须是**不透明**底色。轻透磨砂风格里 surface 是半透明白，
         // 直接拿它当底色会让整个弹窗透出下面的课表，字压在课程块上完全没法看。
         // opaqueSurface 会把它和页面底色合成成实色。

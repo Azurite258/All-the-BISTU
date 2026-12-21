@@ -48,11 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.Course
 import com.bistu.allthebistu.data.ExamArrangement
 import com.bistu.allthebistu.data.StudyReport
-import com.bistu.allthebistu.data.ai.AiClient
-import com.bistu.allthebistu.data.ai.AiConfig
-import com.bistu.allthebistu.data.ai.AiResult
-import com.bistu.allthebistu.data.ai.PlanDraft
-import com.bistu.allthebistu.data.ai.StudyPlanner
 import com.bistu.allthebistu.ui.wide.WideProgress
 import kotlinx.coroutines.launch
 import com.bistu.allthebistu.data.chaoxing.ChaoxingWork
@@ -79,7 +74,7 @@ private val DAY_MILLIS = 24L * 60 * 60 * 1000
 
 /**
  * 宽屏（≥840dp）学习页，版式按 v3 设计稿：
- * 顶栏 + 行内 KPI 胶囊；左侧待办任务大卡；右侧今日时间线 + AI 计划建议同一张卡。
+ * 顶栏 + 行内 KPI 胶囊；左侧待办任务大卡；右侧今日时间线。
  * 手机档不会进入这里。
  */
 @Composable
@@ -91,13 +86,13 @@ internal fun StudyWideScreen(
     nowMinutes: Int,
     paletteIndex: Map<String, Int>,
     report: StudyReport?,
+    semesterCredits: Double = 0.0,
     chaoxing: SyncReport?,
     exams: List<ExamArrangement>,
     colorScheme: Int,
     isDark: Boolean,
     onOpenWorks: () -> Unit = {},
     onOpenExams: () -> Unit = {},
-    onOpenNotices: () -> Unit = {},
     onSync: () -> Unit = {},
     onEventClick: (UserEvent) -> Unit = {},
     onAddEvent: () -> Unit = {},
@@ -109,7 +104,6 @@ internal fun StudyWideScreen(
     val t = rememberWideTokens()
     val context = LocalContext.current
     var showReport by remember { mutableStateOf(false) }
-    val unread = chaoxing?.unreadNotices
     val creditsText = report?.let {
         "${trimNumber(it.creditsEarned)}/${trimNumber(it.creditsRequired)}"
     }
@@ -158,19 +152,14 @@ internal fun StudyWideScreen(
                 )
                 if (creditsText != null) Text("学分", fontSize = 12.5.sp, color = t.textMuted)
                 Box(Modifier.width(0.5.dp).height(14.dp).background(t.divider))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpenNotices() }
-                ) {
-                    Text("未读通知", fontSize = 12.5.sp, color = t.textMuted)
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        unread?.toString() ?: "—",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = t.textPrimary
-                    )
-                }
+                Text("已选", fontSize = 12.5.sp, color = t.textMuted)
+                Text(
+                    creditText(semesterCredits),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = t.textPrimary
+                )
+                Text("学分", fontSize = 12.5.sp, color = t.textMuted)
                 Box(
                     modifier = Modifier
                         .height(28.dp)
@@ -554,29 +543,6 @@ private fun StudyRightCard(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AiInfoRow(title: String, subtitle: String, t: com.bistu.allthebistu.ui.wide.WideTokens) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(t.accent)
-        )
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
-            Text(subtitle, fontSize = 11.sp, color = t.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

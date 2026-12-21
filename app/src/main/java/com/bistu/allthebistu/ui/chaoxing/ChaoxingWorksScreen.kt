@@ -147,7 +147,7 @@ fun ChaoxingWorksScreen(
     }
 
     // 系统返回键 = 顶栏的「← 返回」。少了这一行，在清单页按返回会直接退出 App
-    // （另外两个二级页 AiPlanScreen / TextbookLibraryScreen 也是这么处理的）
+    // （其它二级页也是这么处理的）
     BackHandler(onBack = onBack)
 
     val isExpanded = currentWindowWidthClass().isExpanded

@@ -147,7 +147,6 @@ class UserDataCleaner(private val context: Context) {
             val settingsStore = SettingsStore(context)
             settingsStore.clearNickname()
             settingsStore.clearAiKey()
-            settingsStore.setAiStudyNote("")
         }
             .onSuccess { done += "昵称与 AI 设置" }
             .onFailure { AppLog.w(TAG, "清除昵称与 AI 设置失败: ${it.message}") }

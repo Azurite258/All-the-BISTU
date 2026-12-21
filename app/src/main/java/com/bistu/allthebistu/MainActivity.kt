@@ -47,7 +47,6 @@ import com.bistu.allthebistu.data.prefs.CustomIconStore
 import com.bistu.allthebistu.data.prefs.IgnoredWorksStore
 import com.bistu.allthebistu.data.prefs.LauncherShortcut
 import com.bistu.allthebistu.data.prefs.AppSettings
-import com.bistu.allthebistu.data.ai.PlanDraft
 import com.bistu.allthebistu.data.event.EventStore
 import com.bistu.allthebistu.data.event.UserEvent
 import com.bistu.allthebistu.data.prefs.SettingsStore
@@ -66,7 +65,6 @@ import com.bistu.allthebistu.data.chaoxing.ChaoxingStore
 import com.bistu.allthebistu.data.chaoxing.SyncReport
 import com.bistu.allthebistu.data.chaoxing.SyncReportMerge
 import com.bistu.allthebistu.ui.LifeScreen
-import com.bistu.allthebistu.ui.ai.AiPlanScreen
 import com.bistu.allthebistu.ui.ai.ApiKeySheet
 import com.bistu.allthebistu.ui.event.EventEditorSheet
 import com.bistu.allthebistu.ui.profile.ProfileScreen
@@ -293,12 +291,8 @@ private fun AppRoot(
     }
     var editorOpen by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<UserEvent?>(null) }
-    // API Key 设置抽屉：AI 学习计划页和「我的」页两处入口共用一个
+    // API Key 设置抽屉：学习页 /「我的」等入口共用一个
     var showApiKeySheet by remember { mutableStateOf(false) }
-    // AI 学习计划二级页（学习页那张小卡片点进来）
-    // 用 rememberSaveable：Activity 被重建（旋转、切深色、系统回收）时这一页不该自己退出去，
-    // 用户正在编辑的计划跟着一起没才最难受
-    var showAiPlan by rememberSaveable { mutableStateOf(false) }
     // 滑块去抖任务：拖动时每跨一档都会回调，不能每次都写库 + 重排闹钟
     var advanceJob by remember { mutableStateOf<Job?>(null) }
 
@@ -322,32 +316,6 @@ private fun AppRoot(
     fun openLogin() {
         viewModel.dismissLoginPrompt()
         context.startActivity(Intent(context, NativeLoginActivity::class.java))
-    }
-
-    /**
-     * 把 AI 生成、用户勾中的计划写进日程。
-     *
-     * 一条条 save 而不是批量写入：EventStore.save 内部有 Mutex + 原子落盘，
-     * 单条写入失败不会连带其他几条 —— 生成 6 条坏 1 条时，用户还能拿到 5 条。
-     */
-    fun savePlan(drafts: List<PlanDraft>) {
-        if (drafts.isEmpty()) return
-        scope.launch {
-            drafts.forEach { draft ->
-                eventStore.save(
-                    UserEvent(
-                        title = draft.title,
-                        startAt = draft.startAt,
-                        endAt = draft.endAt,
-                        tag = draft.tag,
-                        note = draft.note
-                    )
-                )
-            }
-            // 新日程要立刻排进提醒窗口，否则得等下次冷启动才生效
-            EventReminderScheduler.rescheduleAsync(context)
-            toast(context, "已加入 ${drafts.size} 条日程")
-        }
     }
 
     /**
@@ -518,80 +486,18 @@ private fun AppRoot(
         ThemeMode.DARK -> true
         else -> systemDark
     }
-    // 平板宽屏下实时同步状态栏文字浅/深色，杜绝「App 暗色但状态栏黑字」的反色冲突
+    // 实时同步状态栏 / 导航栏图标浅深色：手机、竖屏平板、横屏平板都按 App 实际 theme 走，
+    // 杜绝「App 暗色但状态栏黑字」的反色冲突
     val view = LocalView.current
-    val wideScreenNow = currentWindowWidthClass().isExpanded
-
-    // ── 应用内更新（GitHub Releases 正式版检查 + 24h 低频静默自动检查）──
-    var checkingUpdate by remember { mutableStateOf(false) }
-    var pendingUpdateRelease by remember { mutableStateOf<com.bistu.allthebistu.data.update.UpdateRelease?>(null) }
-    var autoCheckDispatched by remember { mutableStateOf(false) }
-    val currentAppVersion = remember { com.bistu.allthebistu.data.update.AppUpdater.currentVersionInfo(context) }
-
-    fun runUpdateCheck(manual: Boolean) {
-        if (checkingUpdate) return
-        checkingUpdate = true
-        scope.launch {
-            try {
-                val (vc, vn) = currentAppVersion
-                val result = com.bistu.allthebistu.data.update.AppUpdater.checkLatest(vc, vn)
-                if (result !is com.bistu.allthebistu.data.update.UpdateCheckResult.Error) {
-                    settingsStore.markUpdateChecked()
-                }
-                when (result) {
-                    is com.bistu.allthebistu.data.update.UpdateCheckResult.Available -> {
-                        pendingUpdateRelease = result.release
-                    }
-                    is com.bistu.allthebistu.data.update.UpdateCheckResult.UpToDate -> {
-                        if (manual) {
-                            toast(context, "当前已是最新版本（$vn）")
-                        }
-                    }
-                    is com.bistu.allthebistu.data.update.UpdateCheckResult.Error -> {
-                        if (manual) {
-                            val hint = if (result.detail.isNotBlank()) "${result.message}（${result.detail}）" else result.message
-                            toast(context, hint)
-                        }
-                    }
-                }
-            } finally {
-                checkingUpdate = false
-            }
-        }
-    }
-
-    LaunchedEffect(settings.autoUpdateCheck, settings.lastUpdateCheckAt) {
-        if (autoCheckDispatched) return@LaunchedEffect
-        val shouldRun = com.bistu.allthebistu.data.update.AppUpdateParser.shouldAutoCheck(
-            enabled = settings.autoUpdateCheck,
-            lastCheckedAtMs = settings.lastUpdateCheckAt,
-            nowMs = System.currentTimeMillis()
-        )
-        if (shouldRun) {
-            autoCheckDispatched = true
-            runUpdateCheck(manual = false)
-        }
-    }
-
-    pendingUpdateRelease?.let { release ->
-        com.bistu.allthebistu.ui.update.AppUpdateDialog(
-            release = release,
-            currentVersionName = currentAppVersion.second,
-            isExpanded = wideScreenNow,
-            onDismiss = { pendingUpdateRelease = null }
-        )
-    }
 
     SideEffect {
-        if (wideScreenNow) {
-            val window = (context as? android.app.Activity)?.window
-            if (window != null) {
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !isDark
-                controller.isAppearanceLightNavigationBars = !isDark
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    window.isNavigationBarContrastEnforced = false
-                }
+        val window = (context as? android.app.Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
             }
         }
     }
@@ -613,10 +519,14 @@ private fun AppRoot(
     // 先把它的真实高度量出来，再从内容区底部扣掉，否则它会把课表卡最后
     // 一两行盖掉（看起来像课表被裁断了），也会盖住各页滚到底的内容。
     // 笔记与 AI 提问页不依赖教务登录，不显示底部登录引导条（避免压住画布、浮窗输入框或圈画选区）
+    // 「我的」二级页（外观 / 界面风格 / 开发者模式）打开时隐藏全局登录引导条和悬浮底栏
+    var profileSubpage by remember { mutableStateOf(false) }
+    val hideProfileChrome = currentTab == MainTab.PROFILE && profileSubpage
     val showLoginPrompt = uiState.showLoginPrompt &&
         !uiState.isLoggedIn &&
         currentTab != MainTab.NOTES &&
-        currentTab != MainTab.AI_CHAT
+        currentTab != MainTab.AI_CHAT &&
+        !hideProfileChrome
     var loginBarHeightPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val baseMetrics = LocalUiMetrics.current
@@ -666,6 +576,7 @@ private fun AppRoot(
         if (currentTab != MainTab.NOTES && noteImmersive) {
             noteImmersive = false
         }
+        if (currentTab != MainTab.PROFILE) profileSubpage = false
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -707,11 +618,17 @@ private fun AppRoot(
                 modifier = Modifier
                     .widthIn(max = contentMaxWidth)
                     .fillMaxHeight()
+                    // 平板宽屏未登录时给底部悬浮登录条留出空间，避免压住概览/卡片右下角内容
+                    // 引导条本体 40dp + 距手势区 14dp + 间距；内容容器已扣过导航栏 inset
+                    .then(
+                        if (widthClass.isExpanded && showLoginPrompt) Modifier.padding(bottom = 66.dp)
+                        else Modifier
+                    )
             ) {
 
-        // AI 计划二级页 / 教材库 / 阅读器 / 超星清单打开时**不渲染**底下这套：玻璃风格的页面背景是透明的
+        // 教材库 / 阅读器 / 超星清单打开时**不渲染**底下这套：玻璃风格的页面背景是透明的
         // （靠根部的 StyleGlow 铺色），留着底下那层就会两层糊在一起
-        if (!showAiPlan && !showTextbooks && !showWorks && readingTextbook == null) {
+        if (!showTextbooks && !showWorks && readingTextbook == null) {
 
         CompositionLocalProvider(LocalUiMetrics provides contentMetricsForLayout) {
             // 仅平板宽屏（≥840dp）启用优雅的页面切换转场；手机/中档保持原样直出，零改动
@@ -756,7 +673,6 @@ private fun AppRoot(
                         editingEvent = null
                         editorOpen = true
                     },
-                    onOpenAiPlan = { showAiPlan = true },
                     onOpenTextbooks = { showTextbooks = true },
                     textbookCount = textbooks.size,
                     onOpenChaoxing = {
@@ -780,7 +696,6 @@ private fun AppRoot(
                     },
                     onOpenWorks = { openWorks(0) },
                     onOpenExams = { openWorks(1) },
-                    onOpenNotices = { openWorks(2) },
                     chaoxingLoggedIn = chaoxingLoggedIn,
                     chaoxingSyncing = chaoxingSyncing,
                     chaoxingProgress = chaoxingProgress,
@@ -908,11 +823,7 @@ private fun AppRoot(
                         ChaoxingLoginActivity.start(context)
                     },
                     onOpenReminders = { showReminderSheet = true },
-                    checkingUpdate = checkingUpdate,
-                    onCheckUpdate = { runUpdateCheck(manual = true) },
-                    onAutoUpdateCheckChange = { enabled ->
-                        scope.launch { settingsStore.setAutoUpdateCheck(enabled) }
-                    }
+                    onSubpageChange = { profileSubpage = it }
                 )
             }
             }
@@ -954,7 +865,7 @@ private fun AppRoot(
 
         // 悬浮导航栏（底部加 insets，避开手势导航条/虚拟按键）
         // 平板上不画：导航已经在左侧竖栏里了
-        if (!widthClass.usesNavRail) {
+        if (!widthClass.usesNavRail && !hideProfileChrome) {
             FloatingBottomBar(
                 currentTab = currentTab,
                 onTabSelected = { currentTab = it },
@@ -965,36 +876,6 @@ private fun AppRoot(
         }
 
             }
-        }
-
-        // AI 学习计划二级页：替代上面那一整套（含底栏），不是叠在上面
-        // 放在这里（而不是学 tab 内部）是因为学习页本身是可滚动的 Column，
-        // 在里面套一层全屏页还得处理滚动冲突和返回手势，不如在根层盖一页干净。
-        if (showAiPlan) {
-            val aiData = uiState.loadResult?.data
-            val aiWeek = remember(aiData) {
-                aiData?.let {
-                    DateUtils.displayWeek(
-                        termWeeks = it.termWeeks,
-                        termStartDate = TERM_START_OF_TERM,
-                        weekRange = it.displayWeekRange
-                    )
-                } ?: 1
-            }
-            AiPlanScreen(
-                courses = aiData?.courses.orEmpty(),
-                week = aiWeek,
-                todayDow = DateUtils.todayDayOfWeek(),
-                config = settings.aiConfig,
-                studyNote = settings.aiStudyNote,
-                // 页内已经防抖过（停手 600ms 才回调），这里直接落库
-                onStudyNoteChange = { text ->
-                    scope.launch { settingsStore.setAiStudyNote(text) }
-                },
-                onOpenSettings = { showApiKeySheet = true },
-                onBack = { showAiPlan = false },
-                onSavePlan = { drafts -> savePlan(drafts) }
-            )
         }
 
         // ── 作业 / 考试清单（全屏，盖住学习页）──
@@ -1138,7 +1019,7 @@ private fun AppRoot(
             onSave = { apiKey, baseUrl, model ->
                 scope.launch {
                     settingsStore.setAiConfig(apiKey, baseUrl, model)
-                    toast(context, if (apiKey.isBlank()) "已清除密钥" else "已保存，可以去生成学习计划了")
+                    toast(context, if (apiKey.isBlank()) "已清除密钥" else "已保存")
                 }
                 showApiKeySheet = false
             }

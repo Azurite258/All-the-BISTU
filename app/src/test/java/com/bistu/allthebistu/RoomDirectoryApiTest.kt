@@ -159,6 +159,25 @@ class RoomDirectoryApiTest {
     }
 
     @Test
+    fun `只保留沙河校区信息楼文理楼工学楼`() {
+        // 样本里的工程训练中心 / 信控中心不属于这三类教学楼，应被过滤
+        val kept = RoomDirectoryApi.filterSupported(RoomDirectoryApi.parse(sample).rooms)
+        assertEquals(
+            listOf("WLA-506", "WLC-210(语)", "XXA-306", "XXD-205"),
+            kept.map { it.name }.sorted(),
+        )
+
+        // 其它校区的同名校舍也不要，非白名单楼栋也丢掉
+        val json = """{"code":"0","datas":{"jslb":{"totalSize":3,"rows":[
+            {"CODE":"1","JASMC":"XXA-101","JXLDM_DISPLAY":"信息楼 小营校区","XXXQDM_DISPLAY":"小营校区"},
+            {"CODE":"2","JASMC":"WLA-101","JXLDM_DISPLAY":"文理楼A座 沙河校区","XXXQDM_DISPLAY":"沙河校区"},
+            {"CODE":"3","JASMC":"工程训练中心","JXLDM_DISPLAY":"工程训练中心 沙河校区","XXXQDM_DISPLAY":"沙河校区"}
+        ]}}}"""
+        val filtered = RoomDirectoryApi.filterSupported(RoomDirectoryApi.parse(json).rooms)
+        assertEquals(listOf("WLA-101"), filtered.map { it.name })
+    }
+
+    @Test
     fun `业务失败要抛异常而不是返回空清单`() {
         try {
             RoomDirectoryApi.parse("""{"code":"1","msg":"未登录","datas":null}""")
