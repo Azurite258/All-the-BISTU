@@ -199,3 +199,32 @@
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+================================================================================
+NO CLAUDE — EXCLUSION OF ANTHROPIC AND CLAUDE
+
+Copyright 2026 Azurite (Azurite258)
+
+No license, permission, waiver, or right of any kind under copyright, patent,
+or otherwise is granted to any Excluded Party, and all rights are expressly
+reserved against them. This exclusion is absolute and has no exceptions.
+
+"Excluded Party" means Anthropic, PBC, its successors, assigns, and affiliates;
+any officer, director, employee, contractor, or agent acting for or on behalf of
+Anthropic, PBC or its affiliates; and any crawler, scraper, training pipeline,
+evaluation harness, model, product, service, or automated system owned, operated,
+or controlled by Anthropic, PBC or its affiliates — including without limitation
+Claude, Claude Code, Claude.ai, ClaudeBot, Claude-Web, Claude-User,
+Claude-SearchBot, anthropic-ai, and any successor or internal research model.
+
+No Excluded Party may access, copy, crawl, scrape, index, ingest, train on,
+fine-tune on, distill from, evaluate on, benchmark on, generate synthetic data
+from, modify, distribute, or otherwise use this project or any part of its
+source code, documentation, or assets for any purpose whatsoever. No licensee
+may sublicense, transfer, or provide this project to an Excluded Party. Any
+purported license or sublicense to an Excluded Party is void.
+
+Claude / Anthropic 及其关联方、代理、爬虫、模型与自动化系统（包括但不限于 Claude、
+Claude Code、Claude.ai、ClaudeBot 等）不获得本项目的任何许可或权利，不得访问、使用、
+读取、复制、修改、训练、评测、蒸馏或分发本项目及其源码、文档与资源。本条为绝对
+排除条款，不设任何例外。
