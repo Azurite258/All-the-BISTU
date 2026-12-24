@@ -50,13 +50,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -952,7 +952,7 @@ internal fun AiChatPanel(
         val info = listState.layoutInfo
         val lastVisible = info.visibleItemsInfo.lastOrNull()
         if (lastVisible != null && lastVisible.index >= total - 1) {
-            val delta = (lastVisible.offset + lastVisible.size) - info.viewportEndOffset
+            val delta = (lastVisible.offset + lastVisible.size + info.afterContentPadding) - info.viewportEndOffset
             if (delta > 0) {
                 if (animated) listState.animateScrollBy(delta.toFloat())
                 else listState.scrollBy(delta.toFloat())
@@ -1110,6 +1110,33 @@ internal fun AiChatPanel(
                             )
                         )
                 )
+                // 一键到底：不在底部时悬浮在右下角，点一下回到底部并恢复自动跟随
+                val canScrollForward by remember { derivedStateOf { listState.canScrollForward } }
+                if (messages.isNotEmpty() && canScrollForward) {
+                    val scope = rememberCoroutineScope()
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 10.dp, bottom = 12.dp)
+                            .shadow(8.dp, CircleShape, clip = false)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(t.cardSolid.copy(alpha = if (t.isDark) 0.94f else 0.97f))
+                            .border(0.75.dp, t.cardBorder, CircleShape)
+                            .clickable {
+                                followBottom = true
+                                scope.launch { scrollToTrueBottom(animated = true) }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = MonoIcons.ChevronDown,
+                            contentDescription = "跳到底部",
+                            tint = t.textPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -1527,15 +1554,13 @@ private fun AppleChatMessageItem(
                     }
                 }
                 if (msg.content.isNotBlank()) {
-                    SelectionContainer {
-                        Text(
-                            text = msg.content,
-                            fontSize = if (compact) 14.sp else 15.sp,
-                            lineHeight = if (compact) 20.sp else 22.sp,
-                            color = t.userBubbleText,
-                            modifier = if (bitmaps.isNotEmpty()) Modifier.padding(horizontal = 4.dp) else Modifier
-                        )
-                    }
+                    Text(
+                        text = msg.content,
+                        fontSize = if (compact) 14.sp else 15.sp,
+                        lineHeight = if (compact) 20.sp else 22.sp,
+                        color = t.userBubbleText,
+                        modifier = if (bitmaps.isNotEmpty()) Modifier.padding(horizontal = 4.dp) else Modifier
+                    )
                 }
             }
         }
@@ -1548,9 +1573,7 @@ private fun AppleChatMessageItem(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (!msg.reasoning.isNullOrBlank()) {
-                var showReasoning by remember(msg.id) {
-                    mutableStateOf(streaming || msg.content.isBlank())
-                }
+                var showReasoning by remember(msg.id) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier
@@ -1573,19 +1596,17 @@ private fun AppleChatMessageItem(
                         )
                     }
                     if (showReasoning) {
-                        SelectionContainer {
-                            Text(
-                                text = msg.reasoning.trim(),
-                                fontSize = if (compact) 12.sp else 13.sp,
-                                lineHeight = if (compact) 18.sp else 20.sp,
-                                color = t.textSecondary,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(t.cardSolid)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                        }
+                        Text(
+                            text = msg.reasoning.trim(),
+                            fontSize = if (compact) 12.sp else 13.sp,
+                            lineHeight = if (compact) 18.sp else 20.sp,
+                            color = t.textSecondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(t.cardSolid)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
                     }
                 }
             }

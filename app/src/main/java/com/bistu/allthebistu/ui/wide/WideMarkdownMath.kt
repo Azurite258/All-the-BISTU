@@ -57,12 +57,20 @@ internal fun AiMathMarkdown(
             .fillMaxWidth()
             .height(heightDp.coerceAtLeast(20).dp),
         factory = { ctx ->
-            WebView(ctx).apply {
+            val web = object : WebView(ctx) {
+                // 仅用于自适应高度渲染 Markdown；不能让 WebView 吞掉纵向滑动手势，
+                // 否则 LazyColumn 无法在 AI 回复区域拖动滚动。
+                override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
+                override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+            }
+            web.apply {
                 setBackgroundColor(AndroidColor.TRANSPARENT)
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
                 isFocusable = false
                 isFocusableInTouchMode = false
+                isClickable = false
+                isLongClickable = false
                 overScrollMode = WebView.OVER_SCROLL_NEVER
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = true

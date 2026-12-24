@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -77,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -85,7 +85,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -93,6 +92,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -130,6 +131,14 @@ private enum class PenThickness(val label: String, val widthNorm: Float, val dot
     THIN("细", NoteDefaults.STROKE_WIDTH_THIN, 6),
     MEDIUM("中", NoteDefaults.STROKE_WIDTH_MEDIUM, 10),
     THICK("粗", NoteDefaults.STROKE_WIDTH_THICK, 14)
+}
+
+/** 跨页书写时某一页上的笔迹片段；落笔结束后按页分别提交为 NoteStroke */
+private class CrossPageSegment(val pageId: String) {
+    val points = ArrayList<NotePoint>(64)
+    var widthSum: Float = 0f
+    var widthCount: Int = 0
+    val widthNorm: Float get() = if (widthCount > 0) widthSum / widthCount else NoteDefaults.STROKE_WIDTH_MEDIUM
 }
 
 /** 编辑防抖保存间隔：1.2s，避免连续落笔时高频全量序列化写盘 */
@@ -645,6 +654,15 @@ private fun NotebookDetailView(
     var isWritingActive by remember { mutableStateOf(false) }
     val fingerDrawEnabled = settings.noteFingerDrawEnabled
 
+    // 跨页书写：各页画布在 root 中的实时矩形、跨页墨迹层坐标原点与分段笔迹
+    val pageBounds = remember(initialNotebook.id) { mutableMapOf<String, Rect>() }
+    val overlayOrigin = remember { arrayOf(Offset.Zero) }
+    val crossPageSegments = remember(initialNotebook.id) { mutableListOf<CrossPageSegment>() }
+    val crossPageActive = remember { booleanArrayOf(false) }
+    val crossPageFromPageId = remember { arrayOfNulls<String>(1) }
+    var crossPageColorArgb by remember { mutableLongStateOf(NoteDefaults.INK_BLACK) }
+    var crossPageTick by remember { mutableIntStateOf(0) }
+
     val historyByPage = remember(initialNotebook.id) {
         mutableStateMapOf<String, PageUndoRedoStack>()
     }
@@ -669,12 +687,7 @@ private fun NotebookDetailView(
     val canUndo = remember(historyTick, currentPage?.id) { currentStack?.canUndo == true }
     val canRedo = remember(historyTick, currentPage?.id) { currentStack?.canRedo == true }
 
-    // 书写过程中工具栏柔和淡出减少干扰，抬笔瞬间恢复清晰
-    val toolbarAlpha by animateFloatAsState(
-        targetValue = if (isWritingActive) 0.24f else 1f,
-        animationSpec = if (motionEnabled) tween(180) else tween(0),
-        label = "noteToolbarAlpha"
-    )
+    // 工具栏不再随书写变暗/回亮（每次落笔和抬笔都会切换 alpha，造成顶部文字持续闪烁）
 
     val saveScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
 
@@ -737,6 +750,82 @@ private fun NotebookDetailView(
             updatedAt = System.currentTimeMillis()
         )
         dirtyVersion++
+    }
+
+    // ── 跨页书写：当前页指针越界后把剩余笔迹交给跨页层，按页分段并提交 ──
+    fun pageAtRoot(root: Offset): Pair<String, Rect>? {
+        for (page in notebook.pages) {
+            val rect = pageBounds[page.id] ?: continue
+            if (root.x >= rect.left && root.x <= rect.right &&
+                root.y >= rect.top && root.y <= rect.bottom
+            ) {
+                return page.id to rect
+            }
+        }
+        return null
+    }
+
+    fun moveCrossPage(root: Offset, widthNorm: Float) {
+        if (!crossPageActive[0]) return
+        val (pageId, rect) = pageAtRoot(root) ?: return
+        val w = rect.width.coerceAtLeast(1f)
+        val h = rect.height.coerceAtLeast(1f)
+        val nx = ((root.x - rect.left) / w).coerceIn(0f, 1f)
+        val ny = ((root.y - rect.top) / h).coerceIn(0f, 1f)
+        var seg = crossPageSegments.lastOrNull()?.takeIf { it.pageId == pageId }
+        if (seg == null) {
+            val prevId = crossPageSegments.lastOrNull()?.pageId ?: crossPageFromPageId[0]
+            val prevIdx = notebook.pages.indexOfFirst { it.id == prevId }
+            val newIdx = notebook.pages.indexOfFirst { it.id == pageId }
+            seg = CrossPageSegment(pageId)
+            crossPageSegments.add(seg)
+            if (prevIdx >= 0 && newIdx >= 0 && newIdx != prevIdx) {
+                // 跨过页缝时从目标页的上沿/下沿接上，避免笔画从半空突然开始
+                val edgeY = if (newIdx > prevIdx) 0f else 1f
+                seg.points.add(NotePoint(nx, edgeY))
+                seg.widthSum += widthNorm
+                seg.widthCount += 1
+            }
+        }
+        val last = seg.points.lastOrNull()
+        val farEnough = last == null ||
+            hypot(((nx - last.x) * w).toDouble(), ((ny - last.y) * h).toDouble()) >= 1.5
+        if (farEnough) {
+            seg.points.add(NotePoint(nx, ny))
+            seg.widthSum += widthNorm
+            seg.widthCount += 1
+            crossPageTick++
+        }
+    }
+
+    fun beginCrossPage(fromPageId: String, root: Offset, colorArgb: Long, widthNorm: Float) {
+        crossPageSegments.clear()
+        crossPageFromPageId[0] = fromPageId
+        crossPageColorArgb = colorArgb
+        crossPageActive[0] = true
+        crossPageTick++
+        moveCrossPage(root, widthNorm)
+    }
+
+    fun endCrossPage(commit: Boolean) {
+        if (!crossPageActive[0]) return
+        crossPageActive[0] = false
+        val finished = crossPageSegments.toList()
+        val color = crossPageColorArgb
+        crossPageSegments.clear()
+        crossPageFromPageId[0] = null
+        crossPageTick++
+        if (!commit) return
+        finished.forEach { seg ->
+            if (seg.points.isEmpty()) return@forEach
+            val stroke = NoteStroke(
+                id = NoteStore.newId(),
+                colorArgb = color,
+                widthNorm = seg.widthNorm,
+                points = ArrayList(seg.points)
+            )
+            mutatePage(seg.pageId, recordHistory = true) { it + stroke }
+        }
     }
 
     fun performUndo() {
@@ -918,6 +1007,9 @@ private fun NotebookDetailView(
                         contentPadding = PaddingValues(top = 68.dp, bottom = 48.dp)
                     ) {
                         itemsIndexed(notebook.pages, key = { _, page -> page.id }) { index, page ->
+                            DisposableEffect(page.id) {
+                                onDispose { pageBounds.remove(page.id) }
+                            }
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 NoteFullBleedPageCanvas(
                                     page = page,
@@ -926,6 +1018,12 @@ private fun NotebookDetailView(
                                     fingerDrawEnabled = fingerDrawEnabled,
                                     penColorArgb = penColorArgb,
                                     penWidthNorm = penThickness.widthNorm,
+                                    onBoundsChanged = { id, rect -> pageBounds[id] = rect },
+                                    onCrossPageBegin = { fromId, root, color, width ->
+                                        beginCrossPage(fromId, root, color, width)
+                                    },
+                                    onCrossPageMove = { root, width -> moveCrossPage(root, width) },
+                                    onCrossPageEnd = { commit -> endCrossPage(commit) },
                                     onWritingActiveChange = { active ->
                                         isWritingActive = active
                                         if (active && showPenPopover) showPenPopover = false
@@ -983,6 +1081,60 @@ private fun NotebookDetailView(
                             }
                         }
                     }
+
+                    // 跨页书写实时墨迹层：覆盖在页列上方，跟随指针跨越页缝；本身不接收触摸
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { overlayOrigin[0] = it.positionInRoot() }
+                    ) {
+                        val tick = crossPageTick
+                        if (tick >= 0 && crossPageSegments.isNotEmpty()) {
+                            val origin = overlayOrigin[0]
+                            val color = Color(
+                                NoteGeometry.displayStrokeColorArgb(crossPageColorArgb, t.isDark)
+                            )
+                            crossPageSegments.forEach { seg ->
+                                val rect = pageBounds[seg.pageId] ?: return@forEach
+                                val pts = seg.points
+                                if (pts.isEmpty()) return@forEach
+                                val left = rect.left - origin.x
+                                val top = rect.top - origin.y
+                                val w = rect.width
+                                val h = rect.height
+                                if (w <= 0f || h <= 0f) return@forEach
+                                val strokePx = (seg.widthNorm * w).coerceAtLeast(1.5f)
+                                if (pts.size == 1) {
+                                    drawCircle(
+                                        color = color,
+                                        radius = strokePx * 0.55f,
+                                        center = Offset(left + pts[0].x * w, top + pts[0].y * h)
+                                    )
+                                } else {
+                                    val path = Path()
+                                    path.moveTo(left + pts[0].x * w, top + pts[0].y * h)
+                                    for (i in 1 until pts.lastIndex) {
+                                        val cx = left + pts[i].x * w
+                                        val cy = top + pts[i].y * h
+                                        val nx = left + pts[i + 1].x * w
+                                        val ny = top + pts[i + 1].y * h
+                                        path.quadraticTo(cx, cy, (cx + nx) * 0.5f, (cy + ny) * 0.5f)
+                                    }
+                                    val last = pts.last()
+                                    path.lineTo(left + last.x * w, top + last.y * h)
+                                    drawPath(
+                                        path = path,
+                                        color = color,
+                                        style = Stroke(
+                                            width = strokePx,
+                                            cap = StrokeCap.Round,
+                                            join = StrokeJoin.Round
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // ── 顶部悬浮轻透磨砂分组胶囊工具栏（严格对标 apple-ref.jpg 右上角）──
@@ -991,8 +1143,7 @@ private fun NotebookDetailView(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .graphicsLayer { alpha = toolbarAlpha },
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
@@ -1441,6 +1592,10 @@ private fun NoteFullBleedPageCanvas(
     fingerDrawEnabled: Boolean,
     penColorArgb: Long,
     penWidthNorm: Float,
+    onBoundsChanged: (String, Rect) -> Unit,
+    onCrossPageBegin: (fromPageId: String, rootPos: Offset, colorArgb: Long, widthNorm: Float) -> Unit,
+    onCrossPageMove: (rootPos: Offset, widthNorm: Float) -> Unit,
+    onCrossPageEnd: (commit: Boolean) -> Unit,
     onWritingActiveChange: (Boolean) -> Unit,
     onTwoFingerScroll: (deltaY: Float) -> Unit,
     onTwoFingerScrollEnd: () -> Unit,
@@ -1456,6 +1611,11 @@ private fun NoteFullBleedPageCanvas(
     val latestTwoFingerScroll by rememberUpdatedState(onTwoFingerScroll)
     val latestTwoFingerScrollEnd by rememberUpdatedState(onTwoFingerScrollEnd)
     val latestWritingCb by rememberUpdatedState(onWritingActiveChange)
+    val latestBoundsCb by rememberUpdatedState(onBoundsChanged)
+    val latestCrossBegin by rememberUpdatedState(onCrossPageBegin)
+    val latestCrossMove by rememberUpdatedState(onCrossPageMove)
+    val latestCrossEnd by rememberUpdatedState(onCrossPageEnd)
+    val pageBoundsRef = remember(page.id) { arrayOf(Rect.Zero) }
 
     var erasingIds by remember(page.id) { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -1481,6 +1641,17 @@ private fun NoteFullBleedPageCanvas(
     Canvas(
         modifier = modifier
             .aspectRatio(NoteDefaults.A4_ASPECT_RATIO)
+            .onGloballyPositioned { coords ->
+                val origin = coords.positionInRoot()
+                val rect = Rect(
+                    origin.x,
+                    origin.y,
+                    origin.x + coords.size.width,
+                    origin.y + coords.size.height
+                )
+                pageBoundsRef[0] = rect
+                latestBoundsCb(page.id, rect)
+            }
             .pointerInput(page.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -1513,6 +1684,7 @@ private fun NoteFullBleedPageCanvas(
 
                         var cancelledByMultiTouch = false
                         var lastTwoFingerY: Float? = null
+                        var handedOffToCrossPage = false
 
                         try {
                             while (true) {
@@ -1522,6 +1694,10 @@ private fun NoteFullBleedPageCanvas(
                                 if (!isStylus && pressedChanges.size > 1) {
                                     if (!cancelledByMultiTouch) {
                                         cancelledByMultiTouch = true
+                                        if (handedOffToCrossPage) {
+                                            latestCrossEnd(false)
+                                            handedOffToCrossPage = false
+                                        }
                                         clearWetInk()
                                         lastTwoFingerY = pressedChanges.map { it.position.y }.average().toFloat()
                                     } else {
@@ -1545,6 +1721,63 @@ private fun NoteFullBleedPageCanvas(
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!change.pressed) break
                                 change.consume()
+
+                                val pageRect = pageBoundsRef[0]
+                                val rootPos = Offset(
+                                    pageRect.left + change.position.x,
+                                    pageRect.top + change.position.y
+                                )
+
+                                if (handedOffToCrossPage) {
+                                    val wNow = if (isStylus && change.pressure > 0f) {
+                                        NoteGeometry.pressureAdjustedWidth(latestWidth, change.pressure)
+                                    } else {
+                                        latestWidth
+                                    }
+                                    latestCrossMove(rootPos, wNow)
+                                    continue
+                                }
+
+                                if (change.position.y < 0f || change.position.y > h) {
+                                    // 笔尖越过当前页：把当前页剩余部分收边并提交，余下交给跨页墨迹层
+                                    val edgeX = (change.position.x / w).coerceIn(0f, 1f)
+                                    val edgeY = if (change.position.y > h) 1f else 0f
+                                    val lastWet = wetPoints.last()
+                                    val edgeDist = hypot(
+                                        ((edgeX - lastWet.x) * w).toDouble(),
+                                        ((edgeY - lastWet.y) * h).toDouble()
+                                    )
+                                    if (edgeDist >= 0.5) {
+                                        val px = edgeX * w
+                                        val py = edgeY * h
+                                        if (wetPoints.size == 1) {
+                                            wetPath.lineTo(px, py)
+                                        } else {
+                                            val prevX = lastWet.x * w
+                                            val prevY = lastWet.y * h
+                                            wetPath.quadraticTo(prevX, prevY, (prevX + px) * 0.5f, (prevY + py) * 0.5f)
+                                        }
+                                        wetPoints.add(NotePoint(edgeX, edgeY))
+                                        wetTick++
+                                    }
+                                    val finalWidth = if (isStylus && pressureCount > 0) {
+                                        NoteGeometry.pressureAdjustedWidth(latestWidth, pressureSum / pressureCount)
+                                    } else {
+                                        latestWidth
+                                    }
+                                    val committed = NoteStroke(
+                                        id = NoteStore.newId(),
+                                        colorArgb = wetColorArgb,
+                                        widthNorm = finalWidth,
+                                        points = ArrayList(wetPoints)
+                                    )
+                                    val colorNow = wetColorArgb
+                                    clearWetInk()
+                                    onCommitStroke(committed)
+                                    handedOffToCrossPage = true
+                                    latestCrossBegin(page.id, rootPos, colorNow, finalWidth)
+                                    continue
+                                }
 
                                 val nx = (change.position.x / w).coerceIn(0f, 1f)
                                 val ny = (change.position.y / h).coerceIn(0f, 1f)
@@ -1574,7 +1807,9 @@ private fun NoteFullBleedPageCanvas(
                             }
                         } finally {
                             latestWritingCb(false)
-                            if (!cancelledByMultiTouch && wetPoints.isNotEmpty()) {
+                            if (handedOffToCrossPage) {
+                                latestCrossEnd(true)
+                            } else if (!cancelledByMultiTouch && wetPoints.isNotEmpty()) {
                                 val finalWidth = if (isStylus && pressureCount > 0) {
                                     NoteGeometry.pressureAdjustedWidth(latestWidth, pressureSum / pressureCount)
                                 } else {

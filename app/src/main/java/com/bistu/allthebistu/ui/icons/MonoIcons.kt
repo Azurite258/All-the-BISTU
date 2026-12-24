@@ -211,6 +211,12 @@ object MonoIcons {
         "M9.5,6.5L15,12l-5.5,5.5"
     )
 
+    /** 下箭头（一键到底 / 展开） */
+    val ChevronDown: ImageVector = strokeIcon(
+        "MonoChevronDown",
+        "M6.5,9.5L12,15l5.5,-5.5"
+    )
+
     /** 手写笔 */
     val Pen: ImageVector = strokeIcon(
         "MonoPen",
