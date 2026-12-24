@@ -67,6 +67,8 @@ data class AppSettings(
     val visionApiKey: String = "",
     /** 平板笔记「手指书写」开关：默认关闭（仅手写笔可落墨，手指只滚页） */
     val noteFingerDrawEnabled: Boolean = false,
+    /** 全局强调配色：五种粉彩色索引（AccentColor.PINK..ORANGE） */
+    val accentColor: Int = AccentColor.DEFAULT,
     /** 平板 AI 提问页的会话列表形态：false = 悬浮居中弹窗（默认），true = 左侧整列侧栏 */
     val aiChatSidebarEnabled: Boolean = false
 ) {
@@ -143,6 +145,19 @@ object ThemeMode {
      */
     fun effective(mode: Int, isTablet: Boolean): Int =
         if (isTablet && mode == SYSTEM) DARK else mode
+}
+
+/** 全局强调配色：手机/平板共用，五种粉彩色见 AppAccent */
+object AccentColor {
+    const val PINK = 0
+    const val PURPLE = 1
+    const val BLUE = 2
+    const val GREEN = 3
+    const val ORANGE = 4
+    const val COUNT = 5
+    const val DEFAULT = PINK
+
+    fun sanitize(value: Int): Int = value.coerceIn(0, COUNT - 1)
 }
 
 object CourseColorScheme {
@@ -246,6 +261,7 @@ class SettingsStore(private val context: Context) {
         val VISION_BASE_URL = stringPreferencesKey("vision_base_url")
         val VISION_API_KEY = stringPreferencesKey("vision_api_key")
         val NOTE_FINGER_DRAW = booleanPreferencesKey("note_finger_draw_enabled")
+        val ACCENT_COLOR = intPreferencesKey("accent_color")
 
         val AI_CHAT_SIDEBAR = booleanPreferencesKey("ai_chat_sidebar_enabled")
     }
@@ -275,6 +291,7 @@ class SettingsStore(private val context: Context) {
             visionBaseUrl = prefs[Keys.VISION_BASE_URL].orEmpty(),
             visionApiKey = prefs[Keys.VISION_API_KEY].orEmpty(),
             noteFingerDrawEnabled = prefs[Keys.NOTE_FINGER_DRAW] ?: false,
+            accentColor = AccentColor.sanitize(prefs[Keys.ACCENT_COLOR] ?: AccentColor.DEFAULT),
             aiChatSidebarEnabled = prefs[Keys.AI_CHAT_SIDEBAR] ?: false
         )
     }
@@ -306,6 +323,11 @@ class SettingsStore(private val context: Context) {
             val style = UiStyle.sanitize(prefs[Keys.UI_STYLE] ?: UiStyle.DEFAULT)
             prefs[Keys.courseSchemeFor(style)] = scheme
         }
+    }
+
+    /** 设置全局强调配色（5 种粉彩色之一） */
+    suspend fun setAccentColor(index: Int) {
+        context.dataStore.edit { it[Keys.ACCENT_COLOR] = AccentColor.sanitize(index) }
     }
 
     /** 读出各风格的课程配色覆盖值，顺带把 0.16 的全局键迁成「原版」的选择 */

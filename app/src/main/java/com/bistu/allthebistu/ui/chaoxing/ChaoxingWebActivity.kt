@@ -78,7 +78,7 @@ class ChaoxingWebActivity : ComponentActivity() {
             val settingsStore = remember { SettingsStore(context) }
             val settings by settingsStore.settings.collectAsState(initial = AppSettings())
 
-            Study1Theme(themeMode = settings.themeMode, uiStyle = settings.uiStyle) {
+            Study1Theme(themeMode = settings.themeMode, uiStyle = settings.uiStyle, accentColor = settings.accentColor) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     ChaoxingWebScreen(
                         url = url,

@@ -32,6 +32,7 @@ import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.FontLevel
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.theme.AppWallpaper
+import com.bistu.allthebistu.ui.theme.LocalAccentColors
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
 import com.bistu.allthebistu.ui.theme.UiStyle
@@ -239,14 +240,15 @@ private fun ScheduleGridBody(
     // 表格的骨架色跟随界面风格，不再写死灰阶：
     // 六套风格里极简是纯黑白、M3 是紫色调、iOS 偏冷蓝，写死的灰边在它们下面会很扎眼。
     val uiStyle = LocalUiStyle.current
+    val accentColors = LocalAccentColors.current
     val borderColor = MaterialTheme.colorScheme.outline
     val headerBg = MaterialTheme.colorScheme.surfaceVariant
     val timeTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     val periodTextColor = MaterialTheme.colorScheme.onSurface.copy(
         alpha = if (isDark) 0.78f else 0.62f
     )
-    val todayBg = UiStyle.todayBg(uiStyle, isDark)
-    val todayTextColor = UiStyle.todayText(uiStyle, isDark)
+    val todayBg = if (uiStyle == UiStyle.MINIMAL) UiStyle.todayBg(uiStyle, isDark) else accentColors.soft
+    val todayTextColor = if (uiStyle == UiStyle.MINIMAL) UiStyle.todayText(uiStyle, isDark) else accentColors.strong
     // 有壁纸时格子透明，让下面那层半透明卡片把壁纸透上来；
     // 无壁纸时仍是实色 surface，和以前完全一致。
     // 格子不铺底色才能透出下层的壁纸 / iOS 光晕；铺了实色的话，

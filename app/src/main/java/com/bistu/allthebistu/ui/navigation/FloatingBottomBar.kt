@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.bistu.allthebistu.ui.theme.LocalAccentColors
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.DockPill
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
@@ -109,8 +110,9 @@ fun FloatingBottomBar(
     val uiStyle = LocalUiStyle.current
 
     // 强调色的填充版和文字版各用自己的颜色令牌。
-    val accentColor = UiStyle.accent(uiStyle, isDarkSurface)
-    val accentText = UiStyle.accentText(uiStyle, isDarkSurface)
+    val accentColors = LocalAccentColors.current
+    val accentColor = accentColors.strong
+    val accentText = accentColors.strong
     val fgOnSurface = MaterialTheme.colorScheme.onSurface
     // 极简的选中块是固定灰 #EDEDED + 近黑字，不用强调色
     val greyPill = if (isDarkSurface) Color(0xFF2A2A2A) else Color(0xFFEDEDED)

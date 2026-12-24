@@ -48,6 +48,7 @@ import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.UiStyle
+import com.bistu.allthebistu.ui.theme.LocalAccentColors
 import com.bistu.allthebistu.ui.theme.glassEdge
 import com.bistu.allthebistu.ui.theme.liquidGlassCardBrush
 import com.bistu.allthebistu.ui.theme.liquidGlassEdge
@@ -212,7 +213,14 @@ fun wideTokens(style: Int, isDark: Boolean): WideTokens = if (isDark) {
 
 @Composable
 fun rememberWideTokens(isDark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f): WideTokens {
-    return wideTokens(UiStyle.IOS, isDark)
+    val base = wideTokens(UiStyle.IOS, isDark)
+    val accent = LocalAccentColors.current
+    return base.copy(
+        accent = accent.fill,
+        accentSoft = accent.soft,
+        accentText = accent.strong,
+        onAccent = accent.onFill
+    )
 }
 
 /**
@@ -518,9 +526,9 @@ fun HyperHeroBanner(
             if (!showThrough) {
                 drawRect(color = t.pageBg)
             }
-            // 深色模式不铺蓝色光晕，保持纯黑克制
+            // 深色模式不铺彩色光晕，保持纯黑克制；浅色用当前强调色淡光跟随强调配色
             if (!t.isDark) {
-                val tint = Color(0xFF007AFF).copy(alpha = 0.08f)
+                val tint = t.accent.copy(alpha = 0.08f)
                 drawRect(
                     brush = Brush.radialGradient(
                         colorStops = arrayOf(0f to tint, 1f to Color.Transparent),
@@ -733,7 +741,6 @@ fun WideChip(
     val shape = RoundedCornerShape(999.dp)
     val bg by animateColorAsState(
         targetValue = when {
-            primary && t.isDark -> Color(0x29409CFF)
             primary -> t.accent
             t.isDark -> Color(0x0FFFFFFF)
             else -> t.pill
@@ -742,7 +749,6 @@ fun WideChip(
         label = "chipBg"
     )
     val fg = color ?: when {
-        primary && t.isDark -> Color(0xFFA9C9FF)
         primary -> t.onAccent
         t.isDark -> t.textSecondary
         else -> t.textPrimary

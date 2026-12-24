@@ -339,7 +339,7 @@ class NativeLoginActivity : ComponentActivity() {
             val context = LocalContext.current
             val settingsStore = remember { SettingsStore(context) }
             val settings by settingsStore.settings.collectAsState(initial = AppSettings())
-            Study1Theme(themeMode = settings.themeMode, uiStyle = settings.uiStyle) {
+            Study1Theme(themeMode = settings.themeMode, uiStyle = settings.uiStyle, accentColor = settings.accentColor) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     NativeLoginScreen(
                         onClose = { finish() },

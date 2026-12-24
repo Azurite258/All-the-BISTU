@@ -57,6 +57,7 @@ import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
+import com.bistu.allthebistu.ui.theme.LocalAccentColors
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.glassHairlineColor
@@ -789,6 +790,7 @@ private fun WeekSelector(
 
     val m = LocalUiMetrics.current
     val uiStyle = LocalUiStyle.current
+    val accentColors = LocalAccentColors.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     // 方向稿里周次卡就是一张普通 .card：圆角 --r-card、padding 11 / --cardpad、
     // 阴影/描边跟着风格走。之前用的是 innerRadius + 半透明底，两处都不对。
@@ -801,13 +803,13 @@ private fun WeekSelector(
     val navBg = when {
         uiStyle == UiStyle.IOS && isDark -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
         uiStyle == UiStyle.IOS -> Color.White.copy(alpha = 0.58f)
-        else -> UiStyle.accentSoft(uiStyle, isDark)
+        else -> accentColors.soft
     }
     val navTint = when {
         uiStyle == UiStyle.MINIMAL -> MaterialTheme.colorScheme.onSurface
-        // 深色下 iOS 的强调蓝太暗，圆钮上的箭头改用与「第 8 周」同色的白
+        // 深色下 iOS 的强调色对比度较低，圆钮上的箭头改用与「第 8 周」同色的白
         uiStyle == UiStyle.IOS && isDark -> MaterialTheme.colorScheme.onSurface
-        else -> UiStyle.accentText(uiStyle, isDark)
+        else -> accentColors.strong
     }
     Row(
         modifier = Modifier
@@ -871,7 +873,7 @@ private fun WeekSelector(
                     text = " · $courseCount 节课",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = UiStyle.accentText(uiStyle, isDark),
+                    color = accentColors.strong,
                     // 数字等宽，切换周次时不会左右跳动
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                 )
@@ -1001,9 +1003,10 @@ private fun WideScheduleHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     val uiStyle = LocalUiStyle.current
+    val accentColors = LocalAccentColors.current
     val isDark = colors.background.luminance() < 0.5f
-    val chipBg = UiStyle.accentSoft(uiStyle, isDark)
-    val chipText = UiStyle.accentText(uiStyle, isDark)
+    val chipBg = accentColors.soft
+    val chipText = accentColors.strong
 
     Row(
         modifier = Modifier

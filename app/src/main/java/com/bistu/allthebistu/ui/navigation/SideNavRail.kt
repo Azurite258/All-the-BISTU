@@ -200,7 +200,7 @@ private fun RailItem(
     val lightAccent = !t.isDark && wideBackdropShowsThrough(t)
     val contentColor by animateColorAsState(
         targetValue = when {
-            selected && lightAccent -> t.accent
+            selected && lightAccent -> t.accentText
             selected -> t.railIndText
             lightAccent -> Color(0xCC3C3C43)
             else -> t.textMuted
@@ -228,7 +228,7 @@ private fun RailItem(
                 RailAvatar(
                     tint = contentColor,
                     selected = selected,
-                    ring = if (lightAccent) t.accent else t.railIndText,
+                    ring = if (lightAccent) t.accentText else t.railIndText,
                     fallbackBg = t.pill
                 )
             } else {

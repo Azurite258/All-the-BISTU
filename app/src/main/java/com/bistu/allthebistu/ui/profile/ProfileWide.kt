@@ -79,10 +79,12 @@ import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.ai.AiConfig
 import com.bistu.allthebistu.data.ai.AiProviders
 import com.bistu.allthebistu.data.prefs.AppIconManager
+import com.bistu.allthebistu.data.prefs.AccentColor
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.CustomIconStore
 import com.bistu.allthebistu.ui.icons.MonoIcons
+import com.bistu.allthebistu.ui.theme.AppAccent
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.wide.HyperHeroBanner
 import com.bistu.allthebistu.ui.wide.HyperIconBadge
@@ -131,6 +133,7 @@ internal fun ProfileWideScreen(
     onUiStyleChange: (Int) -> Unit,
     onThemeModeChange: (Int) -> Unit,
     onColorSchemeChange: (Int) -> Unit,
+    onAccentColorChange: (Int) -> Unit,
     onFontLevelChange: (Int) -> Unit,
     onAiChatSidebarChange: (Boolean) -> Unit = {},
     onWallpaperScrimChange: (Int) -> Unit,
@@ -203,7 +206,7 @@ internal fun ProfileWideScreen(
                 Icon(
                     imageVector = MonoIcons.Search,
                     contentDescription = null,
-                    tint = if (!t.isDark) Color(0xCC007AFF) else t.textMuted,
+                    tint = if (!t.isDark) t.accentText else t.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -212,7 +215,7 @@ internal fun ProfileWideScreen(
                     onValueChange = { searchQuery = it },
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 14.sp, color = t.textPrimary),
-                    cursorBrush = SolidColor(t.accent),
+                    cursorBrush = SolidColor(t.accentText),
                     modifier = Modifier.fillMaxWidth(),
                     decorationBox = { inner ->
                         if (searchQuery.isEmpty()) {
@@ -389,9 +392,9 @@ internal fun ProfileWideScreen(
                                 }
                                 WideSettingRow(title = "强调配色") {
                                     ColorDots(
-                                        current = settings.colorScheme,
+                                        current = settings.accentColor,
                                         isDark = isDark,
-                                        onChange = onColorSchemeChange
+                                        onChange = onAccentColorChange
                                     )
                                 }
                                 WideSettingRow(title = "字体档位") {
@@ -958,7 +961,7 @@ private fun HyperAccountRow(
                 Icon(
                     imageVector = MonoIcons.Person,
                     contentDescription = null,
-                    tint = if (isLoggedIn || light) t.accent else t.textMuted,
+                    tint = if (isLoggedIn || light) t.accentText else t.textMuted,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1009,7 +1012,7 @@ private fun HyperNavRow(
             .background(
                 when {
                     selected && light -> Brush.horizontalGradient(
-                        listOf(Color(0x2E007AFF), Color(0x08007AFF))
+                        listOf(t.accent.copy(alpha = 0.20f), t.accent.copy(alpha = 0.03f))
                     )
                     selected -> SolidColor(t.rowSelected)
                     else -> SolidColor(Color.Transparent)
@@ -1022,12 +1025,12 @@ private fun HyperNavRow(
         HyperIconBadge(
             icon = item.icon,
             backgroundColor = when {
-                light && selected -> Color(0x2E007AFF)
-                light -> Color(0x14007AFF)
+                light && selected -> t.accent.copy(alpha = 0.18f)
+                light -> t.accent.copy(alpha = 0.08f)
                 else -> t.pill
             },
             iconTint = when {
-                light -> t.accent
+                light -> t.accentText
                 selected -> t.textPrimary
                 else -> t.textSecondary
             },
@@ -1079,21 +1082,11 @@ private fun ColorDots(
     onChange: (Int) -> Unit
 ) {
     val t = rememberWideTokens(isDark = isDark)
-    // 深色下降低圆点的饱和度，避免几颗高饱和色块在暗色卡片上过于扎眼
-    val dots = if (isDark) listOf(
-        Color(0xFF7193D6) to CourseColorScheme.FOLLOW_STYLE,
-        Color(0xFFC98D5E) to CourseColorScheme.SCHOOL,
-        Color(0xFF838BC6) to CourseColorScheme.MORANDI,
-        Color(0xFF62A991) to CourseColorScheme.DOPAMINE
-    ) else listOf(
-        Color(0xFF2563EB) to CourseColorScheme.FOLLOW_STYLE,
-        Color(0xFFFF6900) to CourseColorScheme.SCHOOL,
-        Color(0xFF5E6AD2) to CourseColorScheme.MORANDI,
-        Color(0xFF10B981) to CourseColorScheme.DOPAMINE
-    )
+    // 五个准确基础色（#E8A2B8 / #B5A2DC / #8CBEDC / #91C7B1 / #E6C28B）在深浅模式下都保持原色可辨
+    val dots = (0 until AccentColor.COUNT).map { AppAccent.baseColor(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(if (isDark) 12.dp else 10.dp)) {
-        dots.forEach { (color, value) ->
-            val selected = current == value
+        dots.forEachIndexed { index, color ->
+            val selected = current == index
             Box(
                 modifier = Modifier
                     .size(if (isDark) 20.dp else 22.dp)
@@ -1108,7 +1101,7 @@ private fun ColorDots(
                     )
                     .clip(CircleShape)
                     .background(color)
-                    .clickable { onChange(value) }
+                    .clickable { onChange(index) }
             )
         }
     }

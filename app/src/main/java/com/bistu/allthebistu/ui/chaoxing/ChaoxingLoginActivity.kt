@@ -86,7 +86,7 @@ class ChaoxingLoginActivity : ComponentActivity() {
             val settings by settingsStore.settings.collectAsState(initial = AppSettings())
             LaunchedEffect(Unit) { AppWallpaper.refresh(context) }
 
-            Study1Theme(themeMode = settings.themeMode, uiStyle = settings.uiStyle) {
+            Study1Theme(themeMode = settings.themeMode, uiStyle = settings.uiStyle, accentColor = settings.accentColor) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = if (AppWallpaper.enabled) Color.Transparent

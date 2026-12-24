@@ -352,7 +352,7 @@ private fun WideScheduleGridBody(
                         .offset(x = dayW * (todayDayOfWeek - 1))
                         .width(dayW)
                         .fillMaxHeight()
-                        .background(if (t.isDark) t.accent.copy(alpha = 0.04f) else Color(0x072563EB))
+                        .background(if (t.isDark) t.accent.copy(alpha = 0.04f) else t.accent.copy(alpha = 0.05f))
                 )
             }
             // 竖线

@@ -147,7 +147,8 @@ class MainActivity : ComponentActivity() {
 
             Study1Theme(
                 themeMode = effectiveThemeMode,
-                uiStyle = settings.uiStyle
+                uiStyle = settings.uiStyle,
+                accentColor = settings.accentColor
             ) {
                 // 全局字体缩放：把「字体档位」翻译成 fontScale 乘到系统的 fontScale 上。
                 // 用 CompositionLocal 而不是逐个改 sp，是因为全项目有几百处 fontSize，
@@ -741,6 +742,7 @@ private fun AppRoot(
                     onUiStyleChange = { style -> scope.launch { settingsStore.setUiStyle(style) } },
                     onThemeModeChange = { mode -> scope.launch { settingsStore.setThemeMode(mode) } },
                     onColorSchemeChange = { scheme -> scope.launch { settingsStore.setColorScheme(scheme) } },
+                    onAccentColorChange = { accent -> scope.launch { settingsStore.setAccentColor(accent) } },
                     onFontLevelChange = { level -> scope.launch { settingsStore.setFontLevel(level) } },
                     onAiChatSidebarChange = { enabled ->
                         scope.launch { settingsStore.setAiChatSidebarEnabled(enabled) }

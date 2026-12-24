@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.bistu.allthebistu.data.prefs.AccentColor
 import com.bistu.allthebistu.data.prefs.ThemeMode
 
 /**
@@ -31,6 +32,7 @@ import com.bistu.allthebistu.data.prefs.ThemeMode
 fun Study1Theme(
     themeMode: Int = ThemeMode.SYSTEM,
     uiStyle: Int = UiStyle.DEFAULT,
+    accentColor: Int = AccentColor.DEFAULT,
     useDynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -62,16 +64,19 @@ fun Study1Theme(
         baseMetrics
     }
 
-    val colorScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val baseColorScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val context = LocalContext.current
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         UiStyle.colorScheme(style, darkTheme)
     }
+    val accentColors = AppAccent.colors(accentColor, darkTheme)
+    val colorScheme = AppAccent.applyToScheme(baseColorScheme, accentColor, darkTheme)
 
     CompositionLocalProvider(
         LocalUiStyle provides style,
-        LocalUiMetrics provides metrics
+        LocalUiMetrics provides metrics,
+        LocalAccentColors provides accentColors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

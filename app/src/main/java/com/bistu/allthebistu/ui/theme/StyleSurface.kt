@@ -494,10 +494,10 @@ fun StyleGlow(modifier: Modifier = Modifier) {
     val isDark = base.luminance() < 0.5f
     val isTablet = currentWindowWidthClass().usesNavRail
     // 手机恢复昨天的浅蓝/浅粉/浅绿柔光；平板用更轻薄克制的蓝紫青雾霭
-    val glowA = if (isTablet) Color(0xFFE9F1FF) else Color(0xFFD3E4FF)
-    val glowB = if (isTablet) Color(0xFFEFE8FF) else Color(0xFFFFDAEE)
-    val glowC = if (isTablet) Color(0xFFE7F5FC) else Color(0xFFD9F2E2)
-    val glowD = if (isTablet) Color(0xFFF6F0FF) else Color(0xFFECE0FF)
+    val glowA = if (isTablet) Color(0xFFD8E5FF) else Color(0xFFD3E4FF)
+    val glowB = if (isTablet) Color(0xFFE1D4FF) else Color(0xFFFFDAEE)
+    val glowC = if (isTablet) Color(0xFFD6EEF9) else Color(0xFFD9F2E2)
+    val glowD = if (isTablet) Color(0xFFECE0FF) else Color(0xFFECE0FF)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
