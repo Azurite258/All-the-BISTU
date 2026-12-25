@@ -457,7 +457,6 @@ internal fun NoteAiFloatingWindow(
 ) {
     val t = rememberWideTokens()
     val density = LocalDensity.current
-    var minimized by remember { mutableStateOf(false) }
 
     val imagePickers = rememberAiImagePickers(
         sessionTag = AiAttachmentStore.SESSION_NOTE_FLOAT,
@@ -471,8 +470,8 @@ internal fun NoteAiFloatingWindow(
         val marginPx = with(density) { 14.dp.toPx() }
         val dockTriggerPx = with(density) { 36.dp.toPx() }
 
-        val winWidthDp = if (minimized) 216.dp else 356.dp
-        val winHeightDp = if (minimized) 52.dp else 492.dp
+        val winWidthDp = 356.dp
+        val winHeightDp = 492.dp
         val winWidthPx = with(density) { winWidthDp.toPx() }
         val winHeightPx = with(density) { winHeightDp.toPx() }
 
@@ -502,7 +501,7 @@ internal fun NoteAiFloatingWindow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(parentWidthPx, parentHeightPx, minimized) {
+                    .pointerInput(parentWidthPx, parentHeightPx) {
                         var nearLeft = false
                         detectDragGestures(
                             onDragEnd = {
@@ -550,53 +549,40 @@ internal fun NoteAiFloatingWindow(
                         color = t.textPrimary
                     )
                     Spacer(Modifier.weight(1f))
-                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
-                        AppleCircleButton(
-                            icon = MonoIcons.DockLeft,
-                            contentDescription = "停靠左侧分屏",
-                            size = 32.dp,
-                            iconSize = 16.dp,
-                            onClick = onDockLeft
-                        )
-                    }
-                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
-                        AppleCircleButton(
-                            icon = if (minimized) MonoIcons.Expand else MonoIcons.Minimize,
-                            contentDescription = if (minimized) "展开浮窗" else "收起浮窗",
-                            size = 32.dp,
-                            iconSize = 16.dp,
-                            onClick = { minimized = !minimized }
-                        )
-                    }
-                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                    // 右上角只保留「删除 / 关闭」，合并为一个小玻璃胶囊
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .noteAiPillGlass(t = t, shape = RoundedCornerShape(999.dp))
+                            .padding(horizontal = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
                         AppleCircleButton(
                             icon = MonoIcons.Delete,
                             contentDescription = "清空对话",
                             enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
-                            size = 32.dp,
+                            size = 30.dp,
                             iconSize = 15.dp,
                             onClick = { session.clearAll() }
                         )
-                    }
-                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
                         AppleCircleButton(
                             icon = MonoIcons.Close,
                             contentDescription = "关闭浮窗",
-                            size = 32.dp,
-                            iconSize = 16.dp,
+                            size = 30.dp,
+                            iconSize = 15.dp,
                             onClick = onClose
                         )
                     }
                 }
             }
 
-            if (!minimized) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            ) {
                     AiChatPanel(
                         messages = session.messages,
                         sending = session.sending,
@@ -619,7 +605,6 @@ internal fun NoteAiFloatingWindow(
                         onLaunchCamera = imagePickers.launchCamera,
                         onLaunchGallery = imagePickers.launchGallery
                     )
-                }
             }
         }
     }
