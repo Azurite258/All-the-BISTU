@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -98,6 +99,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -738,8 +740,14 @@ private fun NotebookDetailView(
     // 跨页书写：各页画布在 root 中的实时矩形、视口/覆盖层坐标原点与分段笔迹
     val pageBounds = remember(initialNotebook.id) { mutableMapOf<String, Rect>() }
     val viewportOrigin = remember { arrayOf(Offset.Zero) }
+    val viewportSize = remember { arrayOf(IntSize.Zero) }
     val topBarBottomRoot = remember { floatArrayOf(0f) }
     val overlayOrigin = remember { arrayOf(Offset.Zero) }
+    // 笔尖靠近视口上下边缘时的自动滚动状态（真机连续跨页书写关键）
+    var edgeScrollActive by remember { mutableStateOf(false) }
+    var edgeScrollSpeed by remember { mutableFloatStateOf(0f) }
+    val latestPointerRoot = remember { arrayOf(Offset.Zero) }
+    val latestPointerWidth = remember { floatArrayOf(NoteDefaults.STROKE_WIDTH_MEDIUM) }
     val crossPageSegments = remember(initialNotebook.id) { mutableListOf<CrossPageSegment>() }
     val crossPageActive = remember { booleanArrayOf(false) }
     val crossPageFromPageId = remember { arrayOfNulls<String>(1) }
@@ -928,18 +936,20 @@ private fun NotebookDetailView(
         mutatePage(page.id, recordHistory = false) { next }
     }
 
-    fun addPage(autoAppend: Boolean = false) {
+    fun addPage(autoAppend: Boolean = false, animateScroll: Boolean = true) {
         val newPage = NotePage(id = NoteStore.newId())
         val updated = notebook.pages + newPage
         notebook = notebook.copy(pages = updated, updatedAt = System.currentTimeMillis())
         dirtyVersion++
         if (autoAppend) {
             Toast.makeText(context, "已自动添加第 ${updated.size} 页", Toast.LENGTH_SHORT).show()
-            scope.launch {
-                withFrameNanos { }
-                listState.animateScrollBy(140f)
+            if (animateScroll) {
+                scope.launch {
+                    withFrameNanos { }
+                    listState.animateScrollBy(140f)
+                }
             }
-        } else {
+        } else if (animateScroll) {
             scope.launch { listState.animateScrollToItem(updated.lastIndex) }
         }
     }
@@ -981,6 +991,53 @@ private fun NotebookDetailView(
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 autoAppendTracker.onGestureEnd()
                 return Velocity.Zero
+            }
+        }
+    }
+
+    // ── 真机连续跨页/长页书写：笔尖在视口上下边缘停留时自动滚动并持续出墨 ──
+    val edgeZonePx = with(density) { 112.dp.toPx() }
+    val edgeMaxSpeedPx = with(density) { 12.dp.toPx() }
+
+    fun updateEdgeScroll(rootY: Float) {
+        val viewTop = viewportOrigin[0].y
+        val viewBottom = viewTop + viewportSize[0].height
+        val topStart = topBarBottomRoot[0] + edgeZonePx
+        val bottomStart = viewBottom - edgeZonePx
+        edgeScrollSpeed = when {
+            rootY >= bottomStart -> {
+                val fraction = ((rootY - bottomStart) / edgeZonePx).coerceIn(0f, 1f)
+                edgeMaxSpeedPx * (0.25f + 0.75f * fraction)
+            }
+            rootY <= topStart -> {
+                val fraction = ((topStart - rootY) / edgeZonePx).coerceIn(0f, 1f)
+                -edgeMaxSpeedPx * (0.25f + 0.75f * fraction)
+            }
+            else -> 0f
+        }
+    }
+
+    LaunchedEffect(edgeScrollActive) {
+        if (!edgeScrollActive) return@LaunchedEffect
+        var lastAppendAt = 0L
+        while (edgeScrollActive) {
+            val speed = edgeScrollSpeed
+            if (speed == 0f || !edgeScrollActive) {
+                withFrameNanos { }
+                continue
+            }
+            val consumed = listState.scrollBy(speed)
+            // 下一帧布局完成、pageBounds 更新后再按同一笔尖位置续墨
+            withFrameNanos { }
+            if (!edgeScrollActive) break
+            moveCrossPage(latestPointerRoot[0], latestPointerWidth[0])
+            if (speed > 0f && consumed < speed * 0.25f && !listState.canScrollForward) {
+                val now = System.currentTimeMillis()
+                if (now - lastAppendAt >= 650L) {
+                    lastAppendAt = now
+                    addPage(autoAppend = true, animateScroll = false)
+                    withFrameNanos { }
+                }
             }
         }
     }
@@ -1088,7 +1145,10 @@ private fun NotebookDetailView(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .onGloballyPositioned { viewportOrigin[0] = it.positionInRoot() }
+                        .onGloballyPositioned {
+                            viewportOrigin[0] = it.positionInRoot()
+                            viewportSize[0] = it.size
+                        }
                         .pointerInput(Unit) {
                             // 视口级统一书写指针：笔迹不再受单页 Canvas 边界裁剪/取消，可连续跨页并实时显示
                             awaitEachGesture {
@@ -1124,9 +1184,21 @@ private fun NotebookDetailView(
                                     val startWidth = if (isStylus && down.pressure > 0f) {
                                         NoteGeometry.pressureAdjustedWidth(baseWidth, down.pressure)
                                     } else baseWidth
+                                    latestPointerRoot[0] = downRoot
+                                    latestPointerWidth[0] = startWidth
                                     beginCrossPage(hit.first, downRoot, colorNow, startWidth)
-                                    cancelLiveInk = { endCrossPage(commit = false) }
-                                    commitLiveInk = { endCrossPage(commit = true) }
+                                    edgeScrollActive = true
+                                    updateEdgeScroll(downRoot.y)
+                                    cancelLiveInk = {
+                                        edgeScrollActive = false
+                                        edgeScrollSpeed = 0f
+                                        endCrossPage(commit = false)
+                                    }
+                                    commitLiveInk = {
+                                        edgeScrollActive = false
+                                        edgeScrollSpeed = 0f
+                                        endCrossPage(commit = true)
+                                    }
                                 } else {
                                     val beforeByPage = notebook.pages.associate { it.id to it.strokes }
                                     val hitByPage = mutableMapOf<String, MutableSet<String>>()
@@ -1172,7 +1244,8 @@ private fun NotebookDetailView(
 
                                 try {
                                     while (true) {
-                                        val event = awaitPointerEvent()
+                                        // Initial 阶段先于子节点消费笔迹，防止 LazyColumn 滚动组件抢走手写笔事件
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
                                         val pressedChanges = event.changes.filter { it.pressed }
 
                                         // 非手写笔多指：取消本次落墨/擦除，转为双指拖动滚动列表并保留底部自动加页
@@ -1227,13 +1300,18 @@ private fun NotebookDetailView(
                                             val wNow = if (isStylus && change.pressure > 0f) {
                                                 NoteGeometry.pressureAdjustedWidth(baseWidth, change.pressure)
                                             } else baseWidth
+                                            latestPointerRoot[0] = rootPos
+                                            latestPointerWidth[0] = wNow
                                             moveCrossPage(rootPos, wNow)
+                                            updateEdgeScroll(rootPos.y)
                                         } else {
                                             eraseAtRoot(rootPos)
                                         }
                                     }
                                 } finally {
                                     isWritingActive = false
+                                    edgeScrollActive = false
+                                    edgeScrollSpeed = 0f
                                     if (cancelledByMultiTouch) {
                                         cancelLiveInk()
                                         autoAppendTracker.onGestureEnd()
@@ -1253,7 +1331,7 @@ private fun NotebookDetailView(
                     // 手写区域绝不叠透明/粉彩桌面：纯纸色满铺，纸张直接贴齐画布四边
                     LazyColumn(
                         state = listState,
-                        userScrollEnabled = true,
+                        userScrollEnabled = !isWritingActive,
                         modifier = Modifier
                             .fillMaxSize()
                             .nestedScroll(bottomAutoAppendNestedScroll),
