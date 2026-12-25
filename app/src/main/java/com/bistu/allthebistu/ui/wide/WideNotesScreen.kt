@@ -866,17 +866,40 @@ private fun NotebookDetailView(
         val ny = ((root.y - rect.top) / h).coerceIn(0f, 1f)
         var seg = crossPageSegments.lastOrNull()?.takeIf { it.pageId == pageId }
         if (seg == null) {
-            val prevId = crossPageSegments.lastOrNull()?.pageId ?: crossPageFromPageId[0]
+            val prevSeg = crossPageSegments.lastOrNull()
+            val prevId = prevSeg?.pageId ?: crossPageFromPageId[0]
             val prevIdx = notebook.pages.indexOfFirst { it.id == prevId }
             val newIdx = notebook.pages.indexOfFirst { it.id == pageId }
             seg = CrossPageSegment(pageId)
             crossPageSegments.add(seg)
             if (prevIdx >= 0 && newIdx >= 0 && newIdx != prevIdx) {
-                // 跨过页缝时从目标页的上沿/下沿接上，避免笔画从半空突然开始
-                val edgeY = if (newIdx > prevIdx) 0f else 1f
-                seg.points.add(NotePoint(nx, edgeY))
+                val prevLast = prevSeg?.points?.lastOrNull()
+                val px = prevLast?.x ?: nx
+                val py = prevLast?.y ?: if (newIdx > prevIdx) 1f else 0f
+                // 按上一页末点与当前页当前点的连线，插值出页缝处的准确 x；
+                // 并把上一页段补到页边、新页段从同一点开始，保证无缝且不位移。
+                val anchorX = if (newIdx > prevIdx) {
+                    val remainPrev = (1f - py).coerceAtLeast(0f)
+                    val intoNew = ny.coerceIn(0f, 1f)
+                    val denom = remainPrev + intoNew
+                    if (denom > 1e-5f) px + (nx - px) * (remainPrev / denom) else nx
+                } else {
+                    val remainPrev = py.coerceAtLeast(0f)
+                    val intoNew = (1f - ny).coerceAtLeast(0f)
+                    val denom = remainPrev + intoNew
+                    if (denom > 1e-5f) px + (nx - px) * (remainPrev / denom) else nx
+                }.coerceIn(0f, 1f)
+                if (prevSeg != null && prevLast != null) {
+                    val prevEdgeY = if (newIdx > prevIdx) 1f else 0f
+                    if (kotlin.math.abs(prevLast.y - prevEdgeY) > 1e-4f) {
+                        prevSeg.points.add(NotePoint(anchorX, prevEdgeY))
+                    }
+                }
+                val newEdgeY = if (newIdx > prevIdx) 0f else 1f
+                seg.points.add(NotePoint(anchorX, newEdgeY))
                 seg.widthSum += widthNorm
                 seg.widthCount += 1
+                crossPageTick++
             }
         }
         val last = seg.points.lastOrNull()
