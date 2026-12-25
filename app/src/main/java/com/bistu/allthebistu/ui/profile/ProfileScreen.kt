@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.CompositionLocalProvider
+import com.bistu.allthebistu.data.prefs.AccentColor
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.data.prefs.AvatarStore
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
@@ -102,6 +103,7 @@ import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.DiscreteSlider
 import com.bistu.allthebistu.ui.schedule.CourseColors
 import com.bistu.allthebistu.ui.schedule.CourseTypography
+import com.bistu.allthebistu.ui.theme.AppAccent
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
@@ -208,6 +210,7 @@ fun ProfileScreen(
             settings = settings,
             isDark = isDark,
             onThemeModeChange = onThemeModeChange,
+            onAccentColorChange = onAccentColorChange,
             onColorSchemeChange = onColorSchemeChange,
             onFontLevelChange = onFontLevelChange,
             onWallpaperScrimChange = onWallpaperScrimChange,
@@ -1092,6 +1095,7 @@ private fun AppearanceScreen(
     settings: AppSettings,
     isDark: Boolean,
     onThemeModeChange: (Int) -> Unit,
+    onAccentColorChange: (Int) -> Unit,
     onColorSchemeChange: (Int) -> Unit,
     onFontLevelChange: (Int) -> Unit,
     onWallpaperScrimChange: (Int) -> Unit,
@@ -1177,6 +1181,15 @@ private fun AppearanceScreen(
                 )
 
                 Spacer(Modifier.height(18.dp))
+
+                SettingRowTitle("强调色")
+                Spacer(Modifier.height(2.dp))
+                AccentColorRow(
+                    current = settings.accentColor,
+                    onChange = onAccentColorChange
+                )
+
+                Spacer(Modifier.height(14.dp))
 
                 SettingRowTitle("课程配色")
                 Spacer(Modifier.height(8.dp))
@@ -1498,6 +1511,48 @@ internal fun ThemeSegmented(current: Int, onChange: (Int) -> Unit) {
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) colors.onSurface
                     else colors.onSurface.copy(alpha = 0.78f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 手机端强调色：五个基础色点（与平板「我的 → 外观与风格」同一套 AppAccent 色板）。
+ * 外面留 34dp 触控区，选中色点外加一圈与正文同色的细环。
+ */
+@Composable
+private fun AccentColorRow(
+    current: Int,
+    onChange: (Int) -> Unit
+) {
+    val ring = MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(AccentColor.COUNT) { index ->
+            val selected = current == index
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable { onChange(index) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .border(2.dp, ring, CircleShape)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(AppAccent.baseColor(index))
                 )
             }
         }

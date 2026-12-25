@@ -57,7 +57,7 @@
 - 网络：OkHttp，自带 CookieJar 复用 SSO 与超星的会话；登录用 SM2 国密加密（腾讯 Kona）
 - HTML 解析：jsoup（超星只有网页端接口，作业/考试都在页面里）
 - 本地存储：Room（课表缓存）、DataStore/SharedPreferences（设置、会话）、`filesDir` 下的 JSON（笔记、AI 会话/附件、课程改动快照、超星同步报告、教务考试缓存、教材索引）
-- 后台：WorkManager、AlarmManager（精确提醒）；测试：JVM 单测 53 文件 / 474 例
+- 后台：WorkManager、AlarmManager（精确提醒）；测试：JVM 单测 53 文件 / 475 例
 - AI：OkHttp SSE 流式（reasoning/content）、Kotlinx Serialization、离线 KaTeX + marked（assets，MIT）
 - 平板宽屏：`ui/wide/` 专属视觉层（轻透磨砂令牌、动效、侧栏、笔记画布、AI 提问）
   
@@ -121,7 +121,7 @@ app/src/main/java/com/bistu/allthebistu/
 │   └── theme/     风格令牌、字体、壁纸
 └── MainActivity.kt
 app/src/main/assets/katex/  离线 KaTeX + marked 资源
-app/src/test/      纯 JVM 单元测试（53 文件 / 474 例）
+app/src/test/      纯 JVM 单元测试（53 文件 / 475 例）
 ```
 
 ## 已知限制

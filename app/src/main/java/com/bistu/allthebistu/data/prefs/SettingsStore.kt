@@ -140,11 +140,11 @@ object ThemeMode {
     const val DARK = 2
 
     /**
-     * 解析实际生效的主题模式：平板（Medium/Expanded）未显式选择时默认深色，
+     * 解析实际生效的主题模式：平板（Medium/Expanded）未显式选择时默认浅色，
      * 手机 Compact 保持跟随系统；显式 LIGHT/DARK 始终尊重。
      */
     fun effective(mode: Int, isTablet: Boolean): Int =
-        if (isTablet && mode == SYSTEM) DARK else mode
+        if (isTablet && mode == SYSTEM) LIGHT else mode
 }
 
 /** 全局强调配色：手机/平板共用，五种粉彩色见 AppAccent */
@@ -155,7 +155,8 @@ object AccentColor {
     const val GREEN = 3
     const val ORANGE = 4
     const val COUNT = 5
-    const val DEFAULT = PINK
+    /** 默认使用色板里的蓝色（#8CBEDC），手机与平板一致；显式选过的颜色优先 */
+    const val DEFAULT = BLUE
 
     fun sanitize(value: Int): Int = value.coerceIn(0, COUNT - 1)
 }
