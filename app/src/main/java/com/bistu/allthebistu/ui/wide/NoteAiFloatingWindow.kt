@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -366,6 +367,70 @@ internal fun Modifier.noteAiGlassSurface(
         strokeWidth = 0.85.dp
     )
 
+/** 笔记 AI 问答的小按钮玻璃胶囊：高光描边 + 内部细腻玻璃渐变与斜向反光 */
+@Composable
+internal fun Modifier.noteAiPillGlass(
+    t: WideTokens = rememberWideTokens(),
+    shape: Shape = CircleShape
+): Modifier = this
+    .shadow(
+        elevation = if (t.isDark) 8.dp else 5.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = t.cardShadow,
+        spotColor = t.cardShadow
+    )
+    .clip(shape)
+    .background(
+        Brush.verticalGradient(
+            if (t.isDark) {
+                listOf(Color(0x40FFFFFF), Color(0x22FFFFFF), Color(0x14FFFFFF))
+            } else {
+                listOf(Color(0xF2FFFFFF), Color(0xCCFFFFFF), Color(0x99EAF6FF))
+            }
+        )
+    )
+    .drawBehind {
+        // 内部玻璃反光：左上来光斜向亮带 + 顶部细高光
+        drawRect(
+            brush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0f to Color.White.copy(alpha = if (t.isDark) 0.30f else 0.85f),
+                    0.45f to Color.White.copy(alpha = if (t.isDark) 0.08f else 0.20f),
+                    1f to Color.Transparent
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height * 0.95f)
+            )
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (t.isDark) 0.18f else 0.42f),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = (size.height * 0.5f).coerceAtLeast(1f)
+            )
+        )
+    }
+    .border(
+        width = 0.9.dp,
+        brush = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (t.isDark) 0.60f else 1f),
+                Color.White.copy(alpha = if (t.isDark) 0.16f else 0.45f)
+            )
+        ),
+        shape = shape
+    )
+    .glassEdge(
+        shape = shape,
+        topAlpha = if (t.isDark) 0.55f else 1f,
+        edgeAlpha = if (t.isDark) 0.14f else 0.25f,
+        strokeWidth = 0.6.dp
+    )
+
 /** 笔记左侧停靠 AI 边栏与手写画布衔接处的玻璃圆角 */
 internal val NOTE_AI_DOCKED_GLASS_SHAPE = RoundedCornerShape(
     topStart = 0.dp,
@@ -485,35 +550,43 @@ internal fun NoteAiFloatingWindow(
                         color = t.textPrimary
                     )
                     Spacer(Modifier.weight(1f))
-                    AppleCircleButton(
-                        icon = MonoIcons.DockLeft,
-                        contentDescription = "停靠左侧分屏",
-                        size = 32.dp,
-                        iconSize = 16.dp,
-                        onClick = onDockLeft
-                    )
-                    AppleCircleButton(
-                        icon = if (minimized) MonoIcons.Expand else MonoIcons.Minimize,
-                        contentDescription = if (minimized) "展开浮窗" else "收起浮窗",
-                        size = 32.dp,
-                        iconSize = 16.dp,
-                        onClick = { minimized = !minimized }
-                    )
-                    AppleCircleButton(
-                        icon = MonoIcons.Delete,
-                        contentDescription = "清空对话",
-                        enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
-                        size = 32.dp,
-                        iconSize = 15.dp,
-                        onClick = { session.clearAll() }
-                    )
-                    AppleCircleButton(
-                        icon = MonoIcons.Close,
-                        contentDescription = "关闭浮窗",
-                        size = 32.dp,
-                        iconSize = 16.dp,
-                        onClick = onClose
-                    )
+                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                        AppleCircleButton(
+                            icon = MonoIcons.DockLeft,
+                            contentDescription = "停靠左侧分屏",
+                            size = 32.dp,
+                            iconSize = 16.dp,
+                            onClick = onDockLeft
+                        )
+                    }
+                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                        AppleCircleButton(
+                            icon = if (minimized) MonoIcons.Expand else MonoIcons.Minimize,
+                            contentDescription = if (minimized) "展开浮窗" else "收起浮窗",
+                            size = 32.dp,
+                            iconSize = 16.dp,
+                            onClick = { minimized = !minimized }
+                        )
+                    }
+                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                        AppleCircleButton(
+                            icon = MonoIcons.Delete,
+                            contentDescription = "清空对话",
+                            enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
+                            size = 32.dp,
+                            iconSize = 15.dp,
+                            onClick = { session.clearAll() }
+                        )
+                    }
+                    Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                        AppleCircleButton(
+                            icon = MonoIcons.Close,
+                            contentDescription = "关闭浮窗",
+                            size = 32.dp,
+                            iconSize = 16.dp,
+                            onClick = onClose
+                        )
+                    }
                 }
             }
 
@@ -625,29 +698,38 @@ internal fun NoteAiDockedPanel(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            AppleGlassGroup(height = 36.dp, horizontalPadding = 3.dp, spacing = 1.dp) {
-                AppleCircleButton(
-                    icon = MonoIcons.UndockFloat,
-                    contentDescription = "恢复浮窗",
-                    size = 30.dp,
-                    iconSize = 15.dp,
-                    onClick = onUndockToFloat
-                )
-                AppleCircleButton(
-                    icon = MonoIcons.Delete,
-                    contentDescription = "清空对话",
-                    enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
-                    size = 30.dp,
-                    iconSize = 15.dp,
-                    onClick = { session.clearAll() }
-                )
-                AppleCircleButton(
-                    icon = MonoIcons.Close,
-                    contentDescription = "收起面板",
-                    size = 30.dp,
-                    iconSize = 15.dp,
-                    onClick = onClose
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                    AppleCircleButton(
+                        icon = MonoIcons.UndockFloat,
+                        contentDescription = "恢复浮窗",
+                        size = 32.dp,
+                        iconSize = 15.dp,
+                        onClick = onUndockToFloat
+                    )
+                }
+                Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                    AppleCircleButton(
+                        icon = MonoIcons.Delete,
+                        contentDescription = "清空对话",
+                        enabled = !session.sending && (session.messages.isNotEmpty() || session.pendingAttachments.isNotEmpty()),
+                        size = 32.dp,
+                        iconSize = 15.dp,
+                        onClick = { session.clearAll() }
+                    )
+                }
+                Box(modifier = Modifier.noteAiPillGlass(t = t), contentAlignment = Alignment.Center) {
+                    AppleCircleButton(
+                        icon = MonoIcons.Close,
+                        contentDescription = "收起面板",
+                        size = 32.dp,
+                        iconSize = 15.dp,
+                        onClick = onClose
+                    )
+                }
             }
         }
 
