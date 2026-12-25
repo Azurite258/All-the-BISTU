@@ -1355,28 +1355,6 @@ private fun NotebookDetailView(
                                     onBoundsChanged = { id, rect -> pageBounds[id] = rect },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-
-                                // 满宽纸张之间的紧凑页码分隔条，不额外占大面积留白
-                                if (index < notebook.pages.lastIndex) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(Modifier.weight(1f).height(0.5.dp).background(t.divider.copy(alpha = 0.75f)))
-                                        Text(
-                                            text = "第 ${index + 2} 页",
-                                            style = TextStyle(
-                                                fontSize = 11.sp,
-                                                color = t.textMuted.copy(alpha = 0.85f),
-                                                fontFeatureSettings = "tnum"
-                                            )
-                                        )
-                                        Box(Modifier.weight(1f).height(0.5.dp).background(t.divider.copy(alpha = 0.75f)))
-                                    }
-                                }
                             }
                         }
                     }
