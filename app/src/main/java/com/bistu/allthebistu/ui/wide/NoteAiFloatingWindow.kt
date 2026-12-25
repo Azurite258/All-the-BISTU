@@ -39,12 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -56,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,10 +71,13 @@ import com.bistu.allthebistu.data.ai.AiChatStore
 import com.bistu.allthebistu.data.ai.AiClient
 import com.bistu.allthebistu.data.ai.AiConfig
 import com.bistu.allthebistu.data.ai.AiResult
+import com.bistu.allthebistu.data.ai.AiStreamControl
+import com.bistu.allthebistu.data.ai.buildStoppedAssistantReply
 import com.bistu.allthebistu.data.notes.NoteGeometry
 import com.bistu.allthebistu.data.notes.NotePoint
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.icons.MonoIcons
+import com.bistu.allthebistu.ui.theme.glassEdge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -113,6 +121,12 @@ internal class NoteAiSessionController(
         private set
 
     private var loaded = false
+    private var streamControl: AiStreamControl? = null
+
+    /** 用户点「停止」：取消当前 SSE Call，保留已生成的部分思考/正文 */
+    fun stop() {
+        streamControl?.stop()
+    }
 
     fun loadIfNeeded() {
         if (loaded) return
@@ -184,6 +198,8 @@ internal class NoteAiSessionController(
         val assistantId = AiChatMessage.newMessageId()
         val replyContent = StringBuilder()
         val replyReasoning = StringBuilder()
+        val control = AiStreamControl()
+        streamControl = control
 
         thinkingLabel = if (isInstant) "已圈选 · 思考中…" else "思考中…"
         sending = true
@@ -193,6 +209,7 @@ internal class NoteAiSessionController(
                 val trimmed = AiChatHistoryTrimmer.trim(afterUser)
 
                 suspend fun publishStreaming() {
+                    if (control.isStopRequested) return
                     val contentNow = replyContent.toString()
                     val reasoningNow = replyReasoning.toString()
                     withContext(Dispatchers.Main.immediate) {
@@ -211,15 +228,27 @@ internal class NoteAiSessionController(
                     system = null,
                     modelOverride = null,
                     onReasoningDelta = { delta ->
-                        replyReasoning.append(delta)
-                        publishStreaming()
+                        if (!control.isStopRequested) {
+                            replyReasoning.append(delta)
+                            publishStreaming()
+                        }
                     },
                     onContentDelta = { delta ->
-                        replyContent.append(delta)
-                        publishStreaming()
-                    }
+                        if (!control.isStopRequested) {
+                            replyContent.append(delta)
+                            publishStreaming()
+                        }
+                    },
+                    onCall = { call -> control.attach(call) }
                 )
-                val next = when (result) {
+                val next = if (control.isStopRequested) {
+                    buildStoppedAssistantReply(
+                        base = afterUser,
+                        assistantId = assistantId,
+                        content = replyContent.toString(),
+                        reasoning = replyReasoning.toString()
+                    )
+                } else when (result) {
                     is AiResult.Ok -> afterUser + AiChatMessage(
                         id = assistantId,
                         role = AiChatMessage.ROLE_ASSISTANT,
@@ -243,6 +272,7 @@ internal class NoteAiSessionController(
                 messages = next
                 store.save(next)
             } finally {
+                if (streamControl === control) streamControl = null
                 sending = false
                 thinkingLabel = "思考中…"
             }
@@ -262,6 +292,87 @@ internal fun rememberNoteAiSession(): NoteAiSessionController {
 
 /** 左侧停靠分屏面板宽度：精简至 312dp（约 24.4% 屏宽），把绝大部分面积留给手写画布 */
 internal val NOTE_DOCKED_PANEL_WIDTH = 312.dp
+
+/** 左侧停靠分屏 AI 面板与浮窗共用的浅玻璃底/反光渐变色（浅色带淡蓝紫青背景色） */
+internal val NOTE_AI_GLASS_LIGHT_ARGB: LongArray =
+    longArrayOf(0xFFEDF5FF, 0xFFF8F3FF, 0xFFEDF9FF)
+private val NOTE_AI_GLASS_LIGHT_COLORS: List<Color> =
+    NOTE_AI_GLASS_LIGHT_ARGB.map { Color(it) }
+private val NOTE_AI_GLASS_DARK_COLORS: List<Color> =
+    listOf(Color(0xFF171B24), Color(0xFF101218), Color(0xFF161B23))
+
+/**
+ * 笔记 AI 问答（左侧停靠边栏 / 浮窗）专用浅玻璃表面：
+ * 在轻透白玻璃基础上加一点淡蓝紫青背景色与斜向反光/顶部高光棱线，深色保持可读。
+ */
+@Composable
+internal fun Modifier.noteAiGlassSurface(
+    t: WideTokens = rememberWideTokens(),
+    shape: Shape
+): Modifier = this
+    .shadow(
+        elevation = if (t.isDark) 22.dp else 16.dp,
+        shape = shape,
+        clip = false,
+        ambientColor = t.cardShadow,
+        spotColor = t.cardShadow
+    )
+    .clip(shape)
+    .background(
+        Brush.linearGradient(
+            colors = if (t.isDark) NOTE_AI_GLASS_DARK_COLORS else NOTE_AI_GLASS_LIGHT_COLORS
+        )
+    )
+    .drawBehind {
+        // 左上来光的斜向反光带
+        drawRect(
+            brush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0f to Color.White.copy(alpha = if (t.isDark) 0.14f else 0.55f),
+                    0.28f to Color.White.copy(alpha = if (t.isDark) 0.05f else 0.16f),
+                    0.56f to Color.Transparent
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(size.width * 0.9f, size.height * 0.55f)
+            )
+        )
+        // 顶部边缘镜面高光
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (t.isDark) 0.10f else 0.30f),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = (size.height * 0.16f).coerceAtLeast(1f)
+            )
+        )
+        // 底部轻微环境反射
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = if (t.isDark) 0.04f else 0.15f)
+                ),
+                start = Offset(0f, size.height * 0.62f),
+                end = Offset(size.width, size.height)
+            )
+        )
+    }
+    .glassEdge(
+        shape = shape,
+        topAlpha = if (t.isDark) 0.55f else 0.98f,
+        edgeAlpha = if (t.isDark) 0.14f else 0.24f,
+        strokeWidth = 0.85.dp
+    )
+
+/** 笔记左侧停靠 AI 边栏与手写画布衔接处的玻璃圆角 */
+internal val NOTE_AI_DOCKED_GLASS_SHAPE = RoundedCornerShape(
+    topStart = 0.dp,
+    topEnd = 24.dp,
+    bottomEnd = 24.dp,
+    bottomStart = 0.dp
+)
 
 /**
  * 轻透磨砂半透明 AI 浮窗：
@@ -320,7 +431,7 @@ internal fun NoteAiFloatingWindow(
             modifier = Modifier
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 .size(width = winWidthDp, height = winHeightDp)
-                .appleGlass(t = t, shape = shape, elevated = true)
+                .noteAiGlassSurface(t = t, shape = shape)
         ) {
             // ── 顶部可拖动把手与极简头栏 ──
             Column(
@@ -420,6 +531,7 @@ internal fun NoteAiFloatingWindow(
                         inputText = session.inputText,
                         onInputChange = { session.inputText = it },
                         onSend = { session.send(settings) },
+                        onStop = { session.stop() },
                         onSuggestionClick = { session.send(settings, overrideText = it) },
                         suggestions = NOTE_AI_SUGGESTIONS,
                         hasApiKey = settings.hasAiKey,
@@ -453,7 +565,8 @@ internal fun NoteAiDockedPanel(
     onUndockToFloat: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    panelWidth: Dp = NOTE_DOCKED_PANEL_WIDTH
 ) {
     val t = rememberWideTokens()
     val density = LocalDensity.current
@@ -470,9 +583,8 @@ internal fun NoteAiDockedPanel(
 
     Column(
         modifier = modifier
-            .width(NOTE_DOCKED_PANEL_WIDTH)
+            .width(panelWidth)
             .fillMaxHeight()
-            .background(t.aiPaneBg)
             .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
     ) {
         // ── 极简顶栏（高度 44dp + 顶部 10dp 严格对齐右侧笔记悬浮胶囊的同一水平基线）──
@@ -553,6 +665,7 @@ internal fun NoteAiDockedPanel(
                 inputText = session.inputText,
                 onInputChange = { session.inputText = it },
                 onSend = { session.send(settings) },
+                onStop = { session.stop() },
                 onSuggestionClick = { session.send(settings, overrideText = it) },
                 suggestions = NOTE_AI_SUGGESTIONS,
                 hasApiKey = settings.hasAiKey,

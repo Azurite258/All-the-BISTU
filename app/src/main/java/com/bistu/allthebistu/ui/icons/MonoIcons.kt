@@ -310,6 +310,22 @@ object MonoIcons {
         "M6.5,11L12,5.5L17.5,11"
     )
 
+    /** 停止生成（实心圆角方块） */
+    val Stop: ImageVector = ImageVector.Builder(
+        name = "MonoStop",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        addPath(
+            pathData = PathParser().parsePathString(
+                "M8.5,6h7a2.5,2.5 0 0,1 2.5,2.5v7a2.5,2.5 0 0,1 -2.5,2.5h-7A2.5,2.5 0 0,1 6,15.5v-7A2.5,2.5 0 0,1 8.5,6z"
+            ).toNodes(),
+            fill = SolidColor(Color.Black)
+        )
+    }.build()
+
     /** 左边缘停靠分屏 */
     val DockLeft: ImageVector = strokeIcon(
         "MonoDockLeft",

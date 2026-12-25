@@ -5,6 +5,8 @@ import android.graphics.Color as AndroidColor
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -14,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONObject
@@ -52,67 +56,84 @@ internal fun AiMathMarkdown(
         buildHtml(markdown, colorHex, fontSize, lineHeight)
     }
 
-    AndroidView(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(heightDp.coerceAtLeast(20).dp),
-        factory = { ctx ->
-            val web = object : WebView(ctx) {
-                // 仅用于自适应高度渲染 Markdown；不能让 WebView 吞掉纵向滑动手势，
-                // 否则 LazyColumn 无法在 AI 回复区域拖动滚动。
-                override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
-                override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
-            }
-            web.apply {
-                setBackgroundColor(AndroidColor.TRANSPARENT)
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-                isFocusable = false
-                isFocusableInTouchMode = false
-                isClickable = false
-                isLongClickable = false
-                overScrollMode = WebView.OVER_SCROLL_NEVER
-                settings.javaScriptEnabled = true
-                settings.allowFileAccess = true
-                settings.domStorageEnabled = false
-                webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        super.onPageFinished(view, url)
-                        view?.evaluateJavascript("window.__reportHeight && window.__reportHeight()", null)
-                    }
+            .height(heightDp.coerceAtLeast(20).dp)
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                val web = object : WebView(ctx) {
+                    // 仅用于自适应高度渲染 Markdown；不能让 WebView 吞掉纵向滑动手势，
+                    // 否则 LazyColumn 无法在 AI 回复区域拖动滚动。
+                    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
+                    override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
                 }
-                addJavascriptInterface(object {
-                    @JavascriptInterface
-                    fun onHeight(cssHeight: Int) {
-                        post {
-                            if (cssHeight > 0 && cssHeight != heightDp) {
-                                heightDp = cssHeight
-                            }
+                web.apply {
+                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    isClickable = false
+                    isLongClickable = false
+                    overScrollMode = WebView.OVER_SCROLL_NEVER
+                    settings.javaScriptEnabled = true
+                    settings.allowFileAccess = true
+                    settings.domStorageEnabled = false
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            view?.evaluateJavascript("window.__reportHeight && window.__reportHeight()", null)
                         }
                     }
-                }, "AndroidHeight")
+                    addJavascriptInterface(object {
+                        @JavascriptInterface
+                        fun onHeight(cssHeight: Int) {
+                            post {
+                                if (cssHeight > 0 && cssHeight != heightDp) {
+                                    heightDp = cssHeight
+                                }
+                            }
+                        }
+                    }, "AndroidHeight")
+                }
+            },
+            update = { web ->
+                if (web.tag != html) {
+                    web.tag = html
+                    web.loadDataWithBaseURL(
+                        "file:///android_asset/katex/",
+                        html,
+                        "text/html",
+                        "utf-8",
+                        null
+                    )
+                }
+            },
+            onRelease = { web ->
+                runCatching {
+                    web.stopLoading()
+                    web.removeJavascriptInterface("AndroidHeight")
+                    web.destroy()
+                }
             }
-        },
-        update = { web ->
-            if (web.tag != html) {
-                web.tag = html
-                web.loadDataWithBaseURL(
-                    "file:///android_asset/katex/",
-                    html,
-                    "text/html",
-                    "utf-8",
-                    null
-                )
-            }
-        },
-        onRelease = { web ->
-            runCatching {
-                web.stopLoading()
-                web.removeJavascriptInterface("AndroidHeight")
-                web.destroy()
-            }
-        }
-    )
+        )
+        // 覆盖一层不消费事件的 Compose 命中层：触摸由父 LazyColumn 接管滚动，
+        // 避免 AndroidView 互操作在部分机型/ROM 上仍然截走上下滑手势。
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                        }
+                    }
+                }
+        )
+    }
 }
 
 internal fun buildAiMarkdownHtml(

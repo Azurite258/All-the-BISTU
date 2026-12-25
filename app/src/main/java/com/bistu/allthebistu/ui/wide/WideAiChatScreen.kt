@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +110,9 @@ import com.bistu.allthebistu.data.ai.AiConversation
 import com.bistu.allthebistu.data.ai.AiConversationStore
 import com.bistu.allthebistu.data.ai.AiProviders
 import com.bistu.allthebistu.data.ai.AiResult
+import com.bistu.allthebistu.data.ai.AiStreamControl
 import com.bistu.allthebistu.data.ai.AiThinking
+import com.bistu.allthebistu.data.ai.buildStoppedAssistantReply
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import androidx.compose.ui.window.Dialog
@@ -123,6 +126,12 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private val MAIN_AI_SUGGESTIONS = emptyList<String>()
+
+/** 仅独立「AI 提问」页使用的很淡冷白背景渐变（不影响其他宽屏页面） */
+internal val WIDE_AI_CHAT_LIGHT_BG_ARGB: LongArray =
+    longArrayOf(0xFFF7FBFF, 0xFFFCFAFF, 0xFFF6FCFF)
+private val WIDE_AI_CHAT_LIGHT_BG_COLORS: List<Color> =
+    WIDE_AI_CHAT_LIGHT_BG_ARGB.map { Color(it) }
 
 /** 待发送的图片附件（已压缩落盘，支持多张） */
 data class PendingImageAttachment(
@@ -270,6 +279,20 @@ internal fun rememberAiImagePickers(
  * - 居中舒适阅读列（最大宽 780dp），用户中性右对齐圆角气泡，AI 无气泡纯文本
  * - 底部一条悬浮轻透磨砂输入胶囊
  */
+/** 独立「AI 提问」页整屏背景（由 MainActivity 铺在最外层，覆盖底部导航栏区域与侧栏底部） */
+@Composable
+internal fun WideAiChatBackdrop(modifier: Modifier = Modifier) {
+    val t = rememberWideTokens()
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                if (t.isDark) SolidColor(t.pageBg)
+                else Brush.verticalGradient(colors = WIDE_AI_CHAT_LIGHT_BG_COLORS)
+            )
+    )
+}
+
 @Composable
 fun WideAiChatScreen(
     settings: AppSettings,
@@ -293,6 +316,7 @@ fun WideAiChatScreen(
     var inputText by remember { mutableStateOf("") }
     var pendingAttachments by remember { mutableStateOf<List<PendingImageAttachment>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
+    var activeStreamControl by remember { mutableStateOf<AiStreamControl?>(null) }
     var selectedModel by rememberSaveable {
         mutableStateOf(settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL })
     }
@@ -419,6 +443,8 @@ fun WideAiChatScreen(
         val assistantId = AiChatMessage.newMessageId()
         val replyContent = StringBuilder()
         val replyReasoning = StringBuilder()
+        val control = AiStreamControl()
+        activeStreamControl = control
 
         sending = true
         scope.launch {
@@ -427,10 +453,11 @@ fun WideAiChatScreen(
                 val trimmed = AiChatHistoryTrimmer.trim(afterUser)
 
                 suspend fun publishStreaming() {
+                    if (control.isStopRequested) return
                     val contentNow = replyContent.toString()
                     val reasoningNow = replyReasoning.toString()
                     withContext(Dispatchers.Main.immediate) {
-                        if (currentConvId == targetConvId) {
+                        if (currentConvId == targetConvId && !control.isStopRequested) {
                             messages = afterUser + AiChatMessage(
                                 id = assistantId,
                                 role = AiChatMessage.ROLE_ASSISTANT,
@@ -448,15 +475,27 @@ fun WideAiChatScreen(
                     modelOverride = selectedModel,
                     thinking = thinkingLevel,
                     onReasoningDelta = { delta ->
-                        replyReasoning.append(delta)
-                        publishStreaming()
+                        if (!control.isStopRequested) {
+                            replyReasoning.append(delta)
+                            publishStreaming()
+                        }
                     },
                     onContentDelta = { delta ->
-                        replyContent.append(delta)
-                        publishStreaming()
-                    }
+                        if (!control.isStopRequested) {
+                            replyContent.append(delta)
+                            publishStreaming()
+                        }
+                    },
+                    onCall = { call -> control.attach(call) }
                 )
-                val next = when (result) {
+                val next = if (control.isStopRequested) {
+                    buildStoppedAssistantReply(
+                        base = afterUser,
+                        assistantId = assistantId,
+                        content = replyContent.toString(),
+                        reasoning = replyReasoning.toString()
+                    )
+                } else when (result) {
                     is AiResult.Ok -> afterUser + AiChatMessage(
                         id = assistantId,
                         role = AiChatMessage.ROLE_ASSISTANT,
@@ -484,6 +523,7 @@ fun WideAiChatScreen(
                 convStore.touch(targetConvId)
                 conversations = convStore.list()
             } finally {
+                if (activeStreamControl === control) activeStreamControl = null
                 sending = false
             }
         }
@@ -492,7 +532,6 @@ fun WideAiChatScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(widePageBackground())
             .windowInsetsPadding(WindowInsets.statusBars)
             .imePadding()
     ) {
@@ -619,6 +658,7 @@ fun WideAiChatScreen(
                 inputText = inputText,
                 onInputChange = { inputText = it },
                 onSend = { sendText() },
+                onStop = { activeStreamControl?.stop() },
                 onSuggestionClick = { sendText(it) },
                 suggestions = MAIN_AI_SUGGESTIONS,
                 hasApiKey = settings.hasAiKey,
@@ -891,6 +931,7 @@ internal fun AiChatPanel(
     inputText: String,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onStop: (() -> Unit)? = null,
     onSuggestionClick: ((String) -> Unit)? = null,
     suggestions: List<String> = emptyList(),
     hasApiKey: Boolean,
@@ -921,17 +962,15 @@ internal fun AiChatPanel(
     } else {
         null
     }
-    val streamingLength = if (streamingMessageId != null) {
-        messages.last().let { it.content.length + (it.reasoning?.length ?: 0) }
-    } else {
-        0
-    }
 
     val density = androidx.compose.ui.platform.LocalDensity.current
     val nearBottomThresholdPx = remember(density) { with(density) { 72.dp.toPx().toInt() } }
-    // 用户是否在列表底部附近：手动滑动离开底部后立即停止自动跟随，绝不拉回顶部或底部
+    // 用户是否主动跟随底部：只有手动拖回底部、新发送或点「跳到底部」才重新开启；
+    // 用户上滑/惯性滑动期间暂停自动追底，避免和手势抢滚动。
     var followBottom by remember { mutableStateOf(true) }
     var lastUserMessageId by remember { mutableStateOf<String?>(null) }
+    var dragActive by remember { mutableStateOf(false) }
+    var userScrollSession by remember { mutableStateOf(false) }
 
     fun currentIsNearBottom(): Boolean {
         val info = listState.layoutInfo
@@ -942,14 +981,15 @@ internal fun AiChatPanel(
             lastVisibleItemSize = lastVisible?.size ?: 0,
             viewportEndOffset = info.viewportEndOffset,
             totalItemsCount = info.totalItemsCount,
-            thresholdPx = nearBottomThresholdPx
+            thresholdPx = nearBottomThresholdPx,
+            afterContentPadding = info.afterContentPadding
         )
     }
 
     suspend fun scrollToTrueBottom(animated: Boolean) {
-        val total = messages.size + (if (sending && streamingMessageId == null) 1 else 0)
-        if (total <= 0) return
         val info = listState.layoutInfo
+        val total = info.totalItemsCount
+        if (total <= 0) return
         val lastVisible = info.visibleItemsInfo.lastOrNull()
         if (lastVisible != null && lastVisible.index >= total - 1) {
             val delta = (lastVisible.offset + lastVisible.size + info.afterContentPadding) - info.viewportEndOffset
@@ -958,42 +998,69 @@ internal fun AiChatPanel(
                 else listState.scrollBy(delta.toFloat())
             }
         } else {
-            // 直接定位到最后一项底部（避免 scrollToItem(idx, 0) 把长思维链拉回最顶端）
+            // 还没滚到最后一项：直接定位到列表末端（LazyColumn 会钳制到最大滚动位置）
             listState.scrollToItem(index = total - 1, scrollOffset = Int.MAX_VALUE / 2)
         }
     }
 
-    // 实时感知用户滚动：只要用户手动滑动，立即根据真实距底距离刷新 followBottom
-    LaunchedEffect(listState, nearBottomThresholdPx) {
-        snapshotFlow {
-            Triple(
-                listState.isScrollInProgress,
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset
-            )
-        }.collect { (inProgress, _, _) ->
-            if (inProgress) {
-                followBottom = currentIsNearBottom()
+    // 只把用户手指拖动 / 惯性滑动当作接管滚动；程序自动追底不算
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    dragActive = true
+                    userScrollSession = true
+                }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> dragActive = false
+                else -> Unit
             }
         }
     }
 
-    // 新消息到来或发送态变化：新发出用户消息时主动滚到底，其余仅在用户仍在底部附近时跟随
+    LaunchedEffect(listState, nearBottomThresholdPx) {
+        snapshotFlow {
+            Triple(listState.isScrollInProgress, dragActive, currentIsNearBottom())
+        }.collect { (inProgress, dragging, near) ->
+            if (userScrollSession) {
+                if (inProgress || dragging) {
+                    followBottom = near
+                } else {
+                    followBottom = near
+                    userScrollSession = false
+                }
+            }
+        }
+    }
+
+    // 布局驱动追底：流式原生 Text 增高、完成后切换 Markdown WebView 高度回调、占位项等
+    // 任何布局变化都会重新贴底；用户接管滚动期间严格跳过。
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            ChatListLayoutKey(
+                totalItemsCount = info.totalItemsCount,
+                lastIndex = last?.index ?: -1,
+                lastOffset = last?.offset ?: 0,
+                lastSize = last?.size ?: 0,
+                viewportEndOffset = info.viewportEndOffset,
+                afterContentPadding = info.afterContentPadding
+            )
+        }.collect {
+            if (followBottom && !userScrollSession && !listState.isScrollInProgress) {
+                scrollToTrueBottom(animated = false)
+            }
+        }
+    }
+
+    // 新发出用户消息：开启跟随并主动滚到底
     LaunchedEffect(messages.size, sending) {
         val latestUser = messages.lastOrNull()?.takeIf { it.isUser }?.id
         val isNewUserSend = latestUser != null && latestUser != lastUserMessageId
         if (isNewUserSend) {
             lastUserMessageId = latestUser
             followBottom = true
-        }
-        if (followBottom) {
-            scrollToTrueBottom(animated = isNewUserSend)
-        }
-    }
-    // 流式输出时仅当用户仍在底部附近且未手动拖动，才向下追平增量，绝不跳回顶部
-    LaunchedEffect(streamingLength) {
-        if (streamingMessageId != null && streamingLength > 0 && followBottom && !listState.isScrollInProgress) {
-            scrollToTrueBottom(animated = false)
+            scrollToTrueBottom(animated = true)
         }
     }
 
@@ -1104,7 +1171,7 @@ internal fun AiChatPanel(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    (if (compact) Color.Transparent else widePageBackground()),
+                                    (if (compact) Color.Transparent else if (t.isDark) t.pageBg else Color(WIDE_AI_CHAT_LIGHT_BG_ARGB[0])),
                                     Color.Transparent
                                 )
                             )
@@ -1209,9 +1276,7 @@ internal fun AiChatPanel(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(composerShape)
-                    .background(t.cardSolid.copy(alpha = if (t.isDark) 0.94f else 0.97f))
-                    .border(0.75.dp, t.cardBorder, composerShape),
+                    .appleGlass(t = t, shape = composerShape, elevated = true),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 Box(
@@ -1291,33 +1356,23 @@ internal fun AiChatPanel(
                         onThinkingSelect = onThinkingSelect
                     )
 
-                    // DSH 风格圆形发送按钮
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(if (canSend) t.accent else t.pill)
-                            .then(if (canSend) Modifier.clickable(onClick = onSend) else Modifier),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = MonoIcons.Send,
-                            contentDescription = "发送",
-                            tint = if (canSend) t.onAccent else t.textMuted,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
+                    // DSH 风格圆形发送 / 停止按钮
+                    AiComposerSendStopButton(
+                        t = t,
+                        sending = sending,
+                        canSend = canSend,
+                        onSend = onSend,
+                        onStop = onStop
+                    )
                 }
             }
         } else {
-            // 笔记内 AI：DSH 风格扁平卡片（上行输入、下行左侧 + / 右侧发送），去掉旧毛玻璃胶囊
+            // 笔记内 AI：DSH 风格玻璃输入卡片（上行输入、下行左侧 + / 右侧发送）
             val composerShape = RoundedCornerShape(22.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(composerShape)
-                    .background(t.cardSolid.copy(alpha = if (t.isDark) 0.94f else 0.97f))
-                    .border(0.75.dp, t.cardBorder, composerShape)
+                    .appleGlass(t = t, shape = composerShape, elevated = true)
             ) {
                 Box(
                     modifier = Modifier
@@ -1385,24 +1440,61 @@ internal fun AiChatPanel(
 
                     Spacer(Modifier.weight(1f))
 
-                    // DSH 风格圆形发送按钮（与主 AI 页一致，accent / pill 两态）
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(if (canSend) t.accent else t.pill)
-                            .then(if (canSend) Modifier.clickable(onClick = onSend) else Modifier),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = MonoIcons.Send,
-                            contentDescription = "发送",
-                            tint = if (canSend) t.onAccent else t.textMuted,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
+                    // DSH 风格圆形发送 / 停止按钮（与主 AI 页一致，accent / pill 两态）
+                    AiComposerSendStopButton(
+                        t = t,
+                        sending = sending,
+                        canSend = canSend,
+                        onSend = onSend,
+                        onStop = onStop
+                    )
                 }
             }
+        }
+    }
+}
+
+/** 发送键：空闲时显示发送箭头（可发送才点亮），AI 输出中临时变为停止键（点击中止生成） */
+@Composable
+private fun AiComposerSendStopButton(
+    t: WideTokens,
+    sending: Boolean,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    onStop: (() -> Unit)?
+) {
+    if (sending) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(t.accent)
+                .then(if (onStop != null) Modifier.clickable { onStop() } else Modifier)
+                .semantics { contentDescription = "停止生成" },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = MonoIcons.Stop,
+                contentDescription = "停止生成",
+                tint = t.onAccent,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(if (canSend) t.accent else t.pill)
+                .then(if (canSend) Modifier.clickable(onClick = onSend) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = MonoIcons.Send,
+                contentDescription = "发送",
+                tint = if (canSend) t.onAccent else t.textMuted,
+                modifier = Modifier.size(17.dp)
+            )
         }
     }
 }
@@ -1611,11 +1703,23 @@ private fun AppleChatMessageItem(
                 }
             }
             if (msg.content.isNotBlank()) {
-                AiMathMarkdown(
-                    markdown = msg.content,
-                    color = t.textPrimary,
-                    compact = compact
-                )
+                if (streaming) {
+                    // 流式输出期间不要每个 token 重载 WebView / 重置估算高度：
+                    // 直接用原生 Text 逐字渲染，避免高度反复伸缩造成列表跳动和延迟显示。
+                    Text(
+                        text = msg.content,
+                        fontSize = if (compact) 14.sp else 15.sp,
+                        lineHeight = if (compact) 21.5.sp else 23.sp,
+                        color = t.textPrimary,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    AiMathMarkdown(
+                        markdown = msg.content,
+                        color = t.textPrimary,
+                        compact = compact
+                    )
+                }
             }
             if (!msg.error.isNullOrBlank()) {
                 AppleInlineNotice(
@@ -2386,15 +2490,27 @@ internal object AiChatScrollPolicy {
         lastVisibleItemSize: Int,
         viewportEndOffset: Int,
         totalItemsCount: Int,
-        thresholdPx: Int
+        thresholdPx: Int,
+        afterContentPadding: Int = 0
     ): Boolean {
         if (totalItemsCount <= 0) return true
         if (lastVisibleItemIndex < totalItemsCount - 1) return false
-        val itemBottom = lastVisibleItemOffset + lastVisibleItemSize
+        // 列表底部还有 contentPadding，真实贴底时最后一项底边会停在视口底部上方 afterContentPadding 处
+        val itemBottom = lastVisibleItemOffset + lastVisibleItemSize + afterContentPadding
         val distanceToBottom = itemBottom - viewportEndOffset
         return distanceToBottom <= thresholdPx
     }
 }
+
+/** LazyColumn 布局指纹：用于在流式 Text 增高 / Markdown 高度回调后重新贴底 */
+private data class ChatListLayoutKey(
+    val totalItemsCount: Int,
+    val lastIndex: Int,
+    val lastOffset: Int,
+    val lastSize: Int,
+    val viewportEndOffset: Int,
+    val afterContentPadding: Int
+)
 
 internal fun decodeBase64ToImageBitmap(base64: String): ImageBitmap? = runCatching {
     val bytes = Base64.decode(base64, Base64.DEFAULT)

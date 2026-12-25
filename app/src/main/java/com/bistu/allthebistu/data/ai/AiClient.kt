@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -184,7 +185,8 @@ object AiClient {
         maxTokens: Int = MAX_OUTPUT_TOKENS,
         thinking: String? = null,
         onReasoningDelta: (suspend (String) -> Unit)? = null,
-        onContentDelta: (suspend (String) -> Unit)? = null
+        onContentDelta: (suspend (String) -> Unit)? = null,
+        onCall: ((Call) -> Unit)? = null
     ): AiResult = withContext(Dispatchers.IO) {
         if (!config.configured) {
             return@withContext AiResult.Err("还没有配置 API Key", "去「我的 → AI 与接口」里填一个")
@@ -209,7 +211,7 @@ object AiClient {
             stream = streaming
         )
         if (streaming) {
-            executeStreaming(config, payload, onReasoningDelta, onContentDelta)
+            executeStreaming(config, payload, onReasoningDelta, onContentDelta, onCall)
         } else {
             executePayload(config, payload)
         }
@@ -374,7 +376,8 @@ object AiClient {
         config: AiConfig,
         payload: JsonObject,
         onReasoningDelta: (suspend (String) -> Unit)?,
-        onContentDelta: (suspend (String) -> Unit)?
+        onContentDelta: (suspend (String) -> Unit)?,
+        onCall: ((Call) -> Unit)? = null
     ): AiResult {
         return try {
             val url = AiConfig.sanitizeBaseUrl(config.baseUrl) + "/chat/completions"
@@ -384,7 +387,10 @@ object AiClient {
                 .header("Content-Type", "application/json")
                 .post(payload.toString().toRequestBody(JSON_MEDIA))
                 .build()
-            client.newCall(request).execute().use { response ->
+            val call = client.newCall(request)
+            // 先把 Call 暴露给调用方（停止键可 cancel 阻塞中的 SSE 读取）；已提前停止时 attach 会立刻 cancel
+            onCall?.invoke(call)
+            call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val body = response.body?.string().orEmpty()
                     return@use AiResult.Err(

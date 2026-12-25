@@ -44,7 +44,10 @@ data class Notebook(
     val coverColorArgb: Long,
     val createdAt: Long,
     val updatedAt: Long,
-    val pages: List<NotePage>
+    val pages: List<NotePage>,
+    val paperStyle: String = NotePaperStyle.BLANK,
+    val paperTint: String = NotePaperTint.AUTO,
+    val paperCustomFile: String? = null
 )
 
 /** 列表页用的轻量摘要（附带首页笔迹用于缩略预览，不改变本地 JSON 格式） */

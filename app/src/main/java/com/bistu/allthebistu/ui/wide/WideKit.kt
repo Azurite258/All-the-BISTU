@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -476,14 +482,30 @@ fun AppleInlineNotice(
 
 /**
  * iPadOS Split View 风格分屏中缝：0.5dp 极细线 + 居中微型 4×34dp 胶囊指示条。
+ * 可拖动：按住中缝横向拖动实时改变左右分栏宽度。
  */
 @Composable
-fun AppleSplitDivider(modifier: Modifier = Modifier) {
+fun AppleSplitDivider(
+    modifier: Modifier = Modifier,
+    onDragDelta: (Float) -> Unit = {}
+) {
     val t = rememberWideTokens()
+    var dragging by remember { mutableStateOf(false) }
+    val latestOnDragDelta by rememberUpdatedState(onDragDelta)
     Box(
         modifier = modifier
             .width(10.dp)
-            .fillMaxHeight(),
+            .fillMaxHeight()
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = { dragging = false },
+                    onDragCancel = { dragging = false }
+                ) { change, dragAmount ->
+                    change.consume()
+                    latestOnDragDelta(dragAmount.x)
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -494,10 +516,10 @@ fun AppleSplitDivider(modifier: Modifier = Modifier) {
         )
         Box(
             modifier = Modifier
-                .width(4.dp)
-                .height(34.dp)
+                .width(if (dragging) 5.dp else 4.dp)
+                .height(if (dragging) 42.dp else 34.dp)
                 .clip(CircleShape)
-                .background(t.textMuted.copy(alpha = 0.42f))
+                .background(t.textMuted.copy(alpha = if (dragging) 0.72f else 0.42f))
         )
     }
 }

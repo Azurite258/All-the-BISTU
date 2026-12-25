@@ -95,6 +95,7 @@ import com.bistu.allthebistu.ui.theme.Study1Theme
 import com.bistu.allthebistu.ui.theme.StyleGlow
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import com.bistu.allthebistu.ui.theme.WallpaperBackdrop
+import com.bistu.allthebistu.ui.wide.WideAiChatBackdrop
 import com.bistu.allthebistu.ui.wide.WideAiChatScreen
 import com.bistu.allthebistu.ui.wide.WideBackdrop
 import com.bistu.allthebistu.ui.wide.WideNotesScreen
@@ -583,6 +584,10 @@ private fun AppRoot(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // 仅独立「AI 提问」页：整屏浅色背景（覆盖底部导航栏/侧栏下方，避免底部露出旧粉彩条）
+        if (widthClass.isExpanded && currentTab == MainTab.AI_CHAT) {
+            WideAiChatBackdrop(Modifier.fillMaxSize())
+        }
         Row(modifier = Modifier.fillMaxSize()) {
 
             if (widthClass.usesNavRail) {
