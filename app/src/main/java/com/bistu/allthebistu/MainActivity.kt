@@ -548,9 +548,10 @@ private fun AppRoot(
     // ── 平板：底部悬浮栏换左侧竖栏（见 ui/adaptive/WindowSize.kt 的尺寸表）──
     // 卡片半径、描边、选中块颜色都还是同一份 UiMetrics，所以切换档位时导航只是「换了个位置」。
     val widthClass = currentWindowWidthClass()
-    // 窗口缩出平板宽屏（<840dp）时，自动退回课表页，确保手机端/中档不会停留在宽屏专属功能页
-    LaunchedEffect(widthClass.isExpanded, currentTab) {
-        if (!widthClass.isExpanded && (currentTab == MainTab.NOTES || currentTab == MainTab.AI_CHAT)) {
+    // 仅手机宽度（Compact）不提供 AI 提问页时回退课表；笔记页在平板上旋转到竖屏时
+    // 继续停留在笔记界面（手写详情沉浸状态不丢）
+    LaunchedEffect(widthClass.usesNavRail, currentTab) {
+        if (!widthClass.usesNavRail && currentTab == MainTab.AI_CHAT) {
             currentTab = MainTab.SCHEDULE
         }
     }
@@ -568,7 +569,7 @@ private fun AppRoot(
     // 手机档（Compact）根本不进这个分支，仍然是原来的单列铺满。
     // 宽屏下笔记与 AI 提问铺满侧栏右侧全部宽度（最大化手写面积）；其余页限宽 1200dp
     val contentMaxWidth = when {
-        widthClass.isExpanded && (currentTab == MainTab.NOTES || currentTab == MainTab.AI_CHAT) ->
+        (currentTab == MainTab.NOTES || currentTab == MainTab.AI_CHAT) ->
             androidx.compose.ui.unit.Dp.Unspecified
         widthClass.isExpanded -> WideContentMaxWidth
         else -> ContentMaxWidth
@@ -585,14 +586,14 @@ private fun AppRoot(
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 仅独立「AI 提问」页：整屏浅色背景（覆盖底部导航栏/侧栏下方，避免底部露出旧粉彩条）
-        if (widthClass.isExpanded && currentTab == MainTab.AI_CHAT) {
+        if (widthClass.usesNavRail && currentTab == MainTab.AI_CHAT) {
             WideAiChatBackdrop(Modifier.fillMaxSize())
         }
         Row(modifier = Modifier.fillMaxSize()) {
 
             if (widthClass.usesNavRail) {
                 AnimatedVisibility(
-                    visible = !(widthClass.isExpanded && currentTab == MainTab.NOTES && noteImmersive),
+                    visible = !(widthClass.usesNavRail && currentTab == MainTab.NOTES && noteImmersive),
                     enter = expandHorizontally(com.bistu.allthebistu.ui.wide.WideMotion.springFluid()) + fadeIn(),
                     exit = shrinkHorizontally(com.bistu.allthebistu.ui.wide.WideMotion.springFluid()) + fadeOut()
                 ) {
@@ -611,7 +612,7 @@ private fun AppRoot(
                     // 侧栏档没有悬浮底栏挡在下面，内容会一直铺到手势导航条下面，
                     // 卡片圆角贴着屏幕边、文字压在手势条上。这里让一块系统手势区。
                     .then(
-                        if (widthClass.usesNavRail && !(widthClass.isExpanded && currentTab == MainTab.NOTES && noteImmersive)) {
+                        if (widthClass.usesNavRail && !(currentTab == MainTab.NOTES && noteImmersive)) {
                             Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                         } else {
                             Modifier
@@ -706,19 +707,17 @@ private fun AppRoot(
 
                 MainTab.LIFE -> LifeScreen()
 
-                // 笔记 / AI 提问：仅平板宽屏（≥840dp）可见
-                MainTab.NOTES -> if (widthClass.isExpanded) {
-                    WideNotesScreen(
-                        settings = settings,
-                        onOpenAiSettings = { showApiKeySheet = true },
-                        onFingerDrawChange = { enabled ->
-                            scope.launch { settingsStore.setNoteFingerDrawEnabled(enabled) }
-                        },
-                        onImmersiveChange = { immersive -> noteImmersive = immersive }
-                    )
-                }
+                // 笔记（平板含竖屏保持可用；手机宽度也可停留，详情页沉浸时隐藏底栏）
+                MainTab.NOTES -> WideNotesScreen(
+                    settings = settings,
+                    onOpenAiSettings = { showApiKeySheet = true },
+                    onFingerDrawChange = { enabled ->
+                        scope.launch { settingsStore.setNoteFingerDrawEnabled(enabled) }
+                    },
+                    onImmersiveChange = { immersive -> noteImmersive = immersive }
+                )
 
-                MainTab.AI_CHAT -> if (widthClass.isExpanded) {
+                MainTab.AI_CHAT -> if (widthClass.usesNavRail) {
                     WideAiChatScreen(
                         settings = settings,
                         onOpenAiSettings = { showApiKeySheet = true }
@@ -830,11 +829,8 @@ private fun AppRoot(
                 )
             }
             }
-            if (widthClass.isExpanded) {
-                WideTabTransition(targetState = currentTab) { tab -> renderTab(tab) }
-            } else {
-                renderTab(currentTab)
-            }
+            // 所有宽度都使用同一层级包装，旋转/换档位时笔记详情等 rememberSaveable 状态不丢失
+            WideTabTransition(targetState = currentTab) { tab -> renderTab(tab) }
         }
 
         // 未登录 → 每次启动在底部提示一次（不记忆、不打扰已登录用户）
@@ -858,7 +854,7 @@ private fun AppRoot(
 
         // 悬浮导航栏（底部加 insets，避开手势导航条/虚拟按键）
         // 平板上不画：导航已经在左侧竖栏里了
-        if (!widthClass.usesNavRail && !hideProfileChrome) {
+        if (!widthClass.usesNavRail && !hideProfileChrome && !(currentTab == MainTab.NOTES && noteImmersive)) {
             FloatingBottomBar(
                 currentTab = currentTab,
                 onTabSelected = { currentTab = it },
