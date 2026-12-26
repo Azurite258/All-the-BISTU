@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
@@ -548,13 +549,7 @@ private fun AppRoot(
     // ── 平板：底部悬浮栏换左侧竖栏（见 ui/adaptive/WindowSize.kt 的尺寸表）──
     // 卡片半径、描边、选中块颜色都还是同一份 UiMetrics，所以切换档位时导航只是「换了个位置」。
     val widthClass = currentWindowWidthClass()
-    // 仅手机宽度（Compact）不提供 AI 提问页时回退课表；笔记页在平板上旋转到竖屏时
-    // 继续停留在笔记界面（手写详情沉浸状态不丢）
-    LaunchedEffect(widthClass.usesNavRail, currentTab) {
-        if (!widthClass.usesNavRail && currentTab == MainTab.AI_CHAT) {
-            currentTab = MainTab.SCHEDULE
-        }
-    }
+    // 旋转/换档位时不强制切换页面，保留当前 tab 与详情状态（所有界面通用）
     // 侧栏在 Row 里自己占宽，内容区就不该再为底栏让出底部空间了；
     // 未登录引导条那份 extraBottom 得留着，它仍然浮在底部。
     val contentMetricsForLayout = if (widthClass.usesNavRail) {
@@ -584,9 +579,14 @@ private fun AppRoot(
         if (currentTab != MainTab.PROFILE) profileSubpage = false
     }
 
+    // 手机宽度下进入 AI 提问页（旋转后保持）：系统返回键回课表，避免没有导航入口
+    BackHandler(enabled = !widthClass.usesNavRail && currentTab == MainTab.AI_CHAT) {
+        currentTab = MainTab.SCHEDULE
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // 仅独立「AI 提问」页：整屏浅色背景（覆盖底部导航栏/侧栏下方，避免底部露出旧粉彩条）
-        if (widthClass.usesNavRail && currentTab == MainTab.AI_CHAT) {
+        if (currentTab == MainTab.AI_CHAT) {
             WideAiChatBackdrop(Modifier.fillMaxSize())
         }
         Row(modifier = Modifier.fillMaxSize()) {
@@ -717,12 +717,10 @@ private fun AppRoot(
                     onImmersiveChange = { immersive -> noteImmersive = immersive }
                 )
 
-                MainTab.AI_CHAT -> if (widthClass.usesNavRail) {
-                    WideAiChatScreen(
-                        settings = settings,
-                        onOpenAiSettings = { showApiKeySheet = true }
-                    )
-                }
+                MainTab.AI_CHAT -> WideAiChatScreen(
+                    settings = settings,
+                    onOpenAiSettings = { showApiKeySheet = true }
+                )
 
                 // 课本：只有平板侧栏会选到这一格（手机底部栏已过滤）。
                 // 手机上的课本仍是「学习」页点进来的二级页，走下面那段覆盖层，
@@ -854,7 +852,10 @@ private fun AppRoot(
 
         // 悬浮导航栏（底部加 insets，避开手势导航条/虚拟按键）
         // 平板上不画：导航已经在左侧竖栏里了
-        if (!widthClass.usesNavRail && !hideProfileChrome && !(currentTab == MainTab.NOTES && noteImmersive)) {
+        if (!widthClass.usesNavRail && !hideProfileChrome &&
+            currentTab != MainTab.AI_CHAT &&
+            !(currentTab == MainTab.NOTES && noteImmersive)
+        ) {
             FloatingBottomBar(
                 currentTab = currentTab,
                 onTabSelected = { currentTab = it },
