@@ -121,6 +121,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -1010,6 +1012,8 @@ internal fun AiChatPanel(
                 is DragInteraction.Start -> {
                     dragActive = true
                     userScrollSession = true
+                    // 用户一上手立刻停止追底，避免快速 fling 期间被自动拉回底部
+                    followBottom = false
                 }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> dragActive = false
                 else -> Unit
@@ -1020,13 +1024,21 @@ internal fun AiChatPanel(
     LaunchedEffect(listState, nearBottomThresholdPx) {
         snapshotFlow {
             Triple(listState.isScrollInProgress, dragActive, currentIsNearBottom())
-        }.collect { (inProgress, dragging, near) ->
+        }.collectLatest { (inProgress, dragging, _) ->
             if (userScrollSession) {
                 if (inProgress || dragging) {
-                    followBottom = near
+                    followBottom = false
                 } else {
-                    followBottom = near
-                    userScrollSession = false
+                    // drag 结束到 fling 启动之间可能有一帧“看似停止”，等稳定后再判定；
+                    // 快速上滑 fling 若在等待内恢复会取消本次判定，不会被拉回底部。
+                    delay(180)
+                    val settled = !listState.isScrollInProgress && !dragActive
+                    if (settled) {
+                        followBottom = currentIsNearBottom()
+                        userScrollSession = false
+                    } else {
+                        followBottom = false
+                    }
                 }
             }
         }
