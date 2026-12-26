@@ -1311,18 +1311,44 @@ private fun NotebookDetailView(
                                         }
 
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) break
                                         event.changes.forEach { it.consume() }
 
                                         val originNow = viewportOrigin[0]
+                                        val wNow = if (penMode) {
+                                            if (isStylus && change.pressure > 0f) {
+                                                NoteGeometry.pressureAdjustedWidth(baseWidth, change.pressure)
+                                            } else baseWidth
+                                        } else 0f
+
+                                        // 处理 Android 合并的历史采样点，避免快速斜向滑动丢中间轨迹
+                                        if (penMode) {
+                                            change.historical.forEach { hc ->
+                                                val histRoot = Offset(
+                                                    originNow.x + hc.position.x,
+                                                    originNow.y + hc.position.y
+                                                )
+                                                moveCrossPage(histRoot, wNow)
+                                            }
+                                        }
+
                                         val rootPos = Offset(
                                             originNow.x + change.position.x,
                                             originNow.y + change.position.y
                                         )
+
+                                        // 抬笔（ACTION_UP）也带最终坐标：先补上最后一段再结束，避免斜向甩笔缺一截
+                                        if (!change.pressed) {
+                                            if (penMode) {
+                                                latestPointerRoot[0] = rootPos
+                                                latestPointerWidth[0] = wNow
+                                                moveCrossPage(rootPos, wNow)
+                                            } else {
+                                                eraseAtRoot(rootPos)
+                                            }
+                                            break
+                                        }
+
                                         if (penMode) {
-                                            val wNow = if (isStylus && change.pressure > 0f) {
-                                                NoteGeometry.pressureAdjustedWidth(baseWidth, change.pressure)
-                                            } else baseWidth
                                             latestPointerRoot[0] = rootPos
                                             latestPointerWidth[0] = wNow
                                             moveCrossPage(rootPos, wNow)
