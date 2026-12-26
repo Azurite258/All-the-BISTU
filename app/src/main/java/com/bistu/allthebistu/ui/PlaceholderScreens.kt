@@ -273,7 +273,6 @@ fun LifeScreen(modifier: Modifier = Modifier) {
             onLogin = { context.startActivity(Intent(context, NativeLoginActivity::class.java)) },
             onRefresh = { load() },
             onOpenDetail = { if (overview != null) showDetail = true },
-            onShowRaw = { showRaw = true },
             modifier = modifier
         )
     } else {

@@ -69,7 +69,6 @@ internal fun WideLifeScreen(
     onLogin: () -> Unit,
     onRefresh: () -> Unit,
     onOpenDetail: () -> Unit,
-    onShowRaw: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val t = rememberWideTokens()
@@ -118,18 +117,6 @@ internal fun WideLifeScreen(
                     onClick = { if (overview != null) onOpenDetail() }
                 )
                 LibraryCard(modifier = Modifier.fillMaxWidth().weight(1f))
-                if (isLoggedIn && overview != null) {
-                    Text(
-                        "查看原始数据",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = t.accentText,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onShowRaw)
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-                }
             }
 
             // ── 右列 62%：空教室 ──
@@ -204,7 +191,7 @@ private fun CampusCard(
             fontSize = 12.sp,
             color = t.textMuted
         )
-        val records = overview?.records.orEmpty().take(4)
+        val records = overview?.records.orEmpty().take(2)
         if (records.isNotEmpty()) {
             Column {
                 records.forEachIndexed { idx, record ->
