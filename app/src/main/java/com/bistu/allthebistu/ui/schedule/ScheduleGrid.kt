@@ -472,28 +472,19 @@ private fun GridHeaderRow(
             Box(
                 modifier = Modifier
                     .size(width = dayWidth, height = HeaderHeight)
-                    // 星期这一整排也往下挪 2dp，和「10 月」一起离开卡片上沿
-                    .offset(y = 2.dp),
+                    // 星期这一整排也往下挪 3dp，和「10 月」一起离开卡片上沿；
+                    // 整排一起挪，星期之间的相对位置不变
+                    .offset(y = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (isToday) {
-                    // 周日列贴着卡片右边，胶囊右上 R 直接取卡片圆角，和外层卡片 R 角拉齐；
-                    // 其余日期和另外三个角保持 9dp 不变
-                    val todayShape = if (index == DayLabels.lastIndex) {
-                        RoundedCornerShape(
-                            topStart = 9.dp,
-                            topEnd = LocalUiMetrics.current.cardRadius,
-                            bottomEnd = 9.dp,
-                            bottomStart = 9.dp
-                        )
-                    } else {
-                        RoundedCornerShape(9.dp)
-                    }
                     Column(
                         modifier = Modifier
-                            .clip(todayShape)
+                            .clip(RoundedCornerShape(9.dp))
                             .background(accent)
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                            // 左右内边距收窄到 3dp，让今日胶囊在列内居中时与卡片
+                            // 上边、右边留出相等且稍大的间距，避免贴着卡片圆角
+                            .padding(horizontal = 3.dp, vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
