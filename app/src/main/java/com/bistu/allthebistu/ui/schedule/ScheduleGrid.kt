@@ -477,9 +477,21 @@ private fun GridHeaderRow(
                 contentAlignment = Alignment.Center
             ) {
                 if (isToday) {
+                    // 周日列贴着卡片右边，胶囊右上 R 直接取卡片圆角，和外层卡片 R 角拉齐；
+                    // 其余日期和另外三个角保持 9dp 不变
+                    val todayShape = if (index == DayLabels.lastIndex) {
+                        RoundedCornerShape(
+                            topStart = 9.dp,
+                            topEnd = LocalUiMetrics.current.cardRadius,
+                            bottomEnd = 9.dp,
+                            bottomStart = 9.dp
+                        )
+                    } else {
+                        RoundedCornerShape(9.dp)
+                    }
                     Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(todayShape)
                             .background(accent)
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
