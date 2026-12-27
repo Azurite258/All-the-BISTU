@@ -57,7 +57,7 @@
 - 网络：OkHttp，自带 CookieJar 复用 SSO 与超星的会话；登录用 SM2 国密加密（腾讯 Kona）
 - HTML 解析：jsoup（超星只有网页端接口，作业/考试都在页面里）
 - 本地存储：Room（课表缓存）、DataStore/SharedPreferences（设置、会话）、`filesDir` 下的 JSON（笔记、AI 会话/附件、课程改动快照、超星同步报告、教务考试缓存、教材索引）
-- 后台：WorkManager、AlarmManager（精确提醒）；测试：JVM 单测 56 文件 / 490 例
+- 后台：WorkManager、AlarmManager（精确提醒）；测试：JVM 单测 56 文件 / 491 例
 - AI：OkHttp SSE 流式（reasoning/content）、Kotlinx Serialization、离线 KaTeX + marked（assets，MIT）
 - 平板宽屏：`ui/wide/` 专属视觉层（轻透磨砂令牌、动效、侧栏、笔记画布、AI 提问）
   
@@ -121,7 +121,7 @@ app/src/main/java/com/bistu/allthebistu/
 │   └── theme/     风格令牌、字体、壁纸
 └── MainActivity.kt
 app/src/main/assets/katex/  离线 KaTeX + marked 资源
-app/src/test/      纯 JVM 单元测试（56 文件 / 490 例）
+app/src/test/      纯 JVM 单元测试（56 文件 / 491 例）
 ```
 
 ## 已知限制
@@ -130,7 +130,7 @@ app/src/test/      纯 JVM 单元测试（56 文件 / 490 例）
 - **超星只覆盖本人视角的作业与通知**：课程页、作业页、考试页都是从 HTML 里解析的，学校改版就会失效；「通知未读」的字段语义与超星考试接口尚未用真实账号核对。
 - **教务考试已按真实账号结构适配**：当前解析 `datas.queryMyExamArrangeMent.arranged[...]`；`notArranged` 暂未展示，字段仍可能随学校改版变化。Debug 构建会把原始报文存到 `files/ExamDumps/`，方便核对字段。
 - **AI 需要自备 API Key**：密钥只存本机设置；未配置时走明确的未配置提示，不上传任何数据到本项目服务器（项目没有服务器）。
-- **平板 / 手机是两套 UI**：≥840dp 宽屏启用 `ui/wide/`，手机 <600dp 保持原布局；平板笔记与 AI 提问入口仅在宽屏侧栏提供。
+- **平板 / 手机是两套 UI**：≥840dp 宽屏启用 `ui/wide/`，平板竖屏与横屏均使用侧栏导航（含课表、学习、课本、生活、笔记、AI 提问、我的），手机 <600dp 保持原底部 4 项布局。
 - 学校接口没有公开文档，全部靠抓包与页面反推，随时可能失效。
 
 ## 测试账号
