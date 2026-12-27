@@ -366,7 +366,7 @@ private fun EmptyRoomSheet(onDismiss: () -> Unit) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "正在取教室清单",
+                            text = "正在取教室清单…",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -386,7 +386,7 @@ private fun EmptyRoomSheet(onDismiss: () -> Unit) {
 
                 busy -> {
                     Text(
-                        text = "正在查课表 ${progress.first}/${progress.second} 间",
+                        text = "正在查课表 ${progress.first}/${progress.second} 间…",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

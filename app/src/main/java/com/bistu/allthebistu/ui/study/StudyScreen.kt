@@ -391,7 +391,7 @@ private fun SemesterOverviewCard(
     }
 }
 
-/** 同步中不显示旧数字（会让人以为已经更新了，界面显示小横线占位） */
+/** 同步中不显示旧数字（会让人以为已经更新了），用占位保住卡片高度 */
 private fun statText(syncing: Boolean, value: Int?): String = when {
     syncing -> ""
     value == null -> "—"
@@ -413,7 +413,7 @@ private fun statsSubtitle(
 ): String {
     val nearest = report?.nearestDue
     return when {
-        syncing -> progress.ifBlank { "正在同步学习通" }
+        syncing -> progress.ifBlank { "正在同步学习通…" }
         // 有缓存就先报数据，别因为「没登录」把已有的数字说成没有
         report == null -> if (loggedIn) "点一下同步学习通" else "登录学习通后自动统计"
         report.fatal != null -> report.fatal

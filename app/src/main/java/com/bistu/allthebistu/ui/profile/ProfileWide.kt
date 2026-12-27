@@ -83,7 +83,6 @@ import com.bistu.allthebistu.data.prefs.AccentColor
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.CustomIconStore
-import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.AppAccent
 import com.bistu.allthebistu.ui.theme.UiStyle
@@ -665,9 +664,9 @@ internal fun ProfileWideScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(deviceInfo, fontSize = 12.5.sp, lineHeight = 18.sp)
-                    DevStatRow("缓存目录", devStats?.let { formatBytes(it.first) })
-                    DevStatRow("数据目录", devStats?.let { formatBytes(it.second) })
-                    DevStatRow("笔记本文件", devStats?.let { "${it.third} 个" })
+                    Text("缓存目录：${devStats?.let { formatBytes(it.first) } ?: "计算中…"}", fontSize = 12.5.sp)
+                    Text("数据目录：${devStats?.let { formatBytes(it.second) } ?: "计算中…"}", fontSize = 12.5.sp)
+                    Text("笔记本文件：${devStats?.third?.let { "$it 个" } ?: "计算中…"}", fontSize = 12.5.sp)
                     Text(
                         "AI 模型：${if (settings.hasAiKey) "已配置（${settings.aiModel.ifBlank { AiConfig.DEFAULT_MODEL }}）" else "未配置"}",
                         fontSize = 12.5.sp
@@ -1074,25 +1073,6 @@ private fun WideSectionSubtitle(text: String, modifier: Modifier = Modifier) {
         color = if (!t.isDark) Color(0xA63C3C43) else t.textMuted,
         modifier = modifier.padding(start = 6.dp)
     )
-}
-
-@Composable
-private fun DevStatRow(label: String, value: String?) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text("$label：", fontSize = 12.5.sp)
-        if (value != null) {
-            Text(value, fontSize = 12.5.sp)
-        } else {
-            SmallLineLoadingIndicator(
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                width = 18.dp,
-                height = 2.5.dp
-            )
-        }
-    }
 }
 
 @Composable

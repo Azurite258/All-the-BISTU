@@ -77,7 +77,6 @@ import com.bistu.allthebistu.data.ai.buildStoppedAssistantReply
 import com.bistu.allthebistu.data.notes.NoteGeometry
 import com.bistu.allthebistu.data.notes.NotePoint
 import com.bistu.allthebistu.data.prefs.AppSettings
-import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.glassEdge
 import kotlinx.coroutines.CoroutineScope
@@ -119,7 +118,7 @@ internal class NoteAiSessionController(
         private set
     var sending by mutableStateOf(false)
         private set
-    var thinkingLabel by mutableStateOf("思考中")
+    var thinkingLabel by mutableStateOf("思考中…")
         private set
 
     private var loaded = false
@@ -203,7 +202,7 @@ internal class NoteAiSessionController(
         val control = AiStreamControl()
         streamControl = control
 
-        thinkingLabel = if (isInstant) "已圈选 · 思考中" else "思考中"
+        thinkingLabel = if (isInstant) "已圈选 · 思考中…" else "思考中…"
         sending = true
         scope.launch {
             try {
@@ -276,7 +275,7 @@ internal class NoteAiSessionController(
             } finally {
                 if (streamControl === control) streamControl = null
                 sending = false
-                thinkingLabel = "思考中"
+                thinkingLabel = "思考中…"
             }
         }
     }
@@ -896,16 +895,9 @@ internal fun LassoCaptureOverlay(
                 tint = t.textPrimary,
                 modifier = Modifier.size(17.dp)
             )
-            if (processing) {
-                SmallLineLoadingIndicator(
-                    color = t.textPrimary,
-                    width = 18.dp,
-                    height = 2.5.dp
-                )
-            }
             Text(
                 text = when {
-                    processing -> "正在裁剪选区"
+                    processing -> "正在裁剪选区…"
                     mode == LassoRequestMode.INSTANT_ASK -> "画一圈松手即刻提问"
                     else -> "画一圈框选笔记内容"
                 },

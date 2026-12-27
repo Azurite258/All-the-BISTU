@@ -90,7 +90,7 @@ class CookieTestActivity : ComponentActivity() {
                             }
                         }
                     ) {
-                        Text(if (loading) "请求中" else "测试接口")
+                        Text(if (loading) "请求中…" else "测试接口")
                     }
                 }
 

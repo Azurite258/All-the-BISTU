@@ -2277,9 +2277,9 @@ private fun DeveloperModeScreen(
                 val stats = storageStats
                 Text(
                     text = buildString {
-                        appendLine("缓存目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.first) } ?: "计算中"}")
-                        appendLine("数据目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.second) } ?: "计算中"}")
-                        appendLine("笔记本文件：${stats?.third?.let { "$it 个" } ?: "计算中"}")
+                        appendLine("缓存目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.first) } ?: "计算中…"}")
+                        appendLine("数据目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.second) } ?: "计算中…"}")
+                        appendLine("笔记本文件：${stats?.third?.let { "$it 个" } ?: "计算中…"}")
                         append("AI 接口：${if (settings.hasAiKey) "已配置（${settings.aiModel}）" else "未配置"}")
                     },
                     fontSize = 12.5.sp,

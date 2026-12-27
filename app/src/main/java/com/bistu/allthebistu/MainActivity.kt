@@ -377,7 +377,7 @@ private fun AppRoot(
         val startFingerprint = chaoxingSession.sessionFingerprint()
         chaoxingSyncJob = scope.launch {
             chaoxingSyncing = true
-            chaoxingProgress = "准备中"
+            chaoxingProgress = "准备中…"
             val fresh = runCatching {
                 chaoxingApi.syncAll { text -> chaoxingProgress = text }
             }.getOrElse { e ->

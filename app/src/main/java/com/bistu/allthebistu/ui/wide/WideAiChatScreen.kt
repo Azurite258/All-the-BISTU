@@ -657,7 +657,7 @@ fun WideAiChatScreen(
             AiChatPanel(
                 messages = messages,
                 sending = sending,
-                thinkingLabel = "思考中",
+                thinkingLabel = "思考中…",
                 inputText = inputText,
                 onInputChange = { inputText = it },
                 onSend = { sendText() },
@@ -930,7 +930,7 @@ private fun AiConversationsDialog(
 internal fun AiChatPanel(
     messages: List<AiChatMessage>,
     sending: Boolean,
-    thinkingLabel: String = "思考中",
+    thinkingLabel: String = "思考中…",
     inputText: String,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -1683,7 +1683,6 @@ private fun AppleChatMessageItem(
         ) {
             if (!msg.reasoning.isNullOrBlank()) {
                 var showReasoning by remember(msg.id) { mutableStateOf(false) }
-                val reasoningPending = streaming && msg.content.isBlank()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier
@@ -1698,15 +1697,8 @@ private fun AppleChatMessageItem(
                             fontSize = 13.sp,
                             color = t.textMuted
                         )
-                        if (reasoningPending) {
-                            SmallLineLoadingIndicator(
-                                color = t.textMuted,
-                                width = 18.dp,
-                                height = 2.5.dp
-                            )
-                        }
                         Text(
-                            text = if (reasoningPending) "深度思考中" else "深度思考",
+                            text = if (streaming && msg.content.isBlank()) "深度思考中…" else "深度思考",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = t.textSecondary

@@ -61,7 +61,6 @@ import com.bistu.allthebistu.data.examPlaceText
 import com.bistu.allthebistu.data.examWhenText
 import com.bistu.allthebistu.ui.adaptive.ContentMaxWidth
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
-import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.theme.CardChevron
 import com.bistu.allthebistu.ui.theme.CardSpec
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
@@ -189,7 +188,7 @@ fun ChaoxingWorksScreen(
                 modifier = Modifier.align(Alignment.Center)
             )
             Text(
-                text = if (busy) "同步中" else "同步",
+                text = if (busy) "同步中…" else "同步",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (busy) colors.onSurfaceVariant else colors.primary,
@@ -206,32 +205,18 @@ fun ChaoxingWorksScreen(
 
         // 同步进度单独一行：只在同步时出现，不挤占列表
         if (syncing || jwxtExamsLoading) {
-            Row(
-                modifier = Modifier.padding(
-                    start = metrics.pagePadding,
-                    end = metrics.pagePadding,
-                    bottom = 6.dp
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SmallLineLoadingIndicator(
-                    color = colors.onSurfaceVariant,
-                    width = 16.dp,
-                    height = 2.5.dp
-                )
-                Text(
-                    text = if (jwxtExamsLoading && !syncing) {
-                        "正在拉考试安排"
-                    } else {
-                        syncProgress.ifBlank { "正在同步" }
-                    },
-                    fontSize = 11.sp,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = if (jwxtExamsLoading && !syncing) {
+                    "正在拉考试安排…"
+                } else {
+                    syncProgress.ifBlank { "正在同步…" }
+                },
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = metrics.pagePadding, end = metrics.pagePadding, bottom = 6.dp)
+            )
         }
 
         // ── 页签 ──
@@ -583,7 +568,7 @@ private fun NoticesList(
     if (sorted.isEmpty()) {
         HintCard(
             title = when {
-                syncing -> "正在读通知"
+                syncing -> "正在读通知…"
                 !loggedIn -> "还没登录学习通"
                 error != null -> "通知没拉下来"
                 else -> "没有通知"
@@ -750,7 +735,7 @@ private fun ExamsList(
                 title = "教务考试安排",
                 count = exams.size,
                 trailing = when {
-                    loading -> "拉取中"
+                    loading -> "拉取中…"
                     fetchedAt > 0L -> "更新于 ${shortTime(fetchedAt)}"
                     else -> null
                 }
@@ -761,7 +746,7 @@ private fun ExamsList(
             item(key = "jwxt-empty") {
                 HintCard(
                     title = when {
-                        loading -> "正在拉考试安排"
+                        loading -> "正在拉考试安排…"
                         !jwxtLoggedIn -> "还没登录教务"
                         error != null -> "考试安排没拉下来"
                         else -> "这学期没有排考试"

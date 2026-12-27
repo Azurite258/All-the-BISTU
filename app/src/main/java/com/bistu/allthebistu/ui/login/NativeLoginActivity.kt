@@ -465,11 +465,11 @@ fun NativeLoginScreen(
                         logs = emptyList()
                         scope.launch {
                             val profile = TestAccount.newProfile()
-                            addLog("正在连接服务器")
+                            addLog("正在连接服务器…")
                             delay(450)
                             addLog("TLS 握手完成，SSO 会话已建立")
                             delay(350)
-                            addLog("正在同步教务 / 一卡通 / 学业数据")
+                            addLog("正在同步教务 / 一卡通 / 学业数据…")
                             AuthHolder.setTestSession(context, profile)
                             SettingsStore(context).setNickname(profile.nickname)
                             delay(400)
@@ -489,7 +489,7 @@ fun NativeLoginScreen(
                     logs = emptyList()
                     scope.launch {
                         try {
-                            addLog("正在建立 SSO 会话")
+                            addLog("正在建立 SSO 会话…")
                             // 学号去掉首尾空白（复制粘贴常带空格）；
                             // 密码不能 trim —— 有的密码本身就以空格开头/结尾，
                             // 一 trim 就变成「密码错误」，而用户看不出问题在哪
@@ -519,7 +519,7 @@ fun NativeLoginScreen(
                                 // 校外连不上教务是常态（教务只对校园网开放），
                                 // 但 SSO 会话是有效的，存下来，连上校园网后能自动同步。
                                 if (result.jwxtReady) {
-                                    addLog("教务系统会话已建立，正在获取课表")
+                                    addLog("教务系统会话已建立，正在获取课表…")
                                     runCatching { JwxtApi(auth).fetchSchedule() }
                                         .onSuccess { schedule ->
                                             addLog("[完成] 课表获取成功！")
@@ -598,7 +598,7 @@ fun NativeLoginScreen(
                         height = 3.dp
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("登录中")
+                    Text("登录中…")
                 } else if (cooldown > 0) {
                     // 冷却期间按钮不可点，把剩余秒数直接写在按钮上
                     Text("请先核对信息（${cooldown}s）")
