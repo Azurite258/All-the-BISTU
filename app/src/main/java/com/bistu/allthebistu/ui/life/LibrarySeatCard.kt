@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.library.LibrarySeatApi
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.theme.styleCard
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -112,10 +112,10 @@ fun LibrarySeatCard(modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.weight(1f))
                 if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.5.dp,
-                        color = MaterialTheme.colorScheme.primary
+                    SmallLineLoadingIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        width = 20.dp,
+                        height = 3.dp
                     )
                 } else {
                     Text(
@@ -134,17 +134,26 @@ fun LibrarySeatCard(modifier: Modifier = Modifier) {
 
             // ── 大数字：空座 ──
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = when {
-                        snap?.error != null -> "--"
-                        snap != null -> snap.available.toString()
-                        else -> "…"
-                    },
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    lineHeight = 32.sp
-                )
+                if (snap == null) {
+                    Box(
+                        modifier = Modifier.height(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SmallLineLoadingIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            width = 36.dp,
+                            height = 4.dp
+                        )
+                    }
+                } else {
+                    Text(
+                        text = if (snap.error != null) "--" else snap.available.toString(),
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        lineHeight = 32.sp
+                    )
+                }
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "空座",

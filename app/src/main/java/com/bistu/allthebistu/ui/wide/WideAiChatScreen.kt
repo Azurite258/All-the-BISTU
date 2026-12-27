@@ -114,6 +114,7 @@ import com.bistu.allthebistu.data.ai.AiStreamControl
 import com.bistu.allthebistu.data.ai.AiThinking
 import com.bistu.allthebistu.data.ai.buildStoppedAssistantReply
 import com.bistu.allthebistu.data.prefs.AppSettings
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -1163,7 +1164,11 @@ internal fun AiChatPanel(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
-                                    WideThinkingDots(color = t.textMuted, dotSize = 5.dp)
+                                    SmallLineLoadingIndicator(
+                                        color = t.textMuted,
+                                        width = 22.dp,
+                                        height = 2.5.dp
+                                    )
                                     Text(
                                         text = thinkingLabel,
                                         fontSize = 13.sp,

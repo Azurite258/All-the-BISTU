@@ -2,6 +2,7 @@ package com.bistu.allthebistu.ui.life
 
 import com.bistu.allthebistu.ui.adaptive.AdaptiveSheet
 import com.bistu.allthebistu.ui.adaptive.SheetHandle
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -359,10 +359,10 @@ private fun EmptyRoomSheet(onDismiss: () -> Unit) {
             when {
                 loadingDirectory -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 1.5.dp,
-                            color = MaterialTheme.colorScheme.primary
+                        SmallLineLoadingIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            width = 20.dp,
+                            height = 3.dp
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(

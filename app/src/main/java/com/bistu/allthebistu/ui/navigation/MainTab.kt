@@ -32,10 +32,10 @@ enum class MainTab(
     /** 生活：校园生活服务 */
     LIFE("生活", MonoIcons.Life),
 
-    /** 笔记：仅平板宽屏（≥840dp）侧栏一级入口，手机底栏隐藏 */
+    /** 笔记：仅平板侧栏一级入口（竖屏/横屏都有），手机底栏隐藏 */
     NOTES("笔记", MonoIcons.Notes, showInBottomBar = false),
 
-    /** AI 提问：仅平板宽屏（≥840dp）侧栏一级入口，手机底栏隐藏 */
+    /** AI 提问：仅平板侧栏一级入口（竖屏/横屏都有），手机底栏隐藏 */
     AI_CHAT("AI 提问", MonoIcons.AiChat, showInBottomBar = false),
 
     /** 我的：账号、设置、关于 */

@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.prefs.AvatarStore
-import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.liquidGlassCardBrush
 import com.bistu.allthebistu.ui.theme.liquidGlassEdge
@@ -58,10 +57,13 @@ import com.bistu.allthebistu.ui.wide.rememberWideMotionEnabled
 import com.bistu.allthebistu.ui.wide.rememberWideTokens
 import com.bistu.allthebistu.ui.wide.widePressScale
 
+/** 平板侧栏入口：竖屏与横屏一致，固定显示全部 7 项（手机底栏仍只显示 showInBottomBar 的 4 项）。 */
+internal fun sideNavRailTabs(): List<MainTab> = MainTab.entries
+
 /**
  * 平板宽屏卡（≥600dp）的左侧导航竖栏，按 v3 设计稿重做：
  * 全屏高 76dp 直角栏（不再是悬浮胶囊），rail 底色 + 右边框，
- * 顶部 20dp、底部 16dp；5 个 60×62 的竖排项，选中滑块 16dp 圆角带 0.22s 过渡。
+ * 顶部 20dp、底部 16dp；7 个 60×62 的竖排项，选中滑块 16dp 圆角带 0.22s 过渡。
  *
  * 「我的」这一格画用户头像（没设头像退回人形图标），不加收起按钮。
  */
@@ -74,13 +76,8 @@ fun SideNavRail(
     val t = rememberWideTokens()
     val showThrough = wideBackdropShowsThrough(t)
     val lightGlassRail = showThrough && !t.isDark
-    val isExpanded = currentWindowWidthClass().isExpanded
-    // 「笔记」与「AI 提问」仅对平板宽屏（≥840dp Expanded）开放；Medium 过渡档维持原有 5 项
-    val tabs = if (isExpanded) {
-        MainTab.entries
-    } else {
-        MainTab.entries.filter { it != MainTab.NOTES && it != MainTab.AI_CHAT }
-    }
+    // 平板侧栏（含竖屏 Medium 档）统一显示全部 7 项：笔记与 AI 提问不再只限横屏
+    val tabs = sideNavRailTabs()
     val activeIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
     val itemHeight = 62.dp
     val gap = 6.dp

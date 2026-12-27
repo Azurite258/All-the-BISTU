@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +54,7 @@ import com.bistu.allthebistu.data.ai.AiConfig
 import com.bistu.allthebistu.data.ai.AiProviders
 import com.bistu.allthebistu.data.ai.AiResult
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import kotlinx.coroutines.launch
@@ -405,10 +405,10 @@ private fun SecondaryButton(text: String, enabled: Boolean, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (text.startsWith("正在")) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                strokeWidth = 1.6.dp,
-                color = colors.onSurfaceVariant
+            SmallLineLoadingIndicator(
+                color = colors.onSurfaceVariant,
+                width = 20.dp,
+                height = 3.dp
             )
             Spacer(Modifier.width(8.dp))
         }

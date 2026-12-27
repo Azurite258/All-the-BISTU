@@ -54,6 +54,7 @@ import com.bistu.allthebistu.data.patch.CoursePatches
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
@@ -923,7 +924,7 @@ private fun LoadingScreen(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            SmallLineLoadingIndicator(width = 36.dp, height = 4.dp)
             Spacer(Modifier.height(16.dp))
             Text("正在加载课表…", fontSize = 14.sp)
         }

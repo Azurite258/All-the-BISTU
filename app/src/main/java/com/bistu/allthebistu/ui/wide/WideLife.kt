@@ -50,6 +50,7 @@ import com.bistu.allthebistu.data.classroom.RoomDirectoryApi
 import com.bistu.allthebistu.data.db.AppDatabase
 import com.bistu.allthebistu.data.db.toTermWeek
 import com.bistu.allthebistu.data.library.LibrarySeatApi
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.schedule.DateUtils
 import kotlinx.coroutines.async
@@ -283,7 +284,13 @@ private fun LibraryCard(modifier: Modifier = Modifier) {
         }
         val snap = snapshot
         if (loading && snap == null) {
-            Text("正在查询座位…", fontSize = 13.sp, color = t.textMuted)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SmallLineLoadingIndicator(color = t.textMuted, width = 20.dp, height = 2.5.dp)
+                Text("正在查询座位…", fontSize = 13.sp, color = t.textMuted)
+            }
         } else if (snap == null) {
             Text("暂时查不到图书馆座位数据，点击右上角重试或点击卡片前往预约页", fontSize = 13.sp, color = t.textMuted)
         } else {
@@ -523,7 +530,13 @@ private fun EmptyRoomWide(
         WideHairline()
 
         when {
-            loadingDirectory -> Text("正在取教室清单…", fontSize = 12.sp, color = t.textMuted)
+            loadingDirectory -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SmallLineLoadingIndicator(color = t.textMuted, width = 20.dp, height = 2.5.dp)
+                Text("正在取教室清单…", fontSize = 12.sp, color = t.textMuted)
+            }
             rooms.isEmpty() && error != null -> ErrorBox(error!!)
             busy -> Column {
                 Text("正在查课表 ${progress.first}/${progress.second} 间…", fontSize = 12.sp, color = t.textMuted)

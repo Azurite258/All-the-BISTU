@@ -52,7 +52,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -128,6 +127,7 @@ import com.bistu.allthebistu.data.notes.Notebook
 import com.bistu.allthebistu.data.notes.NotebookSummary
 import com.bistu.allthebistu.data.notes.PageUndoRedoStack
 import com.bistu.allthebistu.data.prefs.AppSettings
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.glassEdge
 import kotlinx.coroutines.CoroutineScope
@@ -2182,10 +2182,10 @@ private fun PaperStyleDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             if (importing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
+                                SmallLineLoadingIndicator(
                                     color = t.onAccent,
-                                    strokeWidth = 2.dp
+                                    width = 22.dp,
+                                    height = 3.dp
                                 )
                             } else {
                                 Text(

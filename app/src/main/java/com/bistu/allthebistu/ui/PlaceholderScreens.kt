@@ -43,6 +43,7 @@ import com.bistu.allthebistu.R
 import com.bistu.allthebistu.data.auth.TestAccount
 import com.bistu.allthebistu.data.card.PortalCardApi
 import com.bistu.allthebistu.data.prefs.SettingsStore
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.life.EmptyRoomCard
 import com.bistu.allthebistu.ui.life.LibrarySeatCard
 import com.bistu.allthebistu.ui.login.AuthHolder
@@ -117,10 +118,10 @@ private fun LifeHeader(
         Spacer(Modifier.weight(1f))
         if (isLoggedIn) {
             if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(15.dp),
-                    strokeWidth = 1.5.dp,
-                    color = MaterialTheme.colorScheme.primary
+                SmallLineLoadingIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    width = 22.dp,
+                    height = 3.dp
                 )
             } else {
                 Text(

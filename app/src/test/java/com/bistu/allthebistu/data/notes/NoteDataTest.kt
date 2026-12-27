@@ -1,6 +1,7 @@
 package com.bistu.allthebistu.data.notes
 
 import com.bistu.allthebistu.ui.navigation.MainTab
+import com.bistu.allthebistu.ui.navigation.sideNavRailTabs
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.wide.wideTokens
 import kotlinx.coroutines.runBlocking
@@ -37,6 +38,15 @@ class NoteDataTest {
             ),
             MainTab.entries
         )
+    }
+
+    @Test
+    fun sideNavRail_showsAllSevenTabsIncludingNotesAndAiChat() {
+        val tabs = sideNavRailTabs()
+        assertEquals(7, tabs.size)
+        assertEquals(MainTab.entries, tabs)
+        assertTrue(MainTab.NOTES in tabs)
+        assertTrue(MainTab.AI_CHAT in tabs)
     }
 
     @Test

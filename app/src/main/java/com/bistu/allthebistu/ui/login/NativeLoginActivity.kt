@@ -29,6 +29,7 @@ import com.bistu.allthebistu.data.auth.JwxtApi
 import com.bistu.allthebistu.data.auth.LoginResult
 import com.bistu.allthebistu.data.auth.SessionStore
 import com.bistu.allthebistu.data.auth.TestAccount
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.data.prefs.AppSettings
 import com.bistu.allthebistu.data.prefs.SettingsStore
@@ -591,10 +592,10 @@ fun NativeLoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                    SmallLineLoadingIndicator(
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        width = 20.dp,
+                        height = 3.dp
                     )
                     Spacer(Modifier.width(8.dp))
                     Text("登录中…")

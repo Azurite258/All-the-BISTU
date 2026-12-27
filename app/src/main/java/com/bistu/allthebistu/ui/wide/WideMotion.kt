@@ -27,12 +27,10 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -208,69 +206,6 @@ fun WideEntrance(
         }
     ) {
         content()
-    }
-}
-
-/**
- * AI「思考中…」液态三点呼吸脉冲动效。
- */
-@Composable
-fun WideThinkingDots(
-    color: Color,
-    modifier: Modifier = Modifier,
-    dotSize: Dp = 6.dp
-) {
-    val motionEnabled = rememberWideMotionEnabled()
-    if (!motionEnabled) {
-        Row(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(3) {
-                Box(
-                    modifier = Modifier
-                        .size(dotSize)
-                        .clip(CircleShape)
-                        .background(color.copy(alpha = 0.7f))
-                )
-            }
-        }
-        return
-    }
-
-    val infinite = rememberInfiniteTransition(label = "thinkingDots")
-    val phase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "thinkingPhase"
-    )
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        for (i in 0..2) {
-            val dist = kotlin.math.abs(phase - (i + 0.5f)).coerceAtMost(1.5f)
-            val norm = (1f - dist / 1.5f).coerceIn(0f, 1f)
-            val scale = 0.72f + 0.38f * norm
-            val dotAlpha = 0.32f + 0.68f * norm
-            Box(
-                modifier = Modifier
-                    .size(dotSize)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = dotAlpha
-                    }
-                    .clip(CircleShape)
-                    .background(color)
-            )
-        }
     }
 }
 

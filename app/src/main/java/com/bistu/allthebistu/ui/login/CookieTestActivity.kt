@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.webkit.WebViewAssetLoader
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,7 +97,7 @@ class CookieTestActivity : ComponentActivity() {
                 Spacer(Modifier.height(16.dp))
 
                 if (loading) {
-                    CircularProgressIndicator()
+                    SmallLineLoadingIndicator(width = 28.dp, height = 3.5.dp)
                 }
 
                 result?.let {
