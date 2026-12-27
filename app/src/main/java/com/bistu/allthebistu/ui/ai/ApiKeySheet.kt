@@ -215,7 +215,7 @@ fun ApiKeySheet(
             // 单独做一个按钮：用户最怕的是「填完了不知道对不对」，
             // 直接点保存去生成计划，失败时分不清是 Key 错还是解析错
             SecondaryButton(
-                text = if (testing) "正在测试…" else "测试连接",
+                text = if (testing) "正在测试" else "测试连接",
                 enabled = !testing,
                 onClick = {
                     testing = true

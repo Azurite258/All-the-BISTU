@@ -926,7 +926,7 @@ private fun LoadingScreen(modifier: Modifier = Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             SmallLineLoadingIndicator(width = 36.dp, height = 4.dp)
             Spacer(Modifier.height(16.dp))
-            Text("正在加载课表…", fontSize = 14.sp)
+            Text("正在加载课表", fontSize = 14.sp)
         }
     }
 }

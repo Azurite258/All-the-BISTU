@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.chaoxing.SyncReport
 import com.bistu.allthebistu.data.chaoxing.WorkStatus
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.theme.CardChevron
 import com.bistu.allthebistu.ui.theme.CardSpec
 import com.bistu.allthebistu.ui.theme.cardPadding
@@ -112,14 +114,33 @@ fun ChaoxingEntryCard(
             )
             Spacer(Modifier.weight(1f))
             if (statusMeta != null) {
-                Text(
-                    text = statusMeta.text,
-                    fontSize = 11.sp,
-                    fontWeight = if (statusMeta.isError) FontWeight.Medium else FontWeight.Normal,
-                    color = if (statusMeta.isError) colors.error else colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (syncing) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        SmallLineLoadingIndicator(
+                            color = colors.onSurfaceVariant,
+                            width = 14.dp,
+                            height = 2.dp
+                        )
+                        Text(
+                            text = statusMeta.text,
+                            fontSize = 11.sp,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Text(
+                        text = statusMeta.text,
+                        fontSize = 11.sp,
+                        fontWeight = if (statusMeta.isError) FontWeight.Medium else FontWeight.Normal,
+                        color = if (statusMeta.isError) colors.error else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         val sub = subtitle(syncing, progress, report)
@@ -192,7 +213,7 @@ fun ChaoxingEntryCard(
 private data class ChaoxingStatusBadge(val text: String, val isError: Boolean)
 
 private fun chaoxingHeaderStatus(syncing: Boolean, report: SyncReport?): ChaoxingStatusBadge? = when {
-    syncing -> ChaoxingStatusBadge("同步中…", isError = false)
+    syncing -> ChaoxingStatusBadge("同步中", isError = false)
     report == null -> null
     report.fatal != null -> ChaoxingStatusBadge("同步失败", isError = true)
     else -> {
@@ -212,7 +233,7 @@ private fun subtitle(
     progress: String,
     report: SyncReport?,
 ): String? = when {
-    syncing -> progress.ifBlank { "正在同步作业与通知…" }
+    syncing -> progress.ifBlank { "正在同步作业与通知" }
     report == null -> "已登录 · 点一下同步作业（长按换号）"
     report.fatal != null -> "同步没成功：${report.fatal}（点一下重新登录）"
     report.noticeError != null -> "通知同步部分失败：${report.noticeError}"

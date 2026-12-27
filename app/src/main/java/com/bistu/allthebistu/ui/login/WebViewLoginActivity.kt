@@ -167,7 +167,7 @@ class WebViewLoginActivity : ComponentActivity() {
 
         setContent {
             Study1Theme {
-                var statusText by remember { mutableStateOf("正在加载登录页…") }
+                var statusText by remember { mutableStateOf("正在加载登录页") }
                 var cookieResult by remember { mutableStateOf<String?>(null) }
                 var webViewRef by remember { mutableStateOf<WebView?>(null) }
 

@@ -101,6 +101,7 @@ import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.adaptive.SheetHandle
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.DiscreteSlider
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.schedule.CourseColors
 import com.bistu.allthebistu.ui.schedule.CourseTypography
 import com.bistu.allthebistu.ui.theme.AppAccent
@@ -1855,6 +1856,7 @@ internal fun SettingRowTitle(text: String) {
 internal fun ActionRow(
     title: String,
     trailing: String? = null,
+    trailingLoading: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
@@ -1873,14 +1875,22 @@ internal fun ActionRow(
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             modifier = Modifier.weight(1f)
         )
-        trailing?.let {
-            Text(
-                text = it,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = if (enabled) 1f else 0.55f
-                )
+        if (trailingLoading) {
+            SmallLineLoadingIndicator(
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                width = 18.dp,
+                height = 2.5.dp
             )
+        } else {
+            trailing?.let {
+                Text(
+                    text = it,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        alpha = if (enabled) 1f else 0.55f
+                    )
+                )
+            }
         }
         if (enabled) {
             Text(
@@ -2267,9 +2277,9 @@ private fun DeveloperModeScreen(
                 val stats = storageStats
                 Text(
                     text = buildString {
-                        appendLine("缓存目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.first) } ?: "计算中…"}")
-                        appendLine("数据目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.second) } ?: "计算中…"}")
-                        appendLine("笔记本文件：${stats?.third?.let { "$it 个" } ?: "计算中…"}")
+                        appendLine("缓存目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.first) } ?: "计算中"}")
+                        appendLine("数据目录：${stats?.let { DeveloperInfoFormatter.formatBytes(it.second) } ?: "计算中"}")
+                        appendLine("笔记本文件：${stats?.third?.let { "$it 个" } ?: "计算中"}")
                         append("AI 接口：${if (settings.hasAiKey) "已配置（${settings.aiModel}）" else "未配置"}")
                     },
                     fontSize = 12.5.sp,
@@ -2287,7 +2297,8 @@ private fun DeveloperModeScreen(
                 )
                 ActionRow(
                     title = "清理应用缓存",
-                    trailing = storageStats?.let { DeveloperInfoFormatter.formatBytes(it.first) } ?: "…",
+                    trailing = storageStats?.let { DeveloperInfoFormatter.formatBytes(it.first) },
+                    trailingLoading = storageStats == null,
                     onClick = {
                         scope.launch {
                             val freed = withContext(Dispatchers.IO) { clearAppCacheDir(context) }

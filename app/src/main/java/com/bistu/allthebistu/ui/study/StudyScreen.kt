@@ -29,6 +29,7 @@ import com.bistu.allthebistu.data.chaoxing.SyncReport
 import com.bistu.allthebistu.data.event.EventTag
 import com.bistu.allthebistu.data.event.UserEvent
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
+import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
 import com.bistu.allthebistu.ui.event.EventTags
 import com.bistu.allthebistu.ui.schedule.CourseColors
 import com.bistu.allthebistu.ui.schedule.DateUtils
@@ -367,6 +368,7 @@ private fun SemesterOverviewCard(
                 value = statText(syncing, pending),
                 unit = if (pending == null || syncing) "" else "条",
                 label = "作业未写",
+                loading = syncing,
                 modifier = Modifier.weight(1f)
             )
             StatBlock(
@@ -389,9 +391,9 @@ private fun SemesterOverviewCard(
     }
 }
 
-/** 同步中不显示旧数字（会让人以为已经更新了），用省略号顶住位置别让卡片跳动 */
+/** 同步中不显示旧数字（会让人以为已经更新了，界面显示小横线占位） */
 private fun statText(syncing: Boolean, value: Int?): String = when {
-    syncing -> "…"
+    syncing -> ""
     value == null -> "—"
     else -> value.toString()
 }
@@ -411,7 +413,7 @@ private fun statsSubtitle(
 ): String {
     val nearest = report?.nearestDue
     return when {
-        syncing -> progress.ifBlank { "正在同步学习通…" }
+        syncing -> progress.ifBlank { "正在同步学习通" }
         // 有缓存就先报数据，别因为「没登录」把已有的数字说成没有
         report == null -> if (loggedIn) "点一下同步学习通" else "登录学习通后自动统计"
         report.fatal != null -> report.fatal
@@ -427,16 +429,30 @@ private fun StatBlock(
     value: String,
     unit: String,
     label: String,
+    loading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = value,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            if (loading) {
+                Box(
+                    modifier = Modifier.height(29.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    SmallLineLoadingIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        width = 32.dp,
+                        height = 4.dp
+                    )
+                }
+            } else {
+                Text(
+                    text = value,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             Text(
                 text = " $unit",
                 fontSize = 11.sp,

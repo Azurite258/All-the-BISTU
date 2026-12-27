@@ -173,7 +173,19 @@ private fun CampusCard(
             Spacer(Modifier.width(8.dp))
             Text("当月流水", fontSize = 12.5.sp, color = t.textMuted)
             Spacer(Modifier.weight(1f))
-            if (loading) Text("加载中…", fontSize = 12.sp, color = t.textMuted)
+            if (loading) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SmallLineLoadingIndicator(
+                        color = t.textMuted,
+                        width = 18.dp,
+                        height = 2.5.dp
+                    )
+                    Text("加载中", fontSize = 12.sp, color = t.textMuted)
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             LabeledBox(
@@ -275,12 +287,26 @@ private fun LibraryCard(modifier: Modifier = Modifier) {
         ) {
             Text("图书馆空座", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = t.textPrimary)
             Spacer(Modifier.weight(1f))
-            WideChip(
-                text = if (loading) "查询中…" else "刷新",
-                enabled = !loading,
-                height = 28.dp,
-                onClick = { refreshTick++ }
-            )
+            if (loading) {
+                Row(
+                    modifier = Modifier.height(28.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SmallLineLoadingIndicator(
+                        color = t.textMuted,
+                        width = 18.dp,
+                        height = 2.5.dp
+                    )
+                    Text("查询中", fontSize = 12.sp, color = t.textMuted)
+                }
+            } else {
+                WideChip(
+                    text = "刷新",
+                    height = 28.dp,
+                    onClick = { refreshTick++ }
+                )
+            }
         }
         val snap = snapshot
         if (loading && snap == null) {
@@ -289,7 +315,7 @@ private fun LibraryCard(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SmallLineLoadingIndicator(color = t.textMuted, width = 20.dp, height = 2.5.dp)
-                Text("正在查询座位…", fontSize = 13.sp, color = t.textMuted)
+                Text("正在查询座位", fontSize = 13.sp, color = t.textMuted)
             }
         } else if (snap == null) {
             Text("暂时查不到图书馆座位数据，点击右上角重试或点击卡片前往预约页", fontSize = 13.sp, color = t.textMuted)
@@ -535,11 +561,11 @@ private fun EmptyRoomWide(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SmallLineLoadingIndicator(color = t.textMuted, width = 20.dp, height = 2.5.dp)
-                Text("正在取教室清单…", fontSize = 12.sp, color = t.textMuted)
+                Text("正在取教室清单", fontSize = 12.sp, color = t.textMuted)
             }
             rooms.isEmpty() && error != null -> ErrorBox(error!!)
             busy -> Column {
-                Text("正在查课表 ${progress.first}/${progress.second} 间…", fontSize = 12.sp, color = t.textMuted)
+                Text("正在查课表 ${progress.first}/${progress.second} 间", fontSize = 12.sp, color = t.textMuted)
                 Spacer(Modifier.height(8.dp))
                 WideProgress(fraction = if (progress.second > 0) progress.first.toFloat() / progress.second else 0f)
             }

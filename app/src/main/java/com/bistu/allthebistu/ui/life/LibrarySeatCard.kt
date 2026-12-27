@@ -202,7 +202,7 @@ fun LibrarySeatCard(modifier: Modifier = Modifier) {
                     text = when {
                         snap?.error != null -> snap.error
                         snap != null -> "共 ${snap.total} 个座位 · ${clock(snap.atMillis)} 更新"
-                        else -> "正在查座位余量…"
+                        else -> "正在查座位余量"
                     },
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
