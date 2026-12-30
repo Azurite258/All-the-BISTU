@@ -26,8 +26,8 @@ android {
         applicationId = "com.bistu.allthebistu"
         minSdk = 33
         targetSdk = 37
-        versionCode = 77
-        versionName = "stable-0.27-hotfix-1227"
+        versionCode = 78
+        versionName = "liquid glass tech explore"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
