@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalDensity provides appDensity) {
                     // 平板/桌面档深色走 WideBackdrop 纯底；平板浅色与手机 Compact 共用 StyleGlow 渐变
                     val wideBackdrop =
-                        !isGlasmio && outerWidthClass.usesNavRail && darkTheme && !AppWallpaper.enabled
+                        outerWidthClass.usesNavRail && darkTheme && !AppWallpaper.enabled
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         // 设了壁纸就把底色让出来，交给下面的 WallpaperBackdrop；
@@ -593,7 +593,7 @@ private fun AppRoot(
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 仅独立「AI 提问」页：整屏浅色背景（覆盖底部导航栏/侧栏下方，避免底部露出旧粉彩条）
-        if (currentTab == MainTab.AI_CHAT && LocalUiStyle.current != UiStyle.GLASMIO) {
+        if (currentTab == MainTab.AI_CHAT) {
             WideAiChatBackdrop(Modifier.fillMaxSize())
         }
         Row(modifier = Modifier.fillMaxSize()) {

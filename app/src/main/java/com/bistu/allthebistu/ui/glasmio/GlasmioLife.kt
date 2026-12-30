@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.R
 import com.bistu.allthebistu.data.card.PortalCardApi
 import com.bistu.allthebistu.data.library.LibrarySeatApi
-import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.life.EmptyRoomCard
 import com.bistu.allthebistu.ui.life.LibrarySeatCard
 import com.bistu.allthebistu.ui.login.AuthHolder
@@ -77,7 +76,7 @@ private val BadgeRed = Color(0xFF8E1B1B)
 
 /**
  * 生活页的 Glasmio 版本。数据与回调全部由 [com.bistu.allthebistu.ui.LifeScreen] 传入，
- * 这里只负责 Liquid Glass 布局；手机单列、平板双列。
+ * 这里只负责 Liquid Glass 布局（手机单列）。
  */
 @Composable
 fun GlasmioLifeScreen(
@@ -96,7 +95,6 @@ fun GlasmioLifeScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val wide = currentWindowWidthClass().isExpanded
     val colors = GlasmioTheme.colors
     val bottom = rememberContentBottomInset(extra = 24.dp)
     val horizontal = 16.dp
@@ -145,44 +143,16 @@ fun GlasmioLifeScreen(
             }
         }
 
-        if (wide) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.weight(0.42f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    CampusSectionGlass(
-                        isLoggedIn = isLoggedIn,
-                        overview = overview,
-                        loading = loading,
-                        onLogin = onLogin,
-                        onOpenDetail = onOpenDetail
-                    )
-                    LibrarySeatCard()
-                    rawEntry()
-                }
-                Column(
-                    modifier = Modifier.weight(0.58f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    EmptyRoomCard()
-                }
-            }
-        } else {
-            CampusSectionGlass(
-                isLoggedIn = isLoggedIn,
-                overview = overview,
-                loading = loading,
-                onLogin = onLogin,
-                onOpenDetail = onOpenDetail
-            )
-            LibrarySeatCard()
-            EmptyRoomCard()
-            rawEntry()
-        }
+        CampusSectionGlass(
+            isLoggedIn = isLoggedIn,
+            overview = overview,
+            loading = loading,
+            onLogin = onLogin,
+            onOpenDetail = onOpenDetail
+        )
+        LibrarySeatCard()
+        EmptyRoomCard()
+        rawEntry()
     }
 
     GlasmioAlertDialog(

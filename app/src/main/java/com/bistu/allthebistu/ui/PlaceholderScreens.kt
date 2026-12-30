@@ -220,7 +220,7 @@ fun LifeScreen(modifier: Modifier = Modifier) {
 
     val settingsStore = remember { SettingsStore(context) }
     val wide = currentWindowWidthClass().isExpanded
-    val isGlasmio = LocalUiStyle.current == UiStyle.GLASMIO
+    val isGlasmio = LocalUiStyle.current == UiStyle.GLASMIO && !currentWindowWidthClass().usesNavRail
 
     fun load() {
         // 测试账号：本地随机数据，余额是 ∞，不发请求

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -74,7 +73,6 @@ import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.glassHairlineColor
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import com.bistu.allthebistu.ui.theme.styleCard
-import io.github.neoruaa.glasmio.ui.GlasmioCard
 import kotlinx.coroutines.delay
 
 private val DayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -173,7 +171,7 @@ fun CourseDetailSheet(
         onDismiss()
     }
 
-    val isGlasmio = LocalUiStyle.current == UiStyle.GLASMIO
+    val isGlasmio = LocalUiStyle.current == UiStyle.GLASMIO && !inline
     val content: @Composable () -> Unit = glasmio@{
         if (isGlasmio) {
             val body: @Composable () -> Unit = {
@@ -202,21 +200,8 @@ fun CourseDetailSheet(
                     }
                 )
             }
-            if (inline) {
-                GlasmioCard(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp)
-                    ) {
-                        body()
-                    }
-                }
-            } else {
-                GlasmioSheet(title = "课程详情", onDismiss = { closeWithFlush() }) {
-                    body()
-                }
+            GlasmioSheet(title = "课程详情", onDismiss = { closeWithFlush() }) {
+                body()
             }
             return@glasmio
         }

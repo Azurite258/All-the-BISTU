@@ -107,7 +107,7 @@ fun ScheduleScreen(
     /** 右栏概览卡里「全部作业 / 全部考试」的跳转（0 = 作业，1 = 考试） */
     onOpenWorks: (Int) -> Unit = {},
 ) {
-    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO && !currentWindowWidthClass().usesNavRail) {
         com.bistu.allthebistu.ui.glasmio.GlasmioScheduleScreen(
             uiState = uiState,
             settings = settings,
@@ -117,10 +117,7 @@ fun ScheduleScreen(
             onReminderSettings = onReminderSettings,
             onOpenLogin = onOpenLogin,
             modifier = modifier,
-            actions = actions,
-            report = report,
-            exams = exams,
-            onOpenWorks = onOpenWorks
+            actions = actions
         )
         return
     }
