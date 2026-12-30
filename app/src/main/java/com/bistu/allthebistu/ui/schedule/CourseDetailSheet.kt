@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -62,12 +63,18 @@ import com.bistu.allthebistu.data.patch.PatchScope
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
 import com.bistu.allthebistu.ui.components.WheelPicker
+import com.bistu.allthebistu.ui.glasmio.GlasmioChoiceDialog
+import com.bistu.allthebistu.ui.glasmio.GlasmioCourseCloneSheet
+import com.bistu.allthebistu.ui.glasmio.GlasmioCourseDetailBody
+import com.bistu.allthebistu.ui.glasmio.GlasmioCourseEditSheet
+import com.bistu.allthebistu.ui.glasmio.GlasmioSheet
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
 import com.bistu.allthebistu.ui.theme.LocalUiStyle
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.glassHairlineColor
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import com.bistu.allthebistu.ui.theme.styleCard
+import io.github.neoruaa.glasmio.ui.GlasmioCard
 import kotlinx.coroutines.delay
 
 private val DayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -166,7 +173,53 @@ fun CourseDetailSheet(
         onDismiss()
     }
 
-    val content: @Composable () -> Unit = {
+    val isGlasmio = LocalUiStyle.current == UiStyle.GLASMIO
+    val content: @Composable () -> Unit = glasmio@{
+        if (isGlasmio) {
+            val body: @Composable () -> Unit = {
+                GlasmioCourseDetailBody(
+                    course = course,
+                    currentWeek = currentWeek,
+                    accent = accent,
+                    hasPatch = patch != null,
+                    noteText = noteText,
+                    onNoteChange = { noteText = it },
+                    noteScope = noteScope,
+                    onNoteScopeChange = { noteScope = it },
+                    onReset = {
+                        onReset()
+                        onDismiss()
+                    },
+                    onEdit = { editOpen = true },
+                    onClone = { cloneOpen = true },
+                    onDelete = {
+                        if (course.weeks.size > 1) {
+                            deleteOpen = true
+                        } else {
+                            if (course.isClone) onRemoveClone() else onHide(PatchScope.ALL, currentWeek)
+                            onDismiss()
+                        }
+                    }
+                )
+            }
+            if (inline) {
+                GlasmioCard(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp)
+                    ) {
+                        body()
+                    }
+                }
+            } else {
+                GlasmioSheet(title = "课程详情", onDismiss = { closeWithFlush() }) {
+                    body()
+                }
+            }
+            return@glasmio
+        }
         if (inline) {
             com.bistu.allthebistu.ui.wide.WideInlineCourseDetail(
                 course = course,
@@ -339,7 +392,9 @@ fun CourseDetailSheet(
         }
     }
 
-    if (inline) {
+    if (isGlasmio) {
+        content()
+    } else if (inline) {
         // 宽屏右栏的原地详情：同一份内容直接铺进卡片，不盖遮罩、不挡课表。
         // 自己带滚动，否则内容一多就会被裁掉。
         Box(
@@ -623,6 +678,10 @@ private fun CourseEditSheet(
     onDismiss: () -> Unit,
     onSave: (day: Int, begin: Int, end: Int, room: String, teacher: String) -> Unit
 ) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        GlasmioCourseEditSheet(course = course, onDismiss = onDismiss, onSave = onSave)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val metrics = LocalUiMetrics.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -735,6 +794,10 @@ private fun CourseCloneSheet(
     onDismiss: () -> Unit,
     onConfirm: (day: Int, begin: Int) -> Unit
 ) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        GlasmioCourseCloneSheet(course = course, onDismiss = onDismiss, onConfirm = onConfirm)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val metrics = LocalUiMetrics.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -897,6 +960,10 @@ private fun ChoiceDialog(
     options: List<Pair<String, () -> Unit>>,
     onDismiss: () -> Unit
 ) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        GlasmioChoiceDialog(title = title, message = message, options = options, onDismiss = onDismiss)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val metrics = LocalUiMetrics.current
     Dialog(onDismissRequest = onDismiss) {

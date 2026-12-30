@@ -44,12 +44,16 @@ import com.bistu.allthebistu.data.auth.TestAccount
 import com.bistu.allthebistu.data.card.PortalCardApi
 import com.bistu.allthebistu.data.prefs.SettingsStore
 import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
+import com.bistu.allthebistu.ui.glasmio.GlasmioCardDetailScreen
+import com.bistu.allthebistu.ui.glasmio.GlasmioLifeScreen
 import com.bistu.allthebistu.ui.life.EmptyRoomCard
 import com.bistu.allthebistu.ui.life.LibrarySeatCard
 import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.login.NativeLoginActivity
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
+import com.bistu.allthebistu.ui.theme.LocalUiStyle
+import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.rememberContentBottomInset
@@ -216,6 +220,7 @@ fun LifeScreen(modifier: Modifier = Modifier) {
 
     val settingsStore = remember { SettingsStore(context) }
     val wide = currentWindowWidthClass().isExpanded
+    val isGlasmio = LocalUiStyle.current == UiStyle.GLASMIO
 
     fun load() {
         // 测试账号：本地随机数据，余额是 ∞，不发请求
@@ -258,9 +263,38 @@ fun LifeScreen(modifier: Modifier = Modifier) {
 
     // 明细页：整页覆盖
     if (showDetail && overview != null) {
-        CardDetailScreen(
-            overview = overview!!,
-            onBack = { showDetail = false },
+        if (isGlasmio) {
+            GlasmioCardDetailScreen(
+                overview = overview!!,
+                onBack = { showDetail = false },
+                modifier = modifier
+            )
+        } else {
+            CardDetailScreen(
+                overview = overview!!,
+                onBack = { showDetail = false },
+                modifier = modifier
+            )
+        }
+        return
+    }
+
+    if (isGlasmio) {
+        GlasmioLifeScreen(
+            isLoggedIn = AuthHolder.isLoggedIn,
+            overview = overview,
+            loading = loading,
+            onLogin = { context.startActivity(Intent(context, NativeLoginActivity::class.java)) },
+            onRefresh = { load() },
+            onOpenDetail = { if (overview != null) showDetail = true },
+            showRaw = showRaw,
+            onShowRaw = { showRaw = true },
+            onDismissRaw = { showRaw = false },
+            showElectricNotice = showElectricNotice,
+            onDismissElectricNotice = { showElectricNotice = false },
+            onGoWeChat = {
+                if (!WeChatEntry.openWeChat(context)) WeChatEntry.openWeCom(context)
+            },
             modifier = modifier
         )
         return

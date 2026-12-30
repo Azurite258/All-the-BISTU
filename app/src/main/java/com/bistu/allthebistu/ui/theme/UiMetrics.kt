@@ -17,6 +17,8 @@ object CardStyle {
     const val SHADOW = 0
     const val BORDER_ON_SURFACE2 = 3
     const val GLASS = 4
+    /** 平铺白卡：无阴影、无描边、无内高光（Glasmio 示例风格） */
+    const val PLAIN = 5
 }
 
 /**
@@ -193,6 +195,28 @@ internal fun metricsOf(style: Int): UiMetrics = when (style) {
         dockPill = DockPill.GLASS_WHITE,
         dockGlass = true,
         glowBackdrop = true
+    )
+
+    UiStyle.GLASMIO -> UiMetrics(
+        cardRadius = 26.dp,
+        innerRadius = 18.dp,
+        courseRadius = 14.dp,
+        pagePadding = 18.dp,
+        cardPadding = 18.dp,
+        cardGap = 14.dp,
+        titleSize = 32.sp,
+        rowHeight = 44.dp,
+        dockRadius = 32.dp,
+        dockHeight = 64.dp,
+        dockMarginH = 14.dp,
+        dockMarginBottom = 14.dp,
+        iconButtonSize = 44.dp,
+        weekNavSize = 32.dp,
+        cardElevation = 0.dp,
+        cardStyle = CardStyle.PLAIN,
+        dockPill = DockPill.GLASS_WHITE,
+        dockGlass = true,
+        glowBackdrop = false
     )
 
     else -> UiMetrics(

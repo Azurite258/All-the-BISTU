@@ -85,6 +85,7 @@ import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.data.prefs.CustomIconStore
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.AppAccent
+import com.bistu.allthebistu.ui.theme.LocalUiStyle
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.wide.HyperHeroBanner
 import com.bistu.allthebistu.ui.wide.HyperIconBadge
@@ -259,7 +260,7 @@ internal fun ProfileWideScreen(
                     HyperNavRow(
                         item = ProfileSection.APPEARANCE,
                         selected = section == ProfileSection.APPEARANCE,
-                        trailingText = UiStyle.displayLabel(UiStyle.IOS, isTablet = true),
+                        trailingText = UiStyle.displayLabel(LocalUiStyle.current, isTablet = true),
                         onClick = { section = ProfileSection.APPEARANCE }
                     )
                 }
@@ -800,7 +801,7 @@ private fun OverviewDetailContent(
         )
         HyperKeyValueRow(
             title = "界面风格",
-            value = UiStyle.displayLabel(UiStyle.IOS, isTablet = true),
+            value = UiStyle.displayLabel(LocalUiStyle.current, isTablet = true),
             onClick = onJumpAppearance
         )
         HyperKeyValueRow(

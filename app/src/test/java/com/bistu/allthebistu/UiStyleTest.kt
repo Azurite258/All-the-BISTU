@@ -61,12 +61,16 @@ class UiStyleTest {
     @Test
     fun `按钮上的文字压主色不低于 4_5`() {
         UiStyle.all.forEach { style ->
-            // 原版和 iOS 是例外，两者用的都是方向稿原值：
-            //   原版 #5B8DEF 压白 3.23:1、iOS #0A84FF 压白 3.65:1。
-            // 后者正是苹果自己在用的组合（系统蓝实底 + 白字），
+            // 原版、iOS 与 Glasmio 是例外：
+            //   原版 #5B8DEF 压白 3.23:1、iOS #0A84FF 压白 3.65:1、Glasmio #0088FF 压白 3.52:1。
+            // 后者正是苹果 / Glasmio 自己在用的组合（系统蓝实底 + 白字），
             // 用户又要求与示例图分毫不差，所以保留原值，按粗体文本的 3.0 守底线。
-            // 其余四套仍要求 4.5:1。
-            val min = if (style == UiStyle.ORIGINAL || style == UiStyle.IOS) 3.0f else 4.5f
+            // 其余风格仍要求 4.5:1。
+            val min = if (style == UiStyle.ORIGINAL || style == UiStyle.IOS || style == UiStyle.GLASMIO) {
+                3.0f
+            } else {
+                4.5f
+            }
             darkModes.forEach { dark ->
                 val cs = UiStyle.colorScheme(style, dark)
                 val ratio = CourseColors.contrastRatio(cs.onPrimary, cs.primary)
@@ -130,7 +134,9 @@ class UiStyleTest {
         val fromDoc = mapOf(
             UiStyle.MINIMAL to Triple(0.52f, 0.91f, 0.30f),
             UiStyle.ORIGINAL to Triple(0.11f, 0.34f, 0.97f),
-            UiStyle.IOS to Triple(0.74f, 0.84f, 0.26f)
+            UiStyle.IOS to Triple(0.74f, 0.84f, 0.26f),
+            // Glasmio 不在方向稿里，取「比 iOS 再亮/再深一档」的浅底深字参数，保证四套各不相同
+            UiStyle.GLASMIO to Triple(0.78f, 0.86f, 0.24f)
         )
         // 原版的方向稿值对应深色模式。
         val docIsDark = setOf(UiStyle.ORIGINAL)
@@ -215,14 +221,14 @@ class UiStyleTest {
         // 这里断言 DEFAULT 而不是写死某个常量 —— 以后再换默认风格不必回来改测试。
         assertEquals("iOS 液态玻璃", UiStyle.label(UiStyle.IOS))
         assertEquals(UiStyle.DEFAULT, UiStyle.sanitize(-1))
-        assertEquals(UiStyle.DEFAULT, UiStyle.sanitize(6))
+        assertEquals(UiStyle.DEFAULT, UiStyle.sanitize(7))
         assertEquals(UiStyle.DEFAULT, UiStyle.sanitize(999))
         UiStyle.all.forEach { assertEquals(it, UiStyle.sanitize(it)) }
     }
 
     @Test
     fun `旧风格升级后只会落在保留风格`() {
-        assertEquals(listOf(0, 3, 5), UiStyle.all)
+        assertEquals(listOf(0, 3, 5, 6), UiStyle.all)
         assertEquals(UiStyle.ORIGINAL, UiStyle.sanitize(1))
         assertEquals(UiStyle.MINIMAL, UiStyle.sanitize(2))
         assertEquals(UiStyle.MINIMAL, UiStyle.sanitize(4))

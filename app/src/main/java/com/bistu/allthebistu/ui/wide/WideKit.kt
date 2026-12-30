@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.ui.icons.MonoIcons
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
+import com.bistu.allthebistu.ui.theme.LocalUiStyle
 import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.LocalAccentColors
 import com.bistu.allthebistu.ui.theme.glassEdge
@@ -252,7 +253,8 @@ fun WideBackdrop(modifier: Modifier = Modifier) {
  */
 @Composable
 fun wideBackdropShowsThrough(t: WideTokens = rememberWideTokens()): Boolean =
-    AppWallpaper.enabled || (!t.isDark && LocalUiMetrics.current.glowBackdrop)
+    LocalUiStyle.current == UiStyle.GLASMIO ||
+        AppWallpaper.enabled || (!t.isDark && LocalUiMetrics.current.glowBackdrop)
 
 @Composable
 fun widePageBackground(): Color {

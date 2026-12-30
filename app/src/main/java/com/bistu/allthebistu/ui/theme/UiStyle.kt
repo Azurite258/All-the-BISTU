@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
+import com.kyant.capsule.ContinuousRoundedRectangle
 
 /**
  * 界面风格。
@@ -38,6 +39,12 @@ object UiStyle {
     const val IOS = 5
 
     /**
+     * Glasmio 液态玻璃：可选实验外观，由 Glasmio 库渲染真实折射/模糊材质。
+     * 与 iOS 风格独立存在，ID 不可重用或重排。
+     */
+    const val GLASMIO = 6
+
+    /**
      * 新装用户的默认界面风格：**iOS 液态玻璃**（0.19-i 起）。
      *
      * 只影响「第一次安装、DataStore 里还没有 ui_style」的情况；
@@ -46,10 +53,10 @@ object UiStyle {
      */
     const val DEFAULT = IOS
 
-    val all = listOf(ORIGINAL, MINIMAL, IOS)
+    val all = listOf(ORIGINAL, MINIMAL, IOS, GLASMIO)
 
     fun sanitize(value: Int): Int = when (value) {
-        ORIGINAL, MINIMAL, IOS -> value
+        ORIGINAL, MINIMAL, IOS, GLASMIO -> value
         LEGACY_HYPEROS -> ORIGINAL // 同为圆润卡片、阴影和扁平底栏
         LEGACY_LINEAR, LEGACY_MATERIAL3 -> MINIMAL // 同为无阴影的卡片
         else -> DEFAULT
@@ -58,6 +65,7 @@ object UiStyle {
     fun label(value: Int): String = when (sanitize(value)) {
         MINIMAL -> "极简浅色"
         IOS -> "iOS 液态玻璃"
+        GLASMIO -> "Glasmio 液态玻璃"
         else -> "原版"
     }
 
@@ -75,6 +83,7 @@ object UiStyle {
     fun tagline(value: Int): String = when (sanitize(value)) {
         MINIMAL -> "近白 · 单色 · 无阴影"
         IOS -> "半透明 · 悬浮胶囊"
+        GLASMIO -> "折射 · 玻璃悬浮层"
         else -> "深色 · 蓝色强调"
     }
 
@@ -117,6 +126,11 @@ object UiStyle {
         } else {
             CourseTone(saturation = 0.74f, lightness = 0.84f, textLightness = 0.26f)
         }
+        GLASMIO -> if (isDark) {
+            CourseTone(saturation = 0.22f, lightness = 0.30f, textLightness = 0.96f)
+        } else {
+            CourseTone(saturation = 0.78f, lightness = 0.86f, textLightness = 0.24f)
+        }
         else -> if (isDark) {
             CourseTone(saturation = 0.11f, lightness = 0.34f, textLightness = 0.97f)
         } else {
@@ -138,6 +152,7 @@ object UiStyle {
     fun todayBg(style: Int, isDark: Boolean): Color = when (sanitize(style)) {
         MINIMAL -> if (isDark) Color(0xFF2A2A2A) else Color(0xFFEDEDED)
         IOS -> if (isDark) Color(0xFF10243D) else Color(0xFFDDEAFF)
+        GLASMIO -> if (isDark) Color(0xFF0C2440) else Color(0xFFE1EEFF)
         else -> if (isDark) Color(0xFF2A2618) else Color(0xFFFFF8E1)
     }
 
@@ -145,6 +160,7 @@ object UiStyle {
     fun todayText(style: Int, isDark: Boolean): Color = when (sanitize(style)) {
         MINIMAL -> if (isDark) Color(0xFFEDEDED) else Color(0xFF111111)
         IOS -> if (isDark) Color(0xFF6FB4FF) else Color(0xFF0A63D8)
+        GLASMIO -> if (isDark) Color(0xFF7CBCFF) else Color(0xFF0066D6)
         else -> if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100)
     }
 
@@ -164,6 +180,7 @@ object UiStyle {
     internal fun colorScheme(style: Int, isDark: Boolean) = when (sanitize(style)) {
         MINIMAL -> if (isDark) MinimalDark else MinimalLight
         IOS -> if (isDark) IosDark else IosLight
+        GLASMIO -> if (isDark) GlasmioDark else GlasmioLight
         else -> if (isDark) OriginalDark else OriginalLight
     }
 
@@ -181,6 +198,13 @@ object UiStyle {
             medium = RoundedCornerShape(18.dp),
             large = RoundedCornerShape(24.dp),
             extraLarge = RoundedCornerShape(28.dp)
+        )
+        GLASMIO -> Shapes(
+            extraSmall = ContinuousRoundedRectangle(10.dp),
+            small = ContinuousRoundedRectangle(16.dp),
+            medium = ContinuousRoundedRectangle(22.dp),
+            large = ContinuousRoundedRectangle(30.dp),
+            extraLarge = ContinuousRoundedRectangle(38.dp)
         )
         else -> HyperShapes
     }
@@ -318,6 +342,48 @@ internal val IosLight = lightColorScheme(
     outlineVariant = Color(0x120B0B0F),
     error = Color(0xFFD70015),
     onError = Color(0xFFFFFFFF)
+)
+
+/**
+ * Glasmio 液态玻璃：强调色取 Glasmio 自带默认蓝（浅 #0088FF / 深 #0091FF）。
+ * 浅色主色压白 3.52:1，与 iOS 风格同理按粗体文本 3.0 守底线（见 UiStyleTest）。
+ */
+internal val GlasmioLight = lightColorScheme(
+    primary = Color(0xFF0088FF),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0x1F0088FF),
+    onPrimaryContainer = Color(0xFF005FCC),
+    secondary = Color(0xFF0066CC),
+    onSecondary = Color(0xFFFFFFFF),
+    background = Color(0xFFF2F2F7),
+    onBackground = Color(0xFF000000),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFF2F2F7),
+    onSurfaceVariant = Color(0xFF5C5C66),
+    outline = Color(0xFFD9D9E0),
+    outlineVariant = Color(0xFFE6E6EC),
+    error = Color(0xFFFF3B30),
+    onError = Color(0xFFFFFFFF)
+)
+
+internal val GlasmioDark = darkColorScheme(
+    primary = Color(0xFF0091FF),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0x330091FF),
+    onPrimaryContainer = Color(0xFF66B8FF),
+    secondary = Color(0xFF66B8FF),
+    onSecondary = Color(0xFF00214A),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF1C1C1E),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF2A2A2E),
+    onSurfaceVariant = Color(0xFFB8B8C2),
+    outline = Color(0xFF3A3A40),
+    outlineVariant = Color(0xFF2C2C30),
+    error = Color(0xFFFF453A),
+    onError = Color(0xFF3A0503)
 )
 
 internal val IosDark = darkColorScheme(

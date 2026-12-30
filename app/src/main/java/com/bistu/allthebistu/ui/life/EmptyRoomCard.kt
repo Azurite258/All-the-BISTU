@@ -55,9 +55,13 @@ import com.bistu.allthebistu.data.db.AppDatabase
 import com.bistu.allthebistu.data.db.toTermWeek
 import com.bistu.allthebistu.data.log.AppLog
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
+import com.bistu.allthebistu.ui.glasmio.GlasmioEmptyRoomCard
+import com.bistu.allthebistu.ui.glasmio.GlasmioEmptyRoomSheet
 import com.bistu.allthebistu.ui.login.AuthHolder
 import com.bistu.allthebistu.ui.schedule.DateUtils
 import com.bistu.allthebistu.ui.theme.HyperSpacing
+import com.bistu.allthebistu.ui.theme.LocalUiStyle
+import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.opaqueSurface
 import com.bistu.allthebistu.ui.theme.styleCard
 import kotlinx.coroutines.async
@@ -88,6 +92,14 @@ import java.util.Locale
 @Composable
 fun EmptyRoomCard(modifier: Modifier = Modifier) {
     var showSheet by remember { mutableStateOf(false) }
+
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        GlasmioEmptyRoomCard(modifier = modifier, onOpen = { showSheet = true })
+        if (showSheet) {
+            EmptyRoomSheet(onDismiss = { showSheet = false })
+        }
+        return
+    }
 
     // 同 图书馆座位卡：材质统一走 styleCard()，不自己拿 Material3 Card 拼一套
     Column(
@@ -283,6 +295,36 @@ private fun EmptyRoomSheet(onDismiss: () -> Unit) {
         }
     }
 
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        val glasmioBuildings = remember(rooms) {
+            RoomDirectoryApi.groupByBuilding(rooms).keys.toList()
+        }
+        val dateSubtitle = buildString {
+            if (weekOfTarget != null) append("第 $weekOfTarget 周 · ")
+            append(weekdayName(dayOfWeek))
+            append(" · ")
+            append(SimpleDateFormat("M月d日", Locale.CHINA).format(target))
+        }
+        GlasmioEmptyRoomSheet(
+            onDismiss = onDismiss,
+            dateSubtitle = dateSubtitle,
+            buildings = glasmioBuildings,
+            building = building,
+            onBuildingChange = { building = it },
+            sectionIndex = sectionIndex,
+            onSectionChange = { sectionIndex = it },
+            loadingDirectory = loadingDirectory,
+            roomsEmpty = rooms.isEmpty(),
+            busy = busy,
+            progress = progress,
+            weekOfTarget = weekOfTarget,
+            emptyRooms = emptyRooms,
+            lessonsCount = lessons.size,
+            error = error,
+            sectionRanges = SECTION_RANGES
+        )
+        return
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     AdaptiveSheet(
         onDismissRequest = onDismiss,

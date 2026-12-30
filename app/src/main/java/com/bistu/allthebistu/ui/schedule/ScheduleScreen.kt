@@ -107,6 +107,23 @@ fun ScheduleScreen(
     /** 右栏概览卡里「全部作业 / 全部考试」的跳转（0 = 作业，1 = 考试） */
     onOpenWorks: (Int) -> Unit = {},
 ) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        com.bistu.allthebistu.ui.glasmio.GlasmioScheduleScreen(
+            uiState = uiState,
+            settings = settings,
+            isDark = isDark,
+            onRefresh = onRefresh,
+            onAddEvent = onAddEvent,
+            onReminderSettings = onReminderSettings,
+            onOpenLogin = onOpenLogin,
+            modifier = modifier,
+            actions = actions,
+            report = report,
+            exams = exams,
+            onOpenWorks = onOpenWorks
+        )
+        return
+    }
     val result = uiState.loadResult
     when {
         uiState.isLoading && result == null -> LoadingScreen(modifier)

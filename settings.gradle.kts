@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "All the BISTU"
 include(":app")
+include(":glasmio-icons-compat")

@@ -8,7 +8,10 @@ plugins {
 android {
     namespace = "com.bistu.allthebistu"
     compileSdk {
-        version = release(37)
+        // Glasmio 0.1.7 的 AAR 元数据要求 compileSdk >= 37.1；仅升编译 SDK，targetSdk 仍为 37。
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     // Debug 保留演示账号；Release 默认关闭，仅明确制作内部演示包时可显式开启。
@@ -90,6 +93,16 @@ dependencies {
 
     // 后台定时任务：课程提醒的每日兜底重排
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+
+    // Glasmio Liquid Glass 界面层（仅 glasmio-rewrite 实验分支）
+    // 排除 glasmio-icons（~75 MB 的 SF Symbols AAR + sfcompose 资源），由 app 内薄适配层提供同名 API
+    implementation(libs.glasmio.core) { exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons") }
+    implementation(libs.glasmio.glass) { exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons") }
+    implementation(libs.glasmio.ui) { exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons") }
+    implementation(libs.glasmio.scaffold) { exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons") }
+    implementation(libs.glasmio.preference) { exclude(group = "io.github.neoruaa.glasmio", module = "glasmio-icons") }
+    // 同名同包的最小图标 API 实现（不含 sfcompose 资产 / SF Pro 字体）
+    implementation(project(":glasmio-icons-compat"))
 
     testImplementation(libs.junit)
     // JVM 单元测试需要真实的 org.json 实现（Android SDK 里只有 stub，调用即抛异常）

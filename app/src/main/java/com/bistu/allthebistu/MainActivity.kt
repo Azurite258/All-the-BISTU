@@ -91,6 +91,8 @@ import com.bistu.allthebistu.ui.schedule.ScheduleViewModel
 import com.bistu.allthebistu.ui.theme.AppWallpaper
 import com.bistu.allthebistu.ui.theme.HyperSpacing
 import com.bistu.allthebistu.ui.theme.LocalUiMetrics
+import com.bistu.allthebistu.ui.theme.LocalUiStyle
+import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.styleCard
 import com.bistu.allthebistu.ui.theme.Study1Theme
 import com.bistu.allthebistu.ui.theme.StyleGlow
@@ -166,23 +168,28 @@ class MainActivity : ComponentActivity() {
                         fontScale = baseDensity.fontScale * AppFontScale.of(settings.fontLevel)
                     )
                 }
+                // Glasmio 的背景由 Theme.kt 里的 GlasmioBackdropHost 采样层统一铺（含壁纸），
+                // 这里不再叠 WallpaperBackdrop / StyleGlow / WideBackdrop，否则会盖住玻璃采样层。
+                val isGlasmio = LocalUiStyle.current == UiStyle.GLASMIO
                 CompositionLocalProvider(LocalDensity provides appDensity) {
                     // 平板/桌面档深色走 WideBackdrop 纯底；平板浅色与手机 Compact 共用 StyleGlow 渐变
                     val wideBackdrop =
-                        outerWidthClass.usesNavRail && darkTheme && !AppWallpaper.enabled
+                        !isGlasmio && outerWidthClass.usesNavRail && darkTheme && !AppWallpaper.enabled
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         // 设了壁纸就把底色让出来，交给下面的 WallpaperBackdrop；
                         // 深色宽屏背景由 WideBackdrop 自己铺满，Surface 也必须是透明的
-                        color = if (AppWallpaper.enabled || wideBackdrop) Color.Transparent
+                        color = if (AppWallpaper.enabled || wideBackdrop || isGlasmio) Color.Transparent
                         else MaterialTheme.colorScheme.surface
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            WallpaperBackdrop(scrim = settings.wallpaperScrim)
-                            // 没设壁纸时，让风格自己的背景层（iOS 的彩色光晕）铺上来。
-                            // 壁纸优先：用户既然选了图，就不该再叠一层色晕改它的颜色。
-                            if (!AppWallpaper.enabled) {
-                                if (wideBackdrop) WideBackdrop() else StyleGlow()
+                            if (!isGlasmio) {
+                                WallpaperBackdrop(scrim = settings.wallpaperScrim)
+                                // 没设壁纸时，让风格自己的背景层（iOS 的彩色光晕）铺上来。
+                                // 壁纸优先：用户既然选了图，就不该再叠一层色晕改它的颜色。
+                                if (!AppWallpaper.enabled) {
+                                    if (wideBackdrop) WideBackdrop() else StyleGlow()
+                                }
                             }
                             AppRoot(
                                 viewModel = scheduleViewModel,
@@ -586,7 +593,7 @@ private fun AppRoot(
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 仅独立「AI 提问」页：整屏浅色背景（覆盖底部导航栏/侧栏下方，避免底部露出旧粉彩条）
-        if (currentTab == MainTab.AI_CHAT) {
+        if (currentTab == MainTab.AI_CHAT && LocalUiStyle.current != UiStyle.GLASMIO) {
             WideAiChatBackdrop(Modifier.fillMaxSize())
         }
         Row(modifier = Modifier.fillMaxSize()) {

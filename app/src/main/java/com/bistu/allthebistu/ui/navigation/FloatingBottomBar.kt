@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -56,6 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.neoruaa.glasmio.icons.SfSymbol
+import io.github.neoruaa.glasmio.scaffold.glasmioNavigationBarStyle
+import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
+import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -92,6 +97,10 @@ fun FloatingBottomBar(
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        GlasmioBottomBar(currentTab, onTabSelected, modifier)
+        return
+    }
     val tabs = MainTab.entries.filter { it.showInBottomBar }
     val count = tabs.size
     val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
@@ -406,3 +415,39 @@ fun FloatingBottomBar(
 
 /** 轻扫判定阈值（px/s）。超过它，松手时按方向多进一格。调高 = 更不灵敏。 */
 private const val FLING_VELOCITY = 1250f
+
+/** Glasmio 风格的悬浮玻璃底栏：仍是手机端 4 个入口，选中态与图标由 Glasmio 导航栏绘制。 */
+@Composable
+private fun GlasmioBottomBar(
+    currentTab: MainTab,
+    onTabSelected: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tabs = MainTab.entries.filter { it.showInBottomBar }
+    val items = tabs.map { tab ->
+        val selected = tab == currentTab
+        GlasmioTabItem(
+            key = tab,
+            label = tab.label,
+            symbol = when (tab) {
+                MainTab.SCHEDULE -> if (selected) SfSymbol.HouseFilled else SfSymbol.House
+                MainTab.STUDY -> if (selected) SfSymbol.SquareStackFilled else SfSymbol.SquareStack
+                MainTab.LIFE -> if (selected) SfSymbol.SafariFilled else SfSymbol.Safari
+                else -> SfSymbol.PersonFilled
+            }
+        )
+    }
+    val compactProgress = remember { mutableStateOf(0f) }
+    GlasmioNavigationBar(
+        items = items,
+        selectedKey = currentTab,
+        onSelected = onTabSelected,
+        onExpand = {},
+        compactProgress = compactProgress,
+        compactSize = 44.dp,
+        style = glasmioNavigationBarStyle(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+    )
+}

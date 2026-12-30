@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.library.LibrarySeatApi
 import com.bistu.allthebistu.ui.components.SmallLineLoadingIndicator
+import com.bistu.allthebistu.ui.glasmio.GlasmioLibrarySeatCard
+import com.bistu.allthebistu.ui.theme.LocalUiStyle
+import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.styleCard
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -80,6 +83,19 @@ fun LibrarySeatCard(modifier: Modifier = Modifier) {
         targetValue = snap?.let { (1f - it.occupancy).coerceIn(0f, 1f) } ?: 0f,
         label = "seatAvailable"
     )
+
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        GlasmioLibrarySeatCard(
+            modifier = modifier,
+            snap = snapshot,
+            loading = loading,
+            availableFraction = availableFraction,
+            updatedText = snapshot?.let { "共 ${it.total} 个座位 · ${clock(it.atMillis)} 更新" }.orEmpty(),
+            onRefresh = { load() },
+            onOpenReservation = { openReservation(context) }
+        )
+        return
+    }
 
     // 卡片材质统一走 styleCard()：圆角 / 阴影 / 描边 / 玻璃边 / 底色全跟界面风格，
     // 和课表页、我的页是同一份代码。之前这里用 Material3 Card + 写死 18dp + surface，

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,10 +44,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bistu.allthebistu.data.prefs.AvatarStore
 import com.bistu.allthebistu.ui.icons.MonoIcons
+import com.bistu.allthebistu.ui.theme.LocalUiStyle
+import com.bistu.allthebistu.ui.theme.UiStyle
 import com.bistu.allthebistu.ui.theme.liquidGlassCardBrush
 import com.bistu.allthebistu.ui.theme.liquidGlassEdge
 import com.bistu.allthebistu.ui.theme.liquidGlassSheen
@@ -56,6 +60,12 @@ import com.bistu.allthebistu.ui.wide.WideTokens
 import com.bistu.allthebistu.ui.wide.rememberWideMotionEnabled
 import com.bistu.allthebistu.ui.wide.rememberWideTokens
 import com.bistu.allthebistu.ui.wide.widePressScale
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.icons.SfSymbol
+import io.github.neoruaa.glasmio.ui.GlasmioSidebar
+import io.github.neoruaa.glasmio.ui.GlasmioSidebarRow
+import io.github.neoruaa.glasmio.ui.GlasmioSidebarToolbar
 
 /** 平板侧栏入口：竖屏与横屏一致，固定显示全部 7 项（手机底栏仍只显示 showInBottomBar 的 4 项）。 */
 internal fun sideNavRailTabs(): List<MainTab> = MainTab.entries
@@ -73,6 +83,10 @@ fun SideNavRail(
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO) {
+        GlasmioSideNavRail(currentTab, onTabSelected, modifier)
+        return
+    }
     val t = rememberWideTokens()
     val showThrough = wideBackdropShowsThrough(t)
     val lightGlassRail = showThrough && !t.isDark
@@ -281,6 +295,57 @@ private fun RailAvatar(
                 tint = tint,
                 modifier = Modifier.size(15.dp)
             )
+        }
+    }
+}
+
+/** Glasmio 平板侧栏：竖屏/横屏一致，仍显示全部 7 个入口。 */
+@Composable
+private fun GlasmioSideNavRail(
+    currentTab: MainTab,
+    onTabSelected: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalGlassColors.current
+    val tabs = sideNavRailTabs()
+    GlasmioSidebar(modifier = modifier.width(150.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 8.dp)
+        ) {
+            GlasmioSidebarToolbar(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                leading = {
+                    Text(
+                        text = "All the BISTU",
+                        style = IosTypography.headline,
+                        color = colors.content,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            )
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+                tabs.forEach { tab ->
+                    GlasmioSidebarRow(
+                        title = tab.label,
+                        symbol = when (tab) {
+                            MainTab.SCHEDULE -> SfSymbol.House
+                            MainTab.STUDY -> SfSymbol.SquareStack
+                            MainTab.TEXTBOOK -> SfSymbol.MusicNote
+                            MainTab.LIFE -> SfSymbol.Safari
+                            MainTab.NOTES -> SfSymbol.Waveform
+                            MainTab.AI_CHAT -> SfSymbol.Sparkles
+                            else -> SfSymbol.PersonFilled
+                        },
+                        selected = tab == currentTab,
+                        onClick = { onTabSelected(tab) }
+                    )
+                }
+            }
         }
     }
 }
