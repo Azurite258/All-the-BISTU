@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -37,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -57,6 +61,8 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
@@ -99,60 +105,90 @@ fun GlasmioLifeScreen(
     val bottom = rememberContentBottomInset(extra = 24.dp)
     val horizontal = 16.dp
 
-    RememberGlasmioWallpaperPage()
+    val scrollState = rememberScrollState()
+    val headerBlurBackdrop = LocalGlassBackdrop.current
+    val headerBlurActive by remember { derivedStateOf { scrollState.value > 8 } }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .verticalScroll(rememberScrollState())
-            .padding(start = horizontal, end = horizontal, top = 6.dp, bottom = bottom),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        GlasmioLargeTitle(
-            title = "生活",
-            subtitle = "沙河校区 · 实时参考",
-            trailing = {
-                if (isLoggedIn) {
-                    if (loading) {
-                        GlasmioLoadingLine(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            width = 22.dp
-                        )
-                    } else {
-                        GlassIconButton(
-                            symbol = SfSymbol.ArrowClockwise,
-                            contentDescription = "刷新",
-                            onClick = onRefresh,
-                            iconSize = 18.dp
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .verticalScroll(scrollState)
+                .padding(start = horizontal, end = horizontal, top = 6.dp, bottom = bottom),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            GlasmioLargeTitle(
+                title = "生活",
+                subtitle = "沙河校区 · 实时参考",
+                scrollState = scrollState,
+                trailing = {
+                    if (isLoggedIn) {
+                        if (loading) {
+                            GlasmioLoadingLine(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                width = 22.dp
+                            )
+                        } else {
+                            GlassIconButton(
+                                symbol = SfSymbol.ArrowClockwise,
+                                contentDescription = "刷新",
+                                onClick = onRefresh,
+                                iconSize = 18.dp
+                            )
+                        }
+                    }
+                }
+            )
+
+            val rawEntry: @Composable () -> Unit = {
+                if (isLoggedIn && overview != null) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        GlasmioTextAction(
+                            text = "查看原始数据",
+                            onClick = onShowRaw,
+                            color = colors.secondaryContent
                         )
                     }
                 }
             }
-        )
 
-        val rawEntry: @Composable () -> Unit = {
-            if (isLoggedIn && overview != null) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    GlasmioTextAction(
-                        text = "查看原始数据",
-                        onClick = onShowRaw,
-                        color = colors.secondaryContent
-                    )
-                }
-            }
+            CampusSectionGlass(
+                isLoggedIn = isLoggedIn,
+                overview = overview,
+                loading = loading,
+                onLogin = onLogin,
+                onOpenDetail = onOpenDetail
+            )
+            LibrarySeatCard()
+            EmptyRoomCard()
+            rawEntry()
         }
 
-        CampusSectionGlass(
-            isLoggedIn = isLoggedIn,
-            overview = overview,
-            loading = loading,
-            onLogin = onLogin,
-            onOpenDetail = onOpenDetail
+        // 顶部渐进模糊 + compact 小标题：随滚动淡入（示例 PinnedPage 的顶栏行为）
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .progressiveBlurBackdrop(
+                    backdrop = headerBlurBackdrop,
+                    active = headerBlurActive,
+                    alpha = { (scrollState.value / 110f).coerceIn(0f, 1f) }
+                )
         )
-        LibrarySeatCard()
-        EmptyRoomCard()
-        rawEntry()
+        Text(
+            text = "生活",
+            style = IosTypography.headline,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.content,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 10.dp)
+                .graphicsLayer {
+                    alpha = ((scrollState.value - 90f) / 50f).coerceIn(0f, 1f)
+                }
+        )
     }
 
     GlasmioAlertDialog(
@@ -180,36 +216,34 @@ fun GlasmioLifeScreen(
         )
     )
 
-    if (overview != null) {
-        GlasmioAlertDialog(
-            onDismissRequest = onDismissRaw,
-            title = "原始响应",
-            visible = showRaw,
-            buttons = listOf(
-                GlasmioAlertButtonSpec(
-                    label = "复制",
-                    onClick = { copyToClipboard(context, overview.rawText()) }
-                ),
-                GlasmioAlertButtonSpec(
-                    label = "关闭",
-                    onClick = onDismissRaw,
-                    role = GlasmioAlertButtonRole.Cancel
-                )
+    GlasmioAlertDialog(
+        onDismissRequest = onDismissRaw,
+        title = "原始响应",
+        visible = showRaw && overview != null,
+        buttons = listOf(
+            GlasmioAlertButtonSpec(
+                label = "复制",
+                onClick = { overview?.let { copyToClipboard(context, it.rawText()) } }
+            ),
+            GlasmioAlertButtonSpec(
+                label = "关闭",
+                onClick = onDismissRaw,
+                role = GlasmioAlertButtonRole.Cancel
             )
-        ) {
-            SelectionContainer {
-                Text(
-                    text = overview.rawText(),
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = colors.secondaryContent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState())
-                )
-            }
+        )
+    ) {
+        SelectionContainer {
+            Text(
+                text = overview?.rawText().orEmpty(),
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.secondaryContent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+            )
         }
     }
 }

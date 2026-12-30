@@ -67,7 +67,8 @@ fun ReminderSettingsSheet(
     onDismiss: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onAdvanceChange: (Int) -> Unit,
-    onCalendarSyncChange: (Boolean) -> Unit
+    onCalendarSyncChange: (Boolean) -> Unit,
+    glasmioVisible: Boolean = true
 ) {
     val context = LocalContext.current
     // skipPartiallyExpanded：点开就是全展开，不用再上拉一次；
@@ -171,34 +172,7 @@ fun ReminderSettingsSheet(
         }
     }
 
-    AdaptiveSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = { SheetHandle() },
-        // 必须是**不透明**底色。轻透磨砂风格里 surface 是半透明白，
-        // 直接拿它当底色会让整个弹窗透出下面的课表，字压在课程块上完全没法看。
-        // opaqueSurface 会把它和页面底色合成成实色。
-        containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),
-        modifier = Modifier.widthIn(max = SheetMaxWidth)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                // 全展开后内容可能仍高于可用高度（小屏 / 放大字体），
-                // 让它自己可滚，别把最底下的开关挤没了。
-                // 滚轮本身是固定高度的 LazyColumn，手势会优先被它吃掉，
-                // 只有手指落在滚轮外面时才滚整个弹窗。
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = HyperSpacing.pageHorizontal)
-                .padding(bottom = 28.dp)
-        ) {
-            Text(
-                text = "课程提醒",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(14.dp))
+    val bodyContent: @Composable () -> Unit = {
 
             // ── 开关一：App 通知 ──
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -216,11 +190,20 @@ fun ReminderSettingsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
-                    checked = settings.reminderEnabled,
-                    onCheckedChange = ::toggleReminder,
-                    colors = switchColors
-                )
+                if (com.bistu.allthebistu.ui.theme.LocalUiStyle.current == com.bistu.allthebistu.ui.theme.UiStyle.GLASMIO &&
+                    !com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass().usesNavRail
+                ) {
+                    io.github.neoruaa.glasmio.ui.GlasmioSwitch(
+                        checked = settings.reminderEnabled,
+                        onCheckedChange = ::toggleReminder
+                    )
+                } else {
+                    Switch(
+                        checked = settings.reminderEnabled,
+                        onCheckedChange = ::toggleReminder,
+                        colors = switchColors
+                    )
+                }
             }
 
             // 权限被系统关掉时，开关亮着却不响，必须明说
@@ -328,11 +311,20 @@ fun ReminderSettingsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
-                    checked = settings.calendarSyncEnabled,
-                    onCheckedChange = ::toggleCalendar,
-                    colors = switchColors
-                )
+                if (com.bistu.allthebistu.ui.theme.LocalUiStyle.current == com.bistu.allthebistu.ui.theme.UiStyle.GLASMIO &&
+                    !com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass().usesNavRail
+                ) {
+                    io.github.neoruaa.glasmio.ui.GlasmioSwitch(
+                        checked = settings.calendarSyncEnabled,
+                        onCheckedChange = ::toggleCalendar
+                    )
+                } else {
+                    Switch(
+                        checked = settings.calendarSyncEnabled,
+                        onCheckedChange = ::toggleCalendar,
+                        colors = switchColors
+                    )
+                }
             }
 
             Spacer(Modifier.height(8.dp))
@@ -349,6 +341,52 @@ fun ReminderSettingsSheet(
                 lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+    }
+
+    if (com.bistu.allthebistu.ui.theme.LocalUiStyle.current == com.bistu.allthebistu.ui.theme.UiStyle.GLASMIO &&
+        !com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass().usesNavRail
+    ) {
+        com.bistu.allthebistu.ui.glasmio.GlasmioSheet(
+            title = "课程提醒",
+            onDismiss = onDismiss,
+            visible = glasmioVisible,
+            fitContent = true,
+            scrollable = true
+        ) {
+            bodyContent()
+        }
+        return
+    }
+
+    AdaptiveSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = { SheetHandle() },
+        // 必须是**不透明**底色。轻透磨砂风格里 surface 是半透明白，
+        // 直接拿它当底色会让整个弹窗透出下面的课表，字压在课程块上完全没法看。
+        // opaqueSurface 会把它和页面底色合成成实色。
+        containerColor = opaqueSurface(MaterialTheme.colorScheme.surface),
+        modifier = Modifier.widthIn(max = SheetMaxWidth)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                // 全展开后内容可能仍高于可用高度（小屏 / 放大字体），
+                // 让它自己可滚，别把最底下的开关挤没了。
+                // 滚轮本身是固定高度的 LazyColumn，手势会优先被它吃掉，
+                // 只有手指落在滚轮外面时才滚整个弹窗。
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = HyperSpacing.pageHorizontal)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(
+                text = "课程提醒",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(14.dp))
+            bodyContent()
         }
     }
 }

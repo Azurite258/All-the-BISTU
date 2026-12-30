@@ -253,7 +253,9 @@ private fun ScheduleGridBody(
     // 无壁纸时仍是实色 surface，和以前完全一致。
     // 格子不铺底色才能透出下层的壁纸 / iOS 光晕；铺了实色的话，
     // 上面那张半透明卡片就白透了 —— 看着还是实心白板。
-    val cellBg = if (AppWallpaper.enabled || LocalUiMetrics.current.glowBackdrop) {
+    val cellBg = if (AppWallpaper.enabled || LocalUiMetrics.current.glowBackdrop ||
+        (LocalUiStyle.current == UiStyle.GLASMIO && !currentWindowWidthClass().usesNavRail)
+    ) {
         Color.Transparent
     } else {
         MaterialTheme.colorScheme.surface

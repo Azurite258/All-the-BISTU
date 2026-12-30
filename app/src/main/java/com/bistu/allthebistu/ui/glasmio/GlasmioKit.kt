@@ -1,5 +1,10 @@
 package com.bistu.allthebistu.ui.glasmio
 
+import android.graphics.Shader
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -26,12 +32,21 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,17 +65,20 @@ import io.github.neoruaa.glasmio.core.IosPageHorizontalPadding
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.createAnimatedBlurComposeRenderEffect
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
-import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
+import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 
 /**
  * Glasmio 外观各页共用的页面骨架与玻璃控件包装。
@@ -94,15 +112,38 @@ fun GlasmioPageColumn(
     )
 }
 
-/** 大标题行：左侧标题 + 副标题，右侧圆形玻璃操作按钮（示例 APP 的 largeTitle 样式）。 */
+/**
+ * 大标题行：左侧标题 + 副标题，右侧圆形玻璃操作按钮。
+ * 传入 [scrollState] 时启用示例同款阈值折叠动效（56dp 收起 / 24dp 展开，弹簧驱动 alpha/缩放/模糊/位移）。
+ */
 @Composable
 fun GlasmioLargeTitle(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    scrollState: ScrollState? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = GlasmioTheme.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val collapseAnim = remember { Animatable(0f) }
+    if (scrollState != null) {
+        var collapsed by remember { mutableStateOf(false) }
+        val enterPx = with(density) { 56.dp.toPx() }
+        val exitPx = with(density) { 24.dp.toPx() }
+        LaunchedEffect(scrollState) {
+            snapshotFlow { scrollState.value }.collect { y ->
+                if (!collapsed && y > enterPx) collapsed = true
+                else if (collapsed && y < exitPx) collapsed = false
+            }
+        }
+        LaunchedEffect(collapsed) {
+            collapseAnim.animateTo(
+                if (collapsed) 1f else 0f,
+                spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -112,6 +153,22 @@ fun GlasmioLargeTitle(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .then(
+                    if (scrollState != null) {
+                        Modifier.graphicsLayer {
+                            val p = collapseAnim.value
+                            alpha = 1f - p
+                            scaleX = 1f - 0.06f * p
+                            scaleY = scaleX
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            translationY = -with(density) { 12.dp.toPx() } * p
+                            val blurPx = with(density) { 6.dp.toPx() } * p
+                            renderEffect = if (blurPx >= 0.5f) {
+                                createAnimatedBlurComposeRenderEffect(blurPx, Shader.TileMode.CLAMP, size)
+                            } else null
+                        }
+                    } else Modifier
+                )
                 .padding(vertical = 6.dp)
         ) {
             Text(
@@ -141,9 +198,29 @@ fun GlasmioLargeTitle(
     }
 }
 
+/** 透镜分段选择：与底部药丸同源的 Glass/motion，供分段模式切换使用。 */
+@Composable
+fun <T> GlasmioSegmented(
+    items: List<Pair<T, String>>,
+    selected: T?,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 36.dp,
+    enabled: Boolean = true
+) {
+    GlasmioSegmentedControl(
+        items = items,
+        selected = selected,
+        onSelected = onSelected,
+        modifier = modifier,
+        backdrop = LocalGlassBackdrop.current,
+        height = height,
+        enabled = enabled
+    )
+}
+
 /**
- * 示例 APP 的白色圆角卡片（GlasmioCard）：普通页的默认卡片。
- * 需要贴在壁纸上的玻璃卡片改用 [GlassSurfaceCard]。
+ * 液态玻璃卡片（GlassSurface）：折射 + 内高光 + 阴影 + 按压弹性形变与高光反馈。
  */
 @Composable
 fun GlassCard(
@@ -155,30 +232,29 @@ fun GlassCard(
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    GlasmioCard(
+    GlassSurface(
         modifier = modifier,
-        onClick = onClick
+        shape = shape,
+        emphasis = emphasis,
+        onClick = onClick,
+        contentAlignment = contentAlignment
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .align(contentAlignment)
                 .padding(contentPadding),
-            contentAlignment = contentAlignment
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                content = content
-            )
-        }
+            content = content
+        )
     }
 }
 
-/** 壁纸页（Materials 式）上的大玻璃卡片：采样并模糊壁纸。 */
+/** 玻璃卡片（GlassSurface），Medium 材质用于浮层卡片，更清透。 */
 @Composable
 fun GlassSurfaceCard(
     modifier: Modifier = Modifier,
     shape: Shape = ContinuousRoundedRectangle(32.dp),
-    material: NavigationGlassMaterial = NavigationGlassMaterial.RegularLarge,
+    material: NavigationGlassMaterial? = null,
     onClick: (() -> Unit)? = null,
     contentPadding: Dp = 20.dp,
     contentAlignment: Alignment = Alignment.TopStart,
@@ -263,6 +339,8 @@ fun GlasmioSheet(
     title: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    skipPartiallyExpanded: Boolean = false,
     fitContent: Boolean = true,
     scrollable: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
@@ -271,7 +349,8 @@ fun GlasmioSheet(
     GlasmioBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        skipPartiallyExpanded = true,
+        visible = visible,
+        skipPartiallyExpanded = skipPartiallyExpanded,
         fitContent = fitContent,
         title = title,
         topBar = {
@@ -293,8 +372,8 @@ fun GlasmioSheet(
                 .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(sheetPadding)
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             content = content
         )
     }
@@ -443,7 +522,7 @@ fun GlasmioVSpace(height: Dp) {
     Spacer(Modifier.height(height))
 }
 
-/** 可选中的小胶囊（楼栋 / 节次 / 星期这类单选 chip）。 */
+/** 可选中的小胶囊（楼栋 / 节次 / 星期这类单选 chip）：真玻璃胶囊，选中为强调色 Prominent 玻璃。 */
 @Composable
 fun GlasmioChoicePill(
     label: String,
@@ -452,23 +531,19 @@ fun GlasmioChoicePill(
     modifier: Modifier = Modifier
 ) {
     val colors = GlasmioTheme.colors
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) colors.accent.copy(alpha = 0.16f)
-                else colors.secondaryContent.copy(alpha = 0.08f)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
+    GlassSurface(
+        modifier = modifier.heightIn(min = 34.dp),
+        shape = RoundedCornerShape(50),
+        emphasis = if (selected) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+        onClick = onClick
     ) {
         Text(
             text = label,
             style = IosTypography.subheadline,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.accent else colors.content,
-            maxLines = 1
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) Color.White else colors.content,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         )
     }
 }
@@ -486,7 +561,7 @@ fun GlasmioInputField(
     Box(
         modifier = modifier
             .clip(ContinuousRoundedRectangle(12.dp))
-            .background(colors.elevatedBackground)
+            .background(if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.55f))
             .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
         if (value.isEmpty()) {

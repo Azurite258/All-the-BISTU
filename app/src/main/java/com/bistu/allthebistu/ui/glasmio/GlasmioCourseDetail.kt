@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonLayout
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
@@ -133,10 +135,8 @@ fun GlasmioCourseDetailBody(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(ContinuousRoundedRectangle(16.dp))
-                .background(colors.secondaryContent.copy(alpha = 0.08f))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SfIcon(systemName = "pencil", contentDescription = null, size = 16.dp, tint = colors.secondaryContent)
@@ -196,7 +196,8 @@ fun GlasmioCourseDetailBody(
 fun GlasmioCourseEditSheet(
     course: Course,
     onDismiss: () -> Unit,
-    onSave: (day: Int, begin: Int, end: Int, room: String, teacher: String) -> Unit
+    onSave: (day: Int, begin: Int, end: Int, room: String, teacher: String) -> Unit,
+    visible: Boolean = true
 ) {
     val colors = GlasmioTheme.colors
     var day by remember { mutableStateOf(course.dayOfWeek.coerceIn(1, 7)) }
@@ -204,8 +205,18 @@ fun GlasmioCourseEditSheet(
     var end by remember { mutableStateOf(course.endSection.coerceIn(begin, GLASMIO_MAX_SECTION)) }
     var room by remember { mutableStateOf(course.room) }
     var teacher by remember { mutableStateOf(course.teacher) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            day = course.dayOfWeek.coerceIn(1, 7)
+            val b = course.beginSection.coerceIn(1, GLASMIO_MAX_SECTION)
+            begin = b
+            end = course.endSection.coerceIn(b, GLASMIO_MAX_SECTION)
+            room = course.room
+            teacher = course.teacher
+        }
+    }
 
-    GlasmioSheet(title = "编辑课程", onDismiss = onDismiss) {
+    GlasmioSheet(title = "编辑课程", onDismiss = onDismiss, visible = visible) {
         Text(
             text = course.name,
             style = IosTypography.footnote,
@@ -291,7 +302,8 @@ fun GlasmioCourseEditSheet(
 fun GlasmioCourseCloneSheet(
     course: Course,
     onDismiss: () -> Unit,
-    onConfirm: (day: Int, begin: Int) -> Unit
+    onConfirm: (day: Int, begin: Int) -> Unit,
+    visible: Boolean = true
 ) {
     val colors = GlasmioTheme.colors
     var day by remember { mutableStateOf(course.dayOfWeek.coerceIn(1, 7)) }
@@ -301,9 +313,16 @@ fun GlasmioCourseCloneSheet(
                 .coerceIn(1, (GLASMIO_MAX_SECTION - course.sectionCount + 1).coerceAtLeast(1))
         )
     }
+    LaunchedEffect(visible) {
+        if (visible) {
+            day = course.dayOfWeek.coerceIn(1, 7)
+            begin = (course.beginSection + course.sectionCount)
+                .coerceIn(1, (GLASMIO_MAX_SECTION - course.sectionCount + 1).coerceAtLeast(1))
+        }
+    }
     val end = (begin + course.sectionCount - 1).coerceAtMost(GLASMIO_MAX_SECTION)
 
-    GlasmioSheet(title = "复制到", onDismiss = onDismiss) {
+    GlasmioSheet(title = "复制到", onDismiss = onDismiss, visible = visible) {
         Text(
             text = "${course.name} · 共 ${course.sectionCount} 节",
             style = IosTypography.footnote,
@@ -353,14 +372,17 @@ fun GlasmioChoiceDialog(
     title: String,
     message: String,
     options: List<Pair<String, () -> Unit>>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    visible: Boolean = true
 ) {
     GlasmioAlertDialog(
         onDismissRequest = onDismiss,
         title = title,
         message = message,
+        visible = visible,
+        buttonLayout = GlasmioAlertButtonLayout.Stacked,
         buttons = options.map { (label, action) ->
-            GlasmioAlertButtonSpec(label = label, onClick = action)
+            GlasmioAlertButtonSpec(label = label, onClick = action, role = GlasmioAlertButtonRole.Destructive)
         } + GlasmioAlertButtonSpec(label = "取消", onClick = onDismiss, role = GlasmioAlertButtonRole.Cancel)
     )
 }

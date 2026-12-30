@@ -61,6 +61,7 @@ import com.bistu.allthebistu.data.patch.CoursePatches
 import com.bistu.allthebistu.data.patch.PatchScope
 import com.bistu.allthebistu.data.prefs.CourseColorScheme
 import com.bistu.allthebistu.ui.adaptive.SheetMaxWidth
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.ui.components.WheelPicker
 import com.bistu.allthebistu.ui.glasmio.GlasmioChoiceDialog
 import com.bistu.allthebistu.ui.glasmio.GlasmioCourseCloneSheet
@@ -117,7 +118,8 @@ fun CourseDetailSheet(
      * 宽屏右栏的「原地详情」：true 时不开抽屉，直接把同一份内容铺在卡片里。
      * 内容、状态、落盘逻辑全都共用一套，避免两处实现慢慢跑偏。
      */
-    inline: Boolean = false
+    inline: Boolean = false,
+    glasmioVisible: Boolean = true
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val uiStyle = LocalUiStyle.current
@@ -200,7 +202,7 @@ fun CourseDetailSheet(
                     }
                 )
             }
-            GlasmioSheet(title = "课程详情", onDismiss = { closeWithFlush() }) {
+            GlasmioSheet(title = "课程详情", onDismiss = { closeWithFlush() }, visible = glasmioVisible) {
                 body()
             }
             return@glasmio
@@ -405,6 +407,50 @@ fun CourseDetailSheet(
         }
     }
 
+    if (isGlasmio) {
+        GlasmioCourseEditSheet(
+            course = course,
+            onDismiss = { editOpen = false },
+            onSave = { day, begin, end, room, teacher ->
+                onEdit(day, begin, end, room, teacher)
+                editOpen = false
+                onDismiss()
+            },
+            visible = editOpen && glasmioVisible
+        )
+        GlasmioCourseCloneSheet(
+            course = course,
+            onDismiss = { cloneOpen = false },
+            onConfirm = { day, begin ->
+                onClone(day, begin)
+                cloneOpen = false
+            },
+            visible = cloneOpen && glasmioVisible
+        )
+        val isWeekOnly = course.weeks.size > 1
+        GlasmioChoiceDialog(
+            title = "删除「${course.name}」",
+            message = if (isWeekOnly) {
+                "只删第 $currentWeek 周，还是整门课都删？原始课表不会被改动，随时可以恢复。"
+            } else {
+                "这门课只排了这一周，删除后整条从课表上消失。原始课表不会被改动。"
+            },
+            options = buildList {
+                if (isWeekOnly) add("仅第 $currentWeek 周" to {
+                    onHide(PatchScope.WEEK, currentWeek)
+                    onDismiss()
+                })
+                add("整门课都删" to {
+                    if (course.isClone) onRemoveClone() else onHide(PatchScope.ALL, currentWeek)
+                    onDismiss()
+                })
+            },
+            onDismiss = { deleteOpen = false },
+            visible = deleteOpen && glasmioVisible
+        )
+        return
+    }
+
     if (editOpen) {
         CourseEditSheet(
             course = course,
@@ -565,6 +611,16 @@ private fun NoteRow(
 /** 「仅本周 / 所有周」小开关：一段灰底 + 一枚会滑动的白色胶囊 */
 @Composable
 private fun ScopeSwitch(scope: Int, onScopeChange: (Int) -> Unit) {
+    if (LocalUiStyle.current == UiStyle.GLASMIO && !currentWindowWidthClass().usesNavRail) {
+        com.bistu.allthebistu.ui.glasmio.GlasmioSegmented(
+            items = listOf(PatchScope.WEEK to "仅本周", PatchScope.ALL to "所有周"),
+            selected = scope,
+            onSelected = onScopeChange,
+            modifier = Modifier.width(156.dp),
+            height = 32.dp
+        )
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.5f
     val track = colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)

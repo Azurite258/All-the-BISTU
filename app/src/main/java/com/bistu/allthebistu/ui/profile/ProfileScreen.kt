@@ -1465,6 +1465,18 @@ internal fun ThemeSegmented(current: Int, onChange: (Int) -> Unit) {
     // 整条控件等于「三个灰字直接浮在白卡上」——既看不出哪项被选中，字也发灰。
     // 用户反馈的就是这个：对比度太低。
     val track = colors.onSurface.copy(alpha = if (isDark) 0.07f else 0.12f)
+    if (LocalUiStyle.current == UiStyle.GLASMIO &&
+        !com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass().usesNavRail
+    ) {
+        com.bistu.allthebistu.ui.glasmio.GlasmioSegmented(
+            items = options,
+            selected = current,
+            onSelected = onChange,
+            modifier = Modifier.fillMaxWidth(),
+            height = 36.dp
+        )
+        return
+    }
     // 选中块：浅色是纯白（靠一层薄影与轨道分开），深色比轨道亮一档
     val thumb = if (isDark) colors.onSurface.copy(alpha = 0.13f) else Color.White
     val metrics = LocalUiMetrics.current
@@ -1576,6 +1588,18 @@ internal fun ColorSchemeRow(current: Int, isDark: Boolean, onChange: (Int) -> Un
         CourseColorScheme.MORANDI to "莫兰迪",
         CourseColorScheme.DOPAMINE to "多巴胺"
     )
+    if (style == UiStyle.GLASMIO &&
+        !com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass().usesNavRail
+    ) {
+        com.bistu.allthebistu.ui.glasmio.GlasmioSegmented(
+            items = options,
+            selected = current,
+            onSelected = onChange,
+            modifier = Modifier.fillMaxWidth(),
+            height = 36.dp
+        )
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1659,12 +1683,27 @@ internal fun FontLevelBlock(level: Int, onChange: (Int) -> Unit) {
         )
     }
 
-    DiscreteSlider(
-        value = safe,
-        onValueChange = onChange,
-        steps = 3,
-        modifier = Modifier.padding(top = 4.dp)
-    )
+    if (LocalUiStyle.current == UiStyle.GLASMIO &&
+        !com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass().usesNavRail
+    ) {
+        io.github.neoruaa.glasmio.ui.GlasmioSlider(
+            value = safe.toFloat(),
+            onValueChange = { onChange((it + 0.5f).toInt().coerceIn(0, 2)) },
+            valueRange = 0f..2f,
+            trackConfiguration = io.github.neoruaa.glasmio.ui.GlasmioSliderTrackConfiguration(
+                numberOfTicks = 3,
+                allowsTickValuesOnly = true
+            ),
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    } else {
+        DiscreteSlider(
+            value = safe,
+            onValueChange = onChange,
+            steps = 3,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    }
 
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         listOf("小", "中", "大").forEachIndexed { index, label ->

@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -20,6 +21,7 @@ import com.bistu.allthebistu.ui.glasmio.AppGlasmioIconResolver
 import com.bistu.allthebistu.ui.glasmio.GlasmioBackdropLayer
 import com.bistu.allthebistu.ui.glasmio.GlasmioWallpaperPageState
 import com.bistu.allthebistu.ui.glasmio.LocalGlasmioPageWallpaper
+import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.glasmioColorScheme
@@ -115,20 +117,38 @@ fun Study1Theme(
         //
         // 1:1 复刻 Glasmio 示例 APP：默认示例蓝（浅 #0088FF / 深 #0091FF），
         // 用户显式选了别的强调色时沿用用户色。
-        val glasmioAccent = if (accentColor == AccentColor.DEFAULT) {
+        val rawAccent = if (accentColor == AccentColor.DEFAULT) {
             if (darkTheme) Color(0xFF0091FF) else Color(0xFF0088FF)
         } else {
             accentColors.strong
         }
+        // 深色玻璃叠在暗色流光上，强调色文字/图标统一提亮到 HSL 明度 ≥0.68 以保证可读性。
+        val glasmioAccent = remember(darkTheme, rawAccent) {
+            if (!darkTheme) rawAccent else {
+                val hsl = FloatArray(3)
+                androidx.core.graphics.ColorUtils.colorToHSL(rawAccent.toArgb(), hsl)
+                hsl[2] = maxOf(hsl[2], 0.68f)
+                Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+            }
+        }
         val glasmioScheme = glasmioColorScheme(darkTheme, glasmioAccent)
         val glasmioColors = defaultGlassColors(darkTheme, glasmioAccent)
+        // 手机端：浅色低 diffusion 保持通透，深色高 diffusion 引入烟熏黑 Tint 压暗底纹；平板维持默认不动。
+        val glasmioAppearance = remember(widthDp, darkTheme) {
+            if (widthDp < 600) {
+                GlassAppearance(glassDiffusion = if (darkTheme) 0.76f else 0.22f)
+            } else {
+                GlassAppearance()
+            }
+        }
         val wallpaperPage = remember { GlasmioWallpaperPageState() }
         CompositionLocalProvider(LocalGlasmioPageWallpaper provides wallpaperPage) {
             GlasmioTheme(
                 isDark = darkTheme,
                 colorScheme = glasmioScheme,
                 typography = glasmioTypography(),
-                colors = glasmioColors
+                colors = glasmioColors,
+                appearance = glasmioAppearance
             ) {
                 GlasmioIconProvider(resolver = AppGlasmioIconResolver) {
                     GlasmioBackdropHost(

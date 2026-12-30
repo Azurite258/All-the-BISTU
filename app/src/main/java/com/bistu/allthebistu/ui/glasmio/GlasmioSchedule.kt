@@ -62,11 +62,11 @@ import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
+import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
-import io.github.neoruaa.glasmio.ui.GlasmioCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -218,7 +218,15 @@ private fun GlasmioScheduleContent(
     }
     var currentWeek by rememberSaveable(data.termCode, data.termWeeks.size) { mutableIntStateOf(todayWeek) }
     var selectedCourse by remember { mutableStateOf<Course?>(null) }
+    var detailCourse by remember { mutableStateOf<Course?>(null) }
+    LaunchedEffect(selectedCourse) {
+        if (selectedCourse != null) detailCourse = selectedCourse
+    }
     var errorDetail by remember { mutableStateOf<Throwable?>(null) }
+    var lastError by remember { mutableStateOf<Throwable?>(null) }
+    LaunchedEffect(errorDetail) {
+        if (errorDetail != null) lastError = errorDetail
+    }
     LaunchedEffect(error, source, isLoggedIn) {
         if (isLoggedIn && source == Source.ASSETS && error != null) errorDetail = error
     }
@@ -278,13 +286,18 @@ private fun GlasmioScheduleContent(
             },
             onClone = { day, begin -> actions.onClone(course, day, begin) },
             onRemoveClone = { actions.onRemoveClone(course) },
-            onReset = { actions.onReset(course) }
+            onReset = { actions.onReset(course) },
+            glasmioVisible = selectedCourse != null
         )
     }
 
-    // 网格卡片：表头固定 + 横向翻周 + 纵向滚节次
+    // 网格玻璃板：表头固定 + 横向翻周 + 纵向滚节次
     val gridCard: @Composable (Modifier) -> Unit = { gridModifier ->
-        GlasmioCard(modifier = gridModifier) {
+        GlassSurface(
+            modifier = gridModifier,
+            shape = ContinuousRoundedRectangle(26.dp),
+            contentAlignment = Alignment.TopStart
+        ) {
             if (data.courses.isEmpty()) {
                 Column(
                     modifier = Modifier
@@ -415,29 +428,29 @@ private fun GlasmioScheduleContent(
         }
     }
 
-    errorDetail?.let { err ->
-        GlasmioAlertDialog(
-            onDismissRequest = { errorDetail = null },
-            title = "同步失败",
-            message = LoadErrorText.describe(err) + "\n\n" + LoadErrorText.detail(err),
-            buttons = listOf(
-                GlasmioAlertButtonSpec(
-                    label = if (LoadErrorText.needsRelogin(err)) "重新登录" else "重试",
-                    onClick = {
-                        errorDetail = null
-                        if (LoadErrorText.needsRelogin(err)) onOpenLogin() else onRefresh()
-                    }
-                ),
-                GlasmioAlertButtonSpec(
-                    label = if (LoadErrorText.needsRelogin(err)) "稍后" else "关闭",
-                    onClick = { errorDetail = null },
-                    role = io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole.Cancel
-                )
+    val errForDialog = lastError
+    GlasmioAlertDialog(
+        onDismissRequest = { errorDetail = null },
+        title = "同步失败",
+        message = errForDialog?.let { LoadErrorText.describe(it) + "\n\n" + LoadErrorText.detail(it) },
+        visible = errorDetail != null,
+        buttons = listOf(
+            GlasmioAlertButtonSpec(
+                label = if (errForDialog != null && LoadErrorText.needsRelogin(errForDialog)) "重新登录" else "重试",
+                onClick = {
+                    errorDetail = null
+                    if (errForDialog != null && LoadErrorText.needsRelogin(errForDialog)) onOpenLogin() else onRefresh()
+                }
+            ),
+            GlasmioAlertButtonSpec(
+                label = if (errForDialog != null && LoadErrorText.needsRelogin(errForDialog)) "稍后" else "关闭",
+                onClick = { errorDetail = null },
+                role = GlasmioAlertButtonRole.Cancel
             )
         )
-    }
+    )
 
-    selectedCourse?.let { renderCourseDetail(it) }
+    detailCourse?.let { renderCourseDetail(it) }
 }
 
 /** 玻璃周次条：上一周 /「第 N 周 · M 节课」+ 日期范围 / 下一周。 */

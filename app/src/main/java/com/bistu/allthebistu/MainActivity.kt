@@ -952,8 +952,9 @@ private fun AppRoot(
     // ── 课程提醒设置 ──
     // 顶栏和「我的」页两个入口共用这一个弹窗，避免两处 UI 各写一遍、
     // 以后改文案还得改两个地方
-    if (showReminderSheet) {
+    if (showReminderSheet || (LocalUiStyle.current == UiStyle.GLASMIO && !widthClass.usesNavRail)) {
         ReminderSettingsSheet(
+            glasmioVisible = showReminderSheet,
             settings = settings,
             onDismiss = { showReminderSheet = false },
             onEnabledChange = { enabled ->

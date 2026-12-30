@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.bistu.allthebistu.data.prefs.WallpaperStore
+import com.bistu.allthebistu.ui.adaptive.currentWindowWidthClass
 import com.bistu.allthebistu.data.prefs.WallpaperTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,7 +79,9 @@ object AppWallpaper {
  */
 @Composable
 fun pageBackgroundColor(): Color =
-    if (AppWallpaper.enabled || LocalUiMetrics.current.glowBackdrop) {
+    if (AppWallpaper.enabled || LocalUiMetrics.current.glowBackdrop ||
+        (LocalUiStyle.current == UiStyle.GLASMIO && !currentWindowWidthClass().usesNavRail)
+    ) {
         Color.Transparent
     } else {
         MaterialTheme.colorScheme.background
