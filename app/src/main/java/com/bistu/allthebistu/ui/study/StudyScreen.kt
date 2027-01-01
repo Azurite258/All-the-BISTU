@@ -202,7 +202,13 @@ fun StudyScreen(
                     syncProgress = chaoxingProgress,
                     chaoxing = chaoxingReport,
                     credits = semesterCreditOf(data.courses),
-                    onClick = onOpenChaoxing
+                    onClick = onOpenChaoxing,
+                    examMode = !currentWindowWidthClass().usesNavRail,
+                    examCount = remember(uiState.exams) {
+                        val now = System.currentTimeMillis()
+                        uiState.exams.count { it.hasTime && it.startAt > now }
+                    },
+                    onOpenExams = onOpenExams
                 )
 
                 Spacer(Modifier.height(LocalUiMetrics.current.cardGap))
@@ -313,7 +319,10 @@ private fun SemesterOverviewCard(
     syncProgress: String,
     chaoxing: SyncReport?,
     credits: Double,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    examMode: Boolean = false,
+    examCount: Int = 0,
+    onOpenExams: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val barProgress = (week.toFloat() / totalWeeks.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -323,7 +332,11 @@ private fun SemesterOverviewCard(
         modifier = Modifier
             .fillMaxWidth()
             .styleCard()
-            .clickable(enabled = !syncing, onClick = onClick)
+            .then(
+                // 手机端：只有「作业未写」格子可点进学习通；学期进度与考试不触发登录
+                if (examMode) Modifier
+                else Modifier.clickable(enabled = !syncing, onClick = onClick)
+            )
             .cardPadding()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,30 +377,64 @@ private fun SemesterOverviewCard(
 
         // 两个数字之间用一条竖线分隔，避免并排看不出边界
         Row(verticalAlignment = Alignment.Top) {
-            StatBlock(
-                value = statText(syncing, pending),
-                unit = if (pending == null || syncing) "" else "条",
-                label = "作业未写",
-                loading = syncing,
-                modifier = Modifier.weight(1f)
-            )
-            StatBlock(
-                value = creditText(credits),
-                unit = "学分",
-                label = "已选学分",
-                modifier = Modifier.weight(1f)
-            )
+            if (examMode) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !syncing, onClick = onClick)
+                        .padding(vertical = 2.dp)
+                ) {
+                    StatBlock(
+                        value = statText(syncing, pending),
+                        unit = if (pending == null || syncing) "" else "条",
+                        label = "作业未写",
+                        loading = syncing,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenExams)
+                        .padding(vertical = 2.dp)
+                ) {
+                    StatBlock(
+                        value = examCount.toString(),
+                        unit = "场",
+                        label = "考试 ›",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                StatBlock(
+                    value = statText(syncing, pending),
+                    unit = if (pending == null || syncing) "" else "条",
+                    label = "作业未写",
+                    loading = syncing,
+                    modifier = Modifier.weight(1f)
+                )
+                StatBlock(
+                    value = creditText(credits),
+                    unit = "学分",
+                    label = "已选学分",
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
-        Spacer(Modifier.height(10.dp))
+        if (!examMode) {
+            Spacer(Modifier.height(10.dp))
 
-        Text(
-            text = statsSubtitle(loggedIn, syncing, syncProgress, chaoxing),
-            fontSize = 11.sp,
-            color = if (chaoxing?.fatal != null && !syncing) colors.error else colors.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+            Text(
+                text = statsSubtitle(loggedIn, syncing, syncProgress, chaoxing),
+                fontSize = 11.sp,
+                color = if (chaoxing?.fatal != null && !syncing) colors.error else colors.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
